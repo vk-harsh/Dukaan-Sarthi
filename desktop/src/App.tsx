@@ -13,6 +13,7 @@ import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentP
 import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import {
+  ImportHealthReport,
   MLAlertsResponse,
   MLPricingResponse,
   WS_BASE,
@@ -57,6 +58,7 @@ export function App() {
   const [pricingData, setPricingData] = useState<MLPricingResponse | null>(null);
   const [interpretedAs, setInterpretedAs] = useState<string | null>(null);
   const [dataPeriod, setDataPeriod] = useState<string | null>(null);
+  const [healthReport, setHealthReport] = useState<ImportHealthReport | null>(null);
 
   const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>('guide');
   const [localMode, setLocalModeState] = useState(true);
@@ -296,6 +298,7 @@ export function App() {
       setTableSchema(res.columns);
       setSampleRows(res.sample_rows);
       setQueryRows(res.sample_rows);
+      setHealthReport(res.health_report ?? null);
       const ins = await insightsApi.generateInsights(res.sample_rows, filename, 'INR', 'none');
       setChartSpec(ins.chart_spec);
       setKpiCards(ins.kpi_cards);
@@ -317,6 +320,7 @@ export function App() {
       setTableSchema(res.columns);
       setSampleRows(res.sample_rows);
       setQueryRows(res.sample_rows);
+      setHealthReport(res.health_report ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'File upload failed');
     } finally {
@@ -334,6 +338,7 @@ export function App() {
       setTableSchema(res.columns);
       setSampleRows(res.sample_rows);
       setQueryRows(res.sample_rows);
+      setHealthReport(res.health_report ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ingest failed');
     } finally {
@@ -677,7 +682,7 @@ export function App() {
         <div className="space-y-6">
           <div>
             <h1 className="text-lg font-bold text-brand-600 dark:text-brand-400">Dukaan Sarthi</h1>
-            <p className="text-xs text-slate-500 dark:text-surface-400">Zero-Setup Local BI + Asistent</p>
+            <p className="text-xs text-slate-500 dark:text-surface-400">Zero-Setup Local BI + Assistant</p>
             <span className={`mt-2 ${backendOnline ? 'badge-success' : 'badge-danger'}`}>
               {backendOnline ? 'Engine Online' : 'Engine Offline'}
             </span>
@@ -763,6 +768,7 @@ export function App() {
             pricingData={pricingData}
             interpretedAs={interpretedAs}
             dataPeriod={dataPeriod}
+            healthReport={healthReport}
             onRunForecast={handleRunForecast}
             onRunPricing={handleRunPricing}
             onRunSegments={handleRunSegments}

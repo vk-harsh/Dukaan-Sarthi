@@ -1,4 +1,4 @@
-# Dukaan Sarthi + Asistent — Build Status
+# Dukaan Sarthi + Assistant — Build Status
 
 ## Completed Modules
 - **Backend (`backend/`):**

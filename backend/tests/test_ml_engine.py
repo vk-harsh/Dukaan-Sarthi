@@ -185,3 +185,30 @@ def test_market_owner_features_and_hinglish_voice_normalization(client):
     assert last_m.status_code == 200
     assert "INTERVAL 1 MONTH" in last_m.json()["sql"]
     assert len(last_m.json()["rows"]) > 0
+
+
+def test_pricing_mrp_cap_and_cost_margin_floor(tmp_path, monkeypatch):
+    monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "mrp.duckdb"))
+    monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")
+    from bi_engine.ingestion import create_ingestion_skill
+    from bi_engine.ml_engine import create_ml_engine
+
+    csv_path = tmp_path / "mrp_cost.csv"
+    csv_path.write_text(
+        "date,product_name,quantity,unit_price,mrp,cost_price,stock\n"
+        "2026-10-01,HotTea,50,99,100,80,2\n"
+        "2026-10-15,HotTea,60,99,100,80,1\n"
+        "2026-10-01,SlowSoap,1,50,60,46,500\n"
+        "2026-10-15,SlowSoap,1,50,60,46,500\n",
+        encoding="utf-8",
+    )
+    ing = create_ingestion_skill(str(tmp_path / "mrp.duckdb"))
+    ing.ingest_file(str(csv_path), table_name="mrp_cost")
+    eng = create_ml_engine(ing)
+    res = eng.suggest_pricing("mrp_cost", max_increase_pct=8.0, min_margin_pct=5.0)
+    by_name = {s["product_name"]: s for s in res["suggestions"]}
+    assert by_name["HotTea"]["suggested_price"] <= 100.0
+    assert "MRP" in by_name["HotTea"]["mrp_note"]
+    assert by_name["SlowSoap"]["suggested_price"] >= round(46.0 * 1.05, 2)
+    assert by_name["SlowSoap"]["projected_profit_per_unit"] is not None

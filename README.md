@@ -1,6 +1,6 @@
-# Dukaan Sarthi + Asistent
+# Dukaan Sarthi + Assistant
 
-Windows-first, zero-setup local Business Intelligence engine paired with a 3-tier Skydive-style voice and visual guidance copilot for small-business owners.
+Windows-first, zero-setup local Business Intelligence engine paired with a voice and visual guidance copilot for small-business owners.
 
 ## Architecture
 - **Frontend & Overlay (`desktop/`):** Electron + React + TypeScript + Tailwind CSS + Apache ECharts, featuring a transparent click-through Skydive overlay and global `Esc-Esc` / `>6px` mouse-move human takeover kill switch.

@@ -139,7 +139,7 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
           <div>
             <h2 className="text-sm font-bold flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-brand-500 animate-pulse" />
-              Asistent Copilot
+              Assistant Copilot
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-surface-400">Your Smart Shop Copilot</p>
           </div>
@@ -278,7 +278,7 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
               msg.sender === 'user' ? 'text-blue-100 dark:text-surface-400' : 'text-slate-500 dark:text-surface-400'
             }`}>
               <span className="font-semibold uppercase">
-                {msg.sender === 'user' ? 'You' : 'Asistent'}
+                {msg.sender === 'user' ? 'You' : 'Assistant'}
               </span>
               {msg.executionMs !== undefined && (
                 <span className="inline-flex items-center gap-1 text-blue-600 dark:text-brand-400">
@@ -299,7 +299,7 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
             data-agent-id="asistent-chat-input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Command or ask Asistent..."
+            placeholder="Command or ask Assistant..."
             className="input-field py-2 text-xs"
           />
           <button

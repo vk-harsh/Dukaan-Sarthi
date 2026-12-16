@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -387,32 +388,36 @@ async def nl_to_sql(request: NLToSQLRequest):
 
         if ml_engine and target_tbl:
             if any(k in q_l for k in ("predict", "forecast", "agle mahine", "भविष्य", "बिकेगा", "expected sales")):
+                t0 = time.perf_counter()
                 m_num = ml_engine.parse_target_month(request.question)
                 fc = ml_engine.forecast_monthly_demand(target_tbl, target_month=m_num)
                 rows = fc["predictions"]
                 cols = list(rows[0].keys()) if rows else []
+                elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
                 return {
                     "success": True,
-                    "sql": f"-- ML Seasonal Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
+                    "sql": f"-- Statistical Seasonal Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
                     "rows": rows,
                     "columns": cols,
-                    "execution_ms": 5,
+                    "execution_ms": elapsed_ms,
                     "retries": 0,
                     "ml_summary": fc["summary"],
-                    "interpreted_as": f"Seasonal demand forecast for {fc['target_month_name']}",
+                    "interpreted_as": f"Statistical seasonal demand forecast for {fc['target_month_name']}",
                     "data_period": f"Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
                 }
 
             if any(k in q_l for k in ("pricing", "increase price", "decrease price", "price suggestion", "reprice", "daam", "कीमत बढ़ा")):
+                t0 = time.perf_counter()
                 pr = ml_engine.suggest_pricing(target_tbl)
                 rows = pr["suggestions"]
                 cols = list(rows[0].keys()) if rows else []
+                elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
                 return {
                     "success": True,
-                    "sql": f"-- ML Supply-Demand Pricing Optimizer ({pr['counts']['increase']} increase, {pr['counts']['decrease']} decrease)",
+                    "sql": f"-- Supply-Demand Pricing Optimizer ({pr['counts']['increase']} increase, {pr['counts']['decrease']} decrease)",
                     "rows": rows,
                     "columns": cols,
-                    "execution_ms": 5,
+                    "execution_ms": elapsed_ms,
                     "retries": 0,
                     "ml_summary": pr["summary"],
                     "interpreted_as": "Supply-demand dynamic pricing suggestions",

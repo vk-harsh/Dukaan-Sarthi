@@ -70,6 +70,7 @@ class IngestionResult:
     row_count: int
     columns: List[Dict[str, str]]
     sample_rows: List[Dict[str, Any]]
+    health_report: Optional[Dict[str, Any]] = None
 
 
 class DataIngestionSkill:
@@ -285,11 +286,55 @@ class DataIngestionSkill:
         df.columns = cols_series.tolist()
 
         # Infer and convert types
+        # Capture raw non-empty date strings before conversion to detect bad dates
+        date_cols_pre = [c for c in df.columns if any(k in c.lower() for k in ("date", "bill_date", "order_date", "created_at"))]
+        bad_date_count = 0
+        for dc in date_cols_pre:
+            raw_non_null = df[dc].dropna().astype(str).str.strip()
+            raw_non_null = raw_non_null[raw_non_null != ""]
+            if not raw_non_null.empty:
+                parsed = pd.to_datetime(raw_non_null, errors="coerce")
+                bad_date_count += int(parsed.isna().sum())
+
         df = self.infer_and_convert_types(df)
         df = df.dropna(how="all")
 
         if df.empty:
             raise ValueError("No data found after cleaning")
+
+        duplicate_rows = int(df.duplicated().sum())
+        stock_cols = [c for c in df.columns if any(k in c.lower() for k in ("stock", "qty_in_hand", "inventory"))]
+        negative_stock_rows = 0
+        for sc in stock_cols:
+            if pd.api.types.is_numeric_dtype(df[sc]):
+                negative_stock_rows += int((df[sc] < 0).sum())
+
+        price_cols = [c for c in df.columns if any(k in c.lower() for k in ("unit_price", "selling_price", "price", "mrp"))]
+        missing_price_rows = 0
+        if price_cols:
+            pc = price_cols[0]
+            missing_price_rows = int(df[pc].isna().sum())
+            if pd.api.types.is_numeric_dtype(df[pc]):
+                missing_price_rows += int((df[pc] <= 0).sum())
+
+        warnings: List[str] = []
+        if duplicate_rows > 0:
+            warnings.append(f"{duplicate_rows} duplicate rows found")
+        if negative_stock_rows > 0:
+            warnings.append(f"{negative_stock_rows} rows with negative stock")
+        if missing_price_rows > 0:
+            warnings.append(f"{missing_price_rows} rows with missing/zero price")
+        if bad_date_count > 0:
+            warnings.append(f"{bad_date_count} unparseable date values")
+
+        health_report = {
+            "duplicate_rows": duplicate_rows,
+            "negative_stock_rows": negative_stock_rows,
+            "missing_price_rows": missing_price_rows,
+            "bad_date_rows": bad_date_count,
+            "warnings": warnings,
+            "status": "warnings" if warnings else "clean",
+        }
 
         temp_name = f"temp_{safe_table}"
         self.conn.register(temp_name, df)
@@ -323,6 +368,7 @@ class DataIngestionSkill:
             row_count=len(df),
             columns=columns_info,
             sample_rows=sample_rows,
+            health_report=health_report,
         )
 
     def list_tables(self) -> List[str]:

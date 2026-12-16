@@ -4,3 +4,22 @@
 - **Changed:** Created `docs/AUDIT.md`, `docs/CHANGELOG_AI.md`, and `docs/QUESTIONS.md`. No application code modified.
 - **Verified:** `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `43 passed, 1 warning in 80.62s`.
 - **Not verified:** Live Ollama LLM hybrid path (Ollama service not running during baseline check); live Windows UIA / `pynput` hardware hooks (disabled in test fixture via `DUKAAN_DISABLE_OS_HOOKS=1`).
+
+## Phase 1 — Trust and Correctness Fixes (`feat/p1-trust-correctness`)
+- **Changed:**
+  - Unified UI/doc naming to "Dukaan Sarthi" + "Assistant" (`AsistentPanel.tsx`, `App.tsx`, `README.md`, `BUILD_PROGRESS.md`, `PROJECT_BLUEPRINT.md`).
+  - Added MRP cap (`mrp` column or configurable `max_increase_pct=8%` + `"check MRP"` note) and `cost_price` + `min_margin_pct=5%` floor + `projected_profit_per_unit` to `ml_engine.py:suggest_pricing`.
+  - Replaced hardcoded `execution_ms: 5` on ML routes in `main.py` with `time.perf_counter()`, renamed forecast labels to statistical forecasting, and created `scripts/bench_latency.py`.
+  - Added visible `Demo data` badge in `Dashboard.tsx` for synthetic sample datasets.
+  - Added import data health check (`health_report`: duplicates, negative stock, missing/zero prices, bad dates) in `ingestion.py` and UI banner in `Dashboard.tsx`.
+  - Added unit tests `test_import_health_check_warnings` and `test_pricing_mrp_cap_and_cost_margin_floor`.
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `45 passed, 2 warnings in 80.78s`.
+  - `npm run type-check` -> exited with code `0`.
+  - `.\backend\.venv\Scripts\python.exe scripts\bench_latency.py` (30 runs, `supermart_2yr_sales`, 2,635 rows):
+    - `POST /api/nl2sql (top selling)`: median `4083.04 ms`, p95 `4119.45 ms` (includes Ollama offline timeout before fallback).
+    - `POST /api/nl2sql (pichle mahine)`: median `4112.72 ms`, p95 `4140.02 ms`.
+    - `POST /api/ml/forecast`: median `96.70 ms`, p95 `110.16 ms`.
+    - `GET /api/ml/alerts`: median `49.87 ms`, p95 `58.45 ms`.
+    - `GET /api/ml/pricing`: median `81.48 ms`, p95 `90.60 ms`.
+- **Not verified:** Live `build:web` / Electron runtime visual check in this phase (deferred to final verification).

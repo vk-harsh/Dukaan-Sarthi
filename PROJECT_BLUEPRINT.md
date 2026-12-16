@@ -1,4 +1,4 @@
-# Master Build Prompt & System Blueprint: Dukaan Sarthi + Asistent
+# Master Build Prompt & System Blueprint: Dukaan Sarthi + Assistant
 
 > **How to use this file:** Copy and paste this entire document into your AI coding assistant (e.g., Cursor, Windsurf, Claude Code, or Gemini) as the master system specification to scaffold and build **Dukaan Sarthi** step by step.
 

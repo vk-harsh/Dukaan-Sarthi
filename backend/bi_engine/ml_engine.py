@@ -370,7 +370,13 @@ class LocalMLEngine:
     # ------------------------------------------------------------------
     # 3. Supply-Demand Dynamic Pricing Suggestions
     # ------------------------------------------------------------------
-    def suggest_pricing(self, table_name: str, top_n: int = 20) -> Dict[str, Any]:
+    def suggest_pricing(
+        self,
+        table_name: str,
+        top_n: int = 20,
+        max_increase_pct: float = 8.0,
+        min_margin_pct: float = 5.0,
+    ) -> Dict[str, Any]:
         df, m = self._load_df(table_name)
         if df.empty or not m["product"] or not m["price"]:
             return {"suggestions": [], "summary": "Pricing optimizer requires product and unit_price columns."}
@@ -378,6 +384,8 @@ class LocalMLEngine:
         qty_col = m["qty"]
         stock_col = m["stock"]
         margin_col = m["margin"]
+        mrp_col = _find_col(list(df.columns), ["mrp", "max_retail_price"])
+        cost_col = _find_col(list(df.columns), ["cost_price", "cost", "purchase_price", "landing_cost"])
 
         if m["date"] and df[m["date"]].notna().any():
             max_dt = df[m["date"]].max()
@@ -397,6 +405,8 @@ class LocalMLEngine:
             daily_vel = total_units / span_days
             cur_stock = float(grp[stock_col].dropna().iloc[-1]) if (stock_col and grp[stock_col].dropna().size > 0) else None
             avg_margin = float(grp[margin_col].dropna().mean()) if (margin_col and grp[margin_col].dropna().size > 0) else 20.0
+            mrp_val = float(grp[mrp_col].dropna().max()) if (mrp_col and grp[mrp_col].dropna().size > 0) else None
+            cost_val = float(grp[cost_col].dropna().mean()) if (cost_col and grp[cost_col].dropna().size > 0) else None
 
             if recent_cutoff is not None and m["date"]:
                 rec_units = float(grp[grp[m["date"]] >= recent_cutoff][qty_col].sum()) if qty_col else float((grp[m["date"]] >= recent_cutoff).sum())
@@ -415,6 +425,8 @@ class LocalMLEngine:
                 "current_stock": cur_stock,
                 "days_of_supply": days_of_supply,
                 "avg_margin": avg_margin,
+                "mrp": mrp_val,
+                "cost_price": cost_val,
             })
 
         if not prod_stats:
@@ -451,13 +463,46 @@ class LocalMLEngine:
                 action = "hold"
                 reason = f"Balanced supply (~{dos:.1f} days) and steady demand ({vel:.2f}/day)"
 
+            if pct > 0:
+                pct = min(pct, max_increase_pct)
+
             suggested_p = round(cur_p * (1.0 + pct / 100.0), 2)
+            mrp_note = ""
+            if p["mrp"] is not None:
+                if suggested_p > p["mrp"]:
+                    suggested_p = round(p["mrp"], 2)
+                    pct = round((suggested_p - cur_p) / cur_p * 100.0, 2) if cur_p > 0 else 0.0
+                    action = "hold" if abs(pct) < 0.5 else ("increase" if pct > 0 else "decrease")
+                    mrp_note = f"Capped at MRP ₹{p['mrp']:.2f}"
+                else:
+                    mrp_note = f"Within MRP ₹{p['mrp']:.2f}"
+            elif pct > 0:
+                mrp_note = f"No MRP column (capped at +{max_increase_pct:.0f}% — check MRP)"
+
+            if p["cost_price"] is not None and p["cost_price"] > 0:
+                min_allowed = round(p["cost_price"] * (1.0 + min_margin_pct / 100.0), 2)
+                if suggested_p < min_allowed:
+                    suggested_p = min_allowed
+                    pct = round((suggested_p - cur_p) / cur_p * 100.0, 2) if cur_p > 0 else 0.0
+                    action = "hold" if abs(pct) < 0.5 else ("increase" if pct > 0 else "decrease")
+                    reason = f"{reason}; protected min {min_margin_pct:.0f}% margin over cost ₹{p['cost_price']:.2f}"
+                profit_per_unit = round(suggested_p - p["cost_price"], 2)
+                proj_margin_pct = round(profit_per_unit / suggested_p * 100.0, 1) if suggested_p > 0 else 0.0
+            else:
+                profit_per_unit = None
+                proj_margin_pct = None
+
             suggestions.append({
                 "product_name": p["product_name"],
                 "action": action,
                 "current_price": round(cur_p, 2),
                 "suggested_price": suggested_p,
-                "change_pct": pct,
+                "change_pct": round(pct, 2),
+                "mrp": round(p["mrp"], 2) if p["mrp"] is not None else None,
+                "cost_price": round(p["cost_price"], 2) if p["cost_price"] is not None else None,
+                "projected_profit_per_unit": profit_per_unit,
+                "projected_margin_pct": proj_margin_pct,
+                "mrp_note": mrp_note,
                 "daily_velocity": round(vel, 2),
                 "demand_growth_pct": round(growth, 1),
                 "days_of_supply": round(dos, 1) if p["current_stock"] is not None else None,

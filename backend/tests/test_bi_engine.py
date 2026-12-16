@@ -142,6 +142,29 @@ class TestDataIngestion:
         finally:
             os.unlink(path)
 
+    def test_import_health_check_warnings(self, ingestion_skill):
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:
+            f.write(
+                "date,product_name,stock,unit_price\n"
+                "2026-01-01,Atta 5kg,10,250\n"
+                "2026-01-01,Atta 5kg,10,250\n"
+                "not-a-date,Salt 1kg,-3,0\n"
+            )
+            path = f.name
+        try:
+            result = ingestion_skill.ingest_file(path, table_name="dirty_shop")
+            assert result.row_count == 3
+            hr = result.health_report
+            assert hr is not None
+            assert hr["duplicate_rows"] == 1
+            assert hr["negative_stock_rows"] == 1
+            assert hr["missing_price_rows"] == 1
+            assert hr["bad_date_rows"] == 1
+            assert hr["status"] == "warnings"
+            assert len(hr["warnings"]) == 4
+        finally:
+            os.unlink(path)
+
 
 class TestNLToSQL:
     def test_simple_query(self, ingestion_skill, nl_to_sql_skill, sample_csv):

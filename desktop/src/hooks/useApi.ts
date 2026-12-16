@@ -44,6 +44,15 @@ export function useApi() {
   return { request, client };
 }
 
+export interface ImportHealthReport {
+  duplicate_rows: number;
+  negative_stock_rows: number;
+  missing_price_rows: number;
+  bad_date_rows: number;
+  warnings: string[];
+  status: 'clean' | 'warnings';
+}
+
 export function useIngest() {
   const { request } = useApi();
 
@@ -54,6 +63,7 @@ export function useIngest() {
       row_count: number;
       columns: Array<{ name: string; type: string }>;
       sample_rows: Record<string, unknown>[];
+      health_report?: ImportHealthReport;
     }>('post', '/api/ingest', { file_path: filePath, table_name: tableName, sheet_name: sheetName });
   }, [request]);
 
@@ -69,6 +79,7 @@ export function useIngest() {
       row_count: number;
       columns: Array<{ name: string; type: string }>;
       sample_rows: Record<string, unknown>[];
+      health_report?: ImportHealthReport;
     }>('post', '/api/ingest/upload', formData);
   }, [request]);
 
@@ -91,6 +102,7 @@ export function useIngest() {
       row_count: number;
       columns: Array<{ name: string; type: string }>;
       sample_rows: Record<string, unknown>[];
+      health_report?: ImportHealthReport;
     }>('post', '/api/sample-datasets/load', { filename, table_name: tableName });
   }, [request]);
 
@@ -370,6 +382,11 @@ export interface MLPricingSuggestion {
   current_price: number;
   suggested_price: number;
   change_pct: number;
+  mrp?: number | null;
+  cost_price?: number | null;
+  projected_profit_per_unit?: number | null;
+  projected_margin_pct?: number | null;
+  mrp_note?: string;
   daily_velocity: number;
   demand_growth_pct: number;
   days_of_supply: number | null;
