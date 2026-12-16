@@ -1,0 +1,39 @@
+/**
+ * Safe IPC Bridge exposed via contextBridge to renderer windows.
+ */
+
+import { contextBridge, ipcRenderer } from 'electron';
+
+contextBridge.exposeInMainWorld('dukaanAPI', {
+  isElectron: true,
+  openFileDialog: (): Promise<string | null> => ipcRenderer.invoke('dialog:open-file'),
+  setOverlayInteractive: (interactive: boolean): void => {
+    ipcRenderer.send('overlay:set-interactive', interactive);
+  },
+  showExternalSpotlight: (payload: {
+    bounds: { x: number; y: number; w: number; h: number };
+    stepTitle: string;
+    instruction: string;
+    style?: 'circle' | 'box' | 'arrow';
+  }): void => {
+    ipcRenderer.send('overlay:show-spotlight', payload);
+  },
+  clearExternalSpotlights: (): void => {
+    ipcRenderer.send('overlay:clear-spotlights');
+  },
+  setAutomating: (active: boolean): void => {
+    ipcRenderer.send('safety:set-automating', active);
+  },
+  onOverlayEvent: (callback: (event: { type: string; [key: string]: unknown }) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: { type: string; [key: string]: unknown }) => {
+      callback(data);
+    };
+    ipcRenderer.on('overlay:event', handler);
+    return () => {
+      ipcRenderer.removeListener('overlay:event', handler);
+    };
+  },
+  getBackendStatus: (): Promise<{ running: boolean; port: number }> => {
+    return ipcRenderer.invoke('backend:status');
+  },
+});

@@ -1,0 +1,871 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FiBarChart2,
+  FiDatabase,
+  FiHelpCircle,
+  FiHome,
+  FiLock,
+  FiMoon,
+  FiSettings,
+  FiSun,
+} from 'react-icons/fi';
+import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentPanel';
+import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
+import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
+import {
+  MLAlertsResponse,
+  MLPricingResponse,
+  WS_BASE,
+  useAsistent,
+  useExports,
+  useHealth,
+  useIngest,
+  useInsights,
+  useML,
+  useNLToSQL,
+  usePrivacy,
+} from './hooks/useApi';
+import { useOverlay } from './hooks/useOverlay';
+import { AgentId, isValidAgentId } from './registry/semanticIds';
+
+type NavView = 'dashboard' | 'data' | 'insights' | 'settings' | 'help';
+
+export function App() {
+  const isOverlayWindow =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('overlay') === '1';
+
+  const [dark, setDark] = useState(false);
+  const [activeView, setActiveView] = useState<NavView>('dashboard');
+  const [backendOnline, setBackendOnline] = useState(false);
+
+  const [tables, setTables] = useState<string[]>([]);
+  const [selectedTable, setSelectedTable] = useState('');
+  const [tableSchema, setTableSchema] = useState<ColumnInfo[]>([]);
+  const [sampleRows, setSampleRows] = useState<Record<string, unknown>[]>([]);
+  const [sampleDatasets, setSampleDatasets] = useState<string[]>([]);
+
+  const [question, setQuestion] = useState('Total sales by category');
+  const [sql, setSql] = useState('');
+  const [executionMs, setExecutionMs] = useState<number | null>(null);
+  const [queryRows, setQueryRows] = useState<Record<string, unknown>[]>([]);
+  const [chartSpec, setChartSpec] = useState<Record<string, unknown> | null>(null);
+  const [kpiCards, setKpiCards] = useState<KpiCard[]>([]);
+  const [insights, setInsights] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [alertsData, setAlertsData] = useState<MLAlertsResponse | null>(null);
+  const [pricingData, setPricingData] = useState<MLPricingResponse | null>(null);
+  const [interpretedAs, setInterpretedAs] = useState<string | null>(null);
+  const [dataPeriod, setDataPeriod] = useState<string | null>(null);
+
+  const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>('guide');
+  const [localMode, setLocalModeState] = useState(true);
+  const [takeoverTriggered, setTakeoverTriggered] = useState(false);
+  const [skillsInfo, setSkillsInfo] = useState<Array<{ name: string; description: string }>>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      sender: 'asistent',
+      text: 'Namaste! Upload your Excel, CSV, or Tally file (or pick a sample store dataset) to get started. I am in Guide Mode so you stay in control.',
+      tier: 'tier_1_in_app',
+      executionMs: 1,
+    },
+  ]);
+
+  const overlay = useOverlay();
+  const healthApi = useHealth();
+  const ingestApi = useIngest();
+  const nlApi = useNLToSQL();
+  const insightsApi = useInsights();
+  const asistentApi = useAsistent();
+  const privacyApi = usePrivacy();
+  const exportsApi = useExports();
+  const mlApi = useML();
+  const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    if (isOverlayWindow) {
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+      return;
+    }
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark, isOverlayWindow]);
+
+  const refreshTables = useCallback(async () => {
+    try {
+      const { tables: tbls } = await ingestApi.listTables();
+      setTables(tbls);
+      if (tbls.length > 0 && !tbls.includes(selectedTable)) {
+        setSelectedTable(tbls[0]);
+      }
+    } catch {
+      // Backend might still be warming up
+    }
+  }, [ingestApi, selectedTable]);
+
+  useEffect(() => {
+    const boot = async () => {
+      try {
+        const h = await healthApi.checkHealth();
+        setBackendOnline(h.status === 'healthy');
+        setLocalModeState(h.local_mode);
+        const [samples, m, sk] = await Promise.all([
+          ingestApi.listSampleDatasets(),
+          asistentApi.getMode(),
+          asistentApi.listSkills(),
+        ]);
+        setSampleDatasets(samples.datasets);
+        setModeState(m.mode);
+        setSkillsInfo(sk.skills);
+        await refreshTables();
+      } catch {
+        setBackendOnline(false);
+      }
+    };
+    void boot();
+    // Run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ingestRef = useRef(ingestApi);
+  ingestRef.current = ingestApi;
+  const nlRef = useRef(nlApi);
+  nlRef.current = nlApi;
+  const mlRef = useRef(mlApi);
+  mlRef.current = mlApi;
+
+  useEffect(() => {
+    if (!selectedTable) {
+      setAlertsData(null);
+      setPricingData(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const [schemaRes, previewRes, alertsRes] = await Promise.all([
+          ingestRef.current.getSchema(selectedTable),
+          nlRef.current.executeQuery(`SELECT * FROM "${selectedTable}" LIMIT 50`),
+          mlRef.current.getAlerts(selectedTable).catch(() => null),
+        ]);
+        setTableSchema(schemaRes.schema);
+        setSampleRows(previewRes.rows);
+        setAlertsData(alertsRes);
+        setPricingData(null);
+      } catch {
+        // Ignore transient schema error
+      }
+    })();
+  }, [selectedTable]);
+
+  const handleOverlayEvent = useCallback(
+    (payload: { type: string; [key: string]: unknown }) => {
+      if (payload.type === 'takeover') {
+        const reason = payload.reason === 'mouse_move' ? 'mouse_move' : 'double_esc';
+        setTakeoverTriggered(true);
+        overlay.showTakeover(reason);
+      } else if (payload.type === 'show_spotlight') {
+        const targetId = String(payload.target_agent_id || 'nl-query-input');
+        const safeId: AgentId = isValidAgentId(targetId) ? targetId : 'nl-query-input';
+        overlay.showSpotlight(
+          safeId,
+          String(payload.step_title || 'Guide'),
+          String(payload.instruction || ''),
+          (payload.highlight_style as 'circle' | 'box' | 'arrow') || 'circle'
+        );
+      } else if (payload.type === 'clear_spotlights') {
+        overlay.clearAllSpotlights();
+      } else if (payload.type === 'show_approval') {
+        overlay.showApproval(
+          String(payload.action_summary || 'Confirm action'),
+          payload.target_bounds as { x: number; y: number; w: number; h: number } | undefined,
+          (payload.risk_level as 'low' | 'medium' | 'high') || 'medium',
+          () => void asistentApi.approvalResponse('approved'),
+          () => void asistentApi.approvalResponse('cancelled'),
+          () => {
+            void asistentApi.approvalResponse('switch_to_guide');
+            setModeState('guide');
+          }
+        );
+      } else if (payload.type === 'hide_approval') {
+        overlay.hideApproval();
+      }
+    },
+    [asistentApi, overlay]
+  );
+
+  const overlayEventRef = useRef(handleOverlayEvent);
+  overlayEventRef.current = handleOverlayEvent;
+
+  useEffect(() => {
+    let unsubIpc: (() => void) | undefined;
+    if (window.dukaanAPI?.onOverlayEvent) {
+      unsubIpc = window.dukaanAPI.onOverlayEvent((payload) => overlayEventRef.current(payload));
+    }
+
+    try {
+      const ws = new WebSocket(WS_BASE);
+      wsRef.current = ws;
+      ws.onmessage = (ev) => {
+        try {
+          overlayEventRef.current(JSON.parse(ev.data));
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+    } catch {
+      // WebSocket optional when offline/dev
+    }
+
+    return () => {
+      unsubIpc?.();
+      wsRef.current?.close();
+    };
+  }, []);
+
+  if (isOverlayWindow) {
+    return (
+      <SkydiveOverlay
+        spotlights={overlay.spotlights}
+        approvalRequest={overlay.approvalRequest}
+        takeoverEvent={overlay.takeoverEvent}
+        isVisible={overlay.isVisible}
+        onDismissSpotlight={overlay.removeSpotlight}
+        onApprove={overlay.handleApprove}
+        onCancel={overlay.handleCancel}
+        onGuide={overlay.handleGuide}
+      />
+    );
+  }
+
+  const handleSelectTable = (table: string) => {
+    setSelectedTable(table);
+    setSql('');
+    setExecutionMs(null);
+    setQueryRows([]);
+    setChartSpec(null);
+    setKpiCards([]);
+    setInsights([]);
+    setInterpretedAs(null);
+    setDataPeriod(null);
+    setPricingData(null);
+  };
+
+  const runQuestion = async (overrideQuestion?: string) => {
+    const q = (overrideQuestion ?? question).trim();
+    if (!q || tables.length === 0) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const orderedTables = selectedTable
+        ? [selectedTable, ...tables.filter((t) => t !== selectedTable)]
+        : tables;
+      const res = await nlApi.generateSQL(q, orderedTables);
+      setPricingData(null);
+      setSql(res.sql);
+      setExecutionMs(res.execution_ms);
+      setQueryRows(res.rows);
+      setInterpretedAs(res.interpreted_as ?? null);
+      setDataPeriod(res.data_period ?? null);
+      const ins = await insightsApi.generateInsights(res.rows, q, 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights(res.ml_summary ? [res.ml_summary, ...ins.insights] : ins.insights);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Query failed');
+      setSql('');
+      setExecutionMs(null);
+      setQueryRows([]);
+      setChartSpec(null);
+      setKpiCards([]);
+      setInsights([]);
+      setInterpretedAs(null);
+      setDataPeriod(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLoadSample = async (filename: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await ingestApi.loadSampleDataset(filename);
+      await refreshTables();
+      setSelectedTable(res.table_name);
+      setTableSchema(res.columns);
+      setSampleRows(res.sample_rows);
+      setQueryRows(res.sample_rows);
+      const ins = await insightsApi.generateInsights(res.sample_rows, filename, 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights(ins.insights);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sample load failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUploadFile = async (file: File) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await ingestApi.ingestUpload(file);
+      await refreshTables();
+      setSelectedTable(res.table_name);
+      setTableSchema(res.columns);
+      setSampleRows(res.sample_rows);
+      setQueryRows(res.sample_rows);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'File upload failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleIngestLocalPath = async (filePath: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await ingestApi.ingestFile(filePath);
+      await refreshTables();
+      setSelectedTable(res.table_name);
+      setTableSchema(res.columns);
+      setSampleRows(res.sample_rows);
+      setQueryRows(res.sample_rows);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ingest failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExport = async (format: 'pdf' | 'xlsx' | 'csv') => {
+    const rows = queryRows.length > 0 ? queryRows : sampleRows;
+    if (rows.length === 0) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await insightsApi.generateInsights(rows, question || selectedTable, 'INR', format);
+      if (res.export_filename) {
+        await exportsApi.downloadExport(res.export_filename);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunForecast = async (targetMonth?: number) => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.forecast(selectedTable, targetMonth, question || undefined, 10);
+      const rows = res.predictions as unknown as Record<string, unknown>[];
+      setPricingData(null);
+      setSql(`-- ML Seasonal Demand Forecast (${res.target_month_name}, ${res.months_analyzed} months analyzed)`);
+      setExecutionMs(5);
+      setQueryRows(rows);
+      const qLabel = `Forecast for ${res.target_month_name}`;
+      setQuestion(qLabel);
+      setInterpretedAs(`Seasonal demand forecast for ${res.target_month_name}`);
+      const ins = await insightsApi.generateInsights(rows, qLabel, 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Forecast failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunPricing = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getPricing(selectedTable);
+      setPricingData(res);
+      const rows = res.suggestions as unknown as Record<string, unknown>[];
+      setSql('-- ML Supply-Demand Dynamic Pricing Optimizer');
+      setExecutionMs(5);
+      setQueryRows(rows);
+      setQuestion('Supply-demand price optimization');
+      setInterpretedAs('Supply-demand dynamic pricing suggestions');
+      const ins = await insightsApi.generateInsights(rows, 'Supply-demand price optimization', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Pricing analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunSegments = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getSegments(selectedTable);
+      setPricingData(null);
+      setSql('-- ML ABC-XYZ Inventory Segmentation');
+      setExecutionMs(4);
+      setQueryRows(res.segments);
+      setQuestion('ABC-XYZ inventory segmentation');
+      setInterpretedAs('ABC-XYZ value & demand-stability segmentation');
+      const ins = await insightsApi.generateInsights(res.segments, 'ABC-XYZ inventory segmentation', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Segmentation failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunBasket = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getBasket(selectedTable);
+      setPricingData(null);
+      setSql('-- ML Market Basket Combo Pairs');
+      setExecutionMs(4);
+      setQueryRows(res.pairs);
+      setQuestion('Frequently bought together bundles');
+      const ins = await insightsApi.generateInsights(res.pairs, 'Frequently bought together bundles', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+      setInterpretedAs(`Frequently bought together bundles (${selectedTable})`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Basket analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunFestivals = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getFestivals(selectedTable);
+      setPricingData(null);
+      setSql(`-- ML Indian Festival Demand Planner (${res.festival})`);
+      setExecutionMs(5);
+      setQueryRows(res.plans);
+      const qLabel = `Festival demand plan: ${res.festival}`;
+      setQuestion(qLabel);
+      setInterpretedAs(qLabel);
+      const ins = await insightsApi.generateInsights(res.plans, qLabel, 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Festival planner failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunClearance = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getClearance(selectedTable);
+      setPricingData(null);
+      setSql('-- ML Dead-Stock Clearance Combos');
+      setExecutionMs(5);
+      setQueryRows(res.combos);
+      setQuestion('Dead-stock clearance combos');
+      setInterpretedAs('Slow-moving stock + fast-anchor clearance combos');
+      const ins = await insightsApi.generateInsights(res.combos, 'Dead-stock clearance combos', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Clearance analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunGST = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getGST(selectedTable);
+      setPricingData(null);
+      setSql('-- CA-Ready GSTR-1 / GSTR-3B Slab Summary');
+      setExecutionMs(4);
+      setQueryRows(res.slabs);
+      setQuestion('GST slab summary (CGST + SGST)');
+      setInterpretedAs('Slab-wise GST breakdown (Taxable + CGST + SGST)');
+      const ins = await insightsApi.generateInsights(res.slabs, 'GST slab summary', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'GST report failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const appendMessage = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
+
+  const handleSendChat = async (message: string) => {
+    appendMessage({ id: `u-${Date.now()}`, sender: 'user', text: message });
+    try {
+      const res = await asistentApi.chat(message);
+      const action = String(res.result?.action || '');
+      const params = (res.result?.params as Record<string, unknown> | undefined) || {};
+
+      if (action === 'in_app_query' && tables.length > 0) {
+        const q = String(params.question || message);
+        setQuestion(q);
+        await runQuestion(q);
+        appendMessage({
+          id: `a-${Date.now()}`,
+          sender: 'asistent',
+          text: `Ran BI query for "${q}" and updated your dashboard.`,
+          tier: res.tier,
+          executionMs: res.execution_ms,
+        });
+        return;
+      }
+
+      if (action === 'in_app_guide' && params.target_agent_id) {
+        const target = String(params.target_agent_id);
+        if (isValidAgentId(target)) {
+          overlay.showSpotlight(
+            target,
+            String(params.step_title || 'Step Guide'),
+            String(params.instruction || message),
+            'circle'
+          );
+        }
+      } else if (action === 'in_app_export') {
+        const cmd = String(params.command || '');
+        if (cmd.includes('pdf')) await handleExport('pdf');
+        else if (cmd.includes('excel')) await handleExport('xlsx');
+        else if (cmd.includes('csv')) await handleExport('csv');
+      }
+
+      appendMessage({
+        id: `a-${Date.now()}`,
+        sender: 'asistent',
+        text: res.success
+          ? `Handled via ${res.tier}: ${JSON.stringify(res.result)}`
+          : res.error || 'Could not complete action.',
+        tier: res.tier,
+        executionMs: res.execution_ms,
+      });
+    } catch (err) {
+      appendMessage({
+        id: `a-${Date.now()}`,
+        sender: 'asistent',
+        text: err instanceof Error ? err.message : 'Error communicating with Asistent.',
+      });
+    }
+  };
+
+  const handleVoiceAudio = async (audioBase64: string, language: 'auto' | 'en' | 'hi' = 'auto') => {
+    try {
+      const res = await asistentApi.voice(audioBase64, language);
+      if (res.transcript) {
+        appendMessage({ id: `u-${Date.now()}`, sender: 'user', text: `[Voice] ${res.transcript}` });
+        if (res.fast_path_action) {
+          if (res.fast_path_action === 'export pdf') await handleExport('pdf');
+          else if (res.fast_path_action === 'export excel') await handleExport('xlsx');
+          else if (res.fast_path_action === 'export csv') await handleExport('csv');
+          else if (res.fast_path_action === 'refresh') await refreshTables();
+          else if (res.fast_path_action === 'home') setActiveView('dashboard');
+          appendMessage({
+            id: `a-${Date.now()}`,
+            sender: 'asistent',
+            text: `Fast-path voice action executed: ${res.fast_path_action}`,
+            tier: 'tier_1_in_app',
+          });
+        } else if (tables.length > 0) {
+          setQuestion(res.transcript);
+          await runQuestion(res.transcript);
+          appendMessage({
+            id: `a-${Date.now()}`,
+            sender: 'asistent',
+            text: `Answered your voice question: "${res.transcript}"`,
+            tier: 'tier_1_in_app',
+          });
+        }
+      } else {
+        appendMessage({
+          id: `a-${Date.now()}`,
+          sender: 'asistent',
+          text: 'No speech detected in that recording. Please check your microphone and speak clearly.',
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Voice processing failed');
+    }
+  };
+
+  const handleModeChange = async (newMode: 'guide' | 'approve' | 'handsfree') => {
+    setModeState(newMode);
+    try {
+      await asistentApi.setMode(newMode);
+      window.dukaanAPI?.setAutomating?.(newMode === 'handsfree');
+    } catch {
+      // Ignore offline toggle failure
+    }
+  };
+
+  const handleLocalModeToggle = async (enabled: boolean) => {
+    setLocalModeState(enabled);
+    try {
+      await privacyApi.setLocalMode(enabled);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleTestApprovalBar = () => {
+    overlay.showApproval(
+      'Demo Approval Gate: Export business PDF report',
+      undefined,
+      'medium',
+      () =>
+        appendMessage({
+          id: `a-${Date.now()}`,
+          sender: 'asistent',
+          text: 'Action approved via Approval Gate.',
+          tier: 'tier_1_in_app',
+        }),
+      () =>
+        appendMessage({
+          id: `a-${Date.now()}`,
+          sender: 'asistent',
+          text: 'Action cancelled via Approval Gate.',
+          tier: 'tier_1_in_app',
+        }),
+      () => void handleModeChange('guide')
+    );
+  };
+
+  return (
+    <div className="relative min-h-screen bg-gradient-to-br from-sky-100/90 via-blue-50 to-indigo-100/80 dark:from-black dark:via-slate-950 dark:to-blue-950/40 text-slate-900 dark:text-surface-50 transition-colors duration-300">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div className="absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-sky-300/35 dark:bg-blue-600/15 blur-3xl" />
+        <div className="absolute top-1/3 right-1/4 h-80 w-80 rounded-full bg-blue-300/30 dark:bg-indigo-600/15 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-cyan-200/35 dark:bg-cyan-600/10 blur-3xl" />
+      </div>
+      {/* Left Navigation Sidebar */}
+      <aside className="sidebar p-4 justify-between">
+        <div className="space-y-6">
+          <div>
+            <h1 className="text-lg font-bold text-brand-600 dark:text-brand-400">Dukaan Sarthi</h1>
+            <p className="text-xs text-slate-500 dark:text-surface-400">Zero-Setup Local BI + Asistent</p>
+            <span className={`mt-2 ${backendOnline ? 'badge-success' : 'badge-danger'}`}>
+              {backendOnline ? 'Engine Online' : 'Engine Offline'}
+            </span>
+          </div>
+
+          <nav className="space-y-1">
+            {[
+              { id: 'dashboard', label: 'Dashboard', icon: FiHome, agent: 'nav-dashboard' },
+              { id: 'data', label: 'Data Sources', icon: FiDatabase, agent: 'nav-data' },
+              { id: 'insights', label: 'Insights & Charts', icon: FiBarChart2, agent: 'nav-insights' },
+              { id: 'settings', label: 'Privacy & Skills', icon: FiSettings, agent: 'nav-settings' },
+              { id: 'help', label: 'Help & Shortcuts', icon: FiHelpCircle, agent: 'nav-help' },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-agent-id={item.agent}
+                  onClick={() => setActiveView(item.id as NavView)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    active
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-brand-600/20 dark:text-brand-400 dark:border-brand-500/30'
+                      : 'text-slate-600 hover:bg-blue-50/70 hover:text-blue-700 dark:text-surface-400 dark:hover:bg-surface-900 dark:hover:text-surface-100'
+                  }`}
+                >
+                  <Icon />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <button
+          type="button"
+          data-agent-id="settings-theme"
+          onClick={() => setDark((d) => !d)}
+          className="btn-secondary w-full justify-between text-xs px-3 py-2"
+        >
+          <span className="inline-flex items-center gap-2">
+            {dark ? <FiMoon className="text-brand-400" /> : <FiSun className="text-amber-500" />}
+            {dark ? 'Dark Glass' : 'Light Glass'}
+          </span>
+          <span className="relative inline-flex h-5 w-10 items-center rounded-full bg-blue-100 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-500/40 p-0.5 transition-colors duration-300">
+            <span
+              className={`toggle-thumb-squash h-3.5 w-3.5 rounded-full bg-brand-600 dark:bg-brand-400 shadow-sm ${
+                dark ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </span>
+        </button>
+      </aside>
+
+      {/* Main Content Workspace */}
+      <main className="main-content mr-96 p-6">
+        {(activeView === 'dashboard' || activeView === 'data' || activeView === 'insights') && (
+          <Dashboard
+            activeView={activeView}
+            tables={tables}
+            selectedTable={selectedTable}
+            onSelectTable={handleSelectTable}
+            tableSchema={tableSchema}
+            sampleRows={sampleRows}
+            sampleDatasets={sampleDatasets}
+            onLoadSample={handleLoadSample}
+            onUploadFile={handleUploadFile}
+            onIngestLocalPath={handleIngestLocalPath}
+            question={question}
+            onQuestionChange={setQuestion}
+            onRunQuestion={runQuestion}
+            sql={sql}
+            executionMs={executionMs}
+            queryRows={queryRows}
+            chartSpec={chartSpec}
+            kpiCards={kpiCards}
+            insights={insights}
+            onExport={handleExport}
+            loading={loading}
+            error={error}
+            alertsData={alertsData}
+            pricingData={pricingData}
+            interpretedAs={interpretedAs}
+            dataPeriod={dataPeriod}
+            onRunForecast={handleRunForecast}
+            onRunPricing={handleRunPricing}
+            onRunSegments={handleRunSegments}
+            onRunBasket={handleRunBasket}
+            onRunFestivals={handleRunFestivals}
+            onRunClearance={handleRunClearance}
+            onRunGST={handleRunGST}
+          />
+        )}
+
+        {activeView === 'settings' && (
+          <div className="space-y-6">
+            <section className="glass-card rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-semibold flex items-center gap-2">
+                    <FiLock className="text-brand-400" />
+                    Privacy Router & Local Mode
+                  </h2>
+                  <p className="text-xs text-surface-400 mt-1">
+                    When enabled (default), all outbound cloud calls are blocked — DuckDB, Ollama, and Faster-Whisper run locally.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-agent-id="settings-local-mode"
+                  onClick={() => void handleLocalModeToggle(!localMode)}
+                  className={localMode ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
+                >
+                  {localMode ? 'Local Mode: ON' : 'Local Mode: OFF'}
+                </button>
+              </div>
+              <div>
+                <label className="input-label">Optional Cloud API Key (Disabled in Local Mode)</label>
+                <input
+                  type="password"
+                  data-agent-id="settings-api-key"
+                  disabled={localMode}
+                  placeholder={localMode ? 'Blocked by Privacy Router (Local Mode active)' : 'Enter optional API key...'}
+                  className="input-field"
+                />
+              </div>
+            </section>
+
+            <section className="glass-card rounded-2xl p-6 space-y-3">
+              <h3 className="text-sm font-semibold">Modular Agent Skills ({skillsInfo.length} Registered)</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {skillsInfo.map((s) => (
+                  <div key={s.name} className="rounded-xl border border-blue-100 bg-slate-50 p-3 dark:border-surface-800 dark:bg-surface-900/80">
+                    <div className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400">{s.name}</div>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-surface-400">{s.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeView === 'help' && (
+          <section className="glass-card rounded-2xl p-6 space-y-4">
+            <h2 className="text-base font-semibold">Beginner Guide & Safety Shortcuts</h2>
+            <ul className="space-y-2 text-sm text-slate-700 dark:text-surface-300">
+              <li><strong>Guide Mode (Default):</strong> Asistent circles buttons and guides you visually without clicking.</li>
+              <li><strong>Approve Mode:</strong> Asistent pauses at the bottom confirmation bar before external actions.</li>
+              <li><strong>Hands-Free Mode:</strong> Runs workflows automatically with hardware takeover armed.</li>
+              <li><strong>Emergency Stop:</strong> Press <kbd className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 dark:bg-surface-800 dark:text-surface-100">Esc</kbd> twice within 500ms or move your mouse &gt;6px to halt immediately.</li>
+            </ul>
+          </section>
+        )}
+      </main>
+
+      {/* Right Docked Asistent Panel */}
+      <AsistentPanel
+        mode={mode}
+        onModeChange={handleModeChange}
+        localMode={localMode}
+        takeoverTriggered={takeoverTriggered}
+        onResetTakeover={async () => {
+          await asistentApi.takeoverReset();
+          setTakeoverTriggered(false);
+        }}
+        messages={messages}
+        onSendMessage={handleSendChat}
+        onClearChat={() => setMessages([])}
+        onVoiceTranscriptAudio={handleVoiceAudio}
+        onSpotlightGuide={(id, title, inst) => overlay.showSpotlight(id, title, inst, 'circle')}
+        onTestApprovalBar={handleTestApprovalBar}
+        busy={loading}
+      />
+
+      {/* In-App Skydive Overlay */}
+      <SkydiveOverlay
+        spotlights={overlay.spotlights}
+        approvalRequest={overlay.approvalRequest}
+        takeoverEvent={overlay.takeoverEvent}
+        isVisible={overlay.isVisible}
+        onDismissSpotlight={overlay.removeSpotlight}
+        onApprove={overlay.handleApprove}
+        onCancel={overlay.handleCancel}
+        onGuide={overlay.handleGuide}
+      />
+    </div>
+  );
+}
+
+export default App;

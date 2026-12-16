@@ -1,0 +1,19 @@
+date,product_name,category,quantity,unit_price,total_amount,gst_rate,gst_amount,margin_pct,stock,payment_mode
+2026-12-01,Aashirvaad Atta 5kg,Staples,12,₹235.00,₹2820.00,0,0.00,14.0,18,UPI
+2026-12-01,Tata Salt 1kg,Staples,30,₹24.00,₹720.00,0,0.00,12.0,45,Cash
+2026-12-01,Fortune Mustard Oil 1L,Cooking Oil,10,₹155.00,₹1550.00,5,77.50,16.0,7,UPI
+2026-12-02,Tata Tea Gold 250g,Beverages,14,₹145.00,₹2030.00,5,101.50,22.0,20,Card
+2026-12-02,Parle-G Family Pack,Snacks,25,₹25.00,₹625.00,18,112.50,26.0,60,Cash
+2026-12-02,Surf Excel 1kg,Home Care,9,₹135.00,₹1215.00,18,218.70,19.0,6,UPI
+2026-12-03,Amul Taaza Milk 1L,Dairy,32,₹72.00,₹2304.00,0,0.00,11.0,24,UPI
+2026-12-03,India Gate Basmati 1kg,Staples,15,₹110.00,₹1650.00,0,0.00,21.0,14,Card
+2026-12-03,Colgate Strong Teeth 200g,Personal Care,11,₹115.00,₹1265.00,18,227.70,28.0,9,Cash
+2026-12-04,Dettol Soap Pack of 4,Personal Care,8,₹160.00,₹1280.00,18,230.40,24.0,15,UPI
+2026-12-04,Toor Dal 1kg,Staples,18,₹148.00,₹2664.00,0,0.00,17.0,22,Cash
+2026-12-04,Maggi 4-Pack,Instant Food,20,₹56.00,₹1120.00,12,134.40,29.0,35,UPI
+2026-12-05,Amul Butter 100g,Dairy,16,₹58.00,₹928.00,12,111.36,18.0,8,Card
+2026-12-05,Madhur Sugar 1kg,Staples,24,₹48.00,₹1152.00,5,57.60,13.0,30,Cash
+2026-12-05,Nescafe Classic 50g,Beverages,10,₹175.00,₹1750.00,18,315.00,27.0,12,UPI
+2026-12-06,Haldiram Aloo Bhujia 200g,Snacks,18,₹52.00,₹936.00,12,112.32,30.0,26,UPI
+2026-12-06,Vim Dishwash Gel 500ml,Home Care,12,₹110.00,₹1320.00,18,237.60,25.0,5,Cash
+2026-12-06,Good Day Cashew 200g,Snacks,22,₹40.00,₹880.00,18,158.40,28.0,40,UPI

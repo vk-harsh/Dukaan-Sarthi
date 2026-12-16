@@ -1,0 +1,44 @@
+Date,Particulars,Vch Type,Vch No.,Debit,Credit,Narration
+15-01-2024,Sales - Parle-G Biscuits,Sales,101,,500.00,Cash Sale
+15-01-2024,CGST @9%,Sales,101,,45.00,
+15-01-2024,SGST @9%,Sales,101,,45.00,
+15-01-2024,Sales - Amul Butter,Sales,102,,1500.00,Card Payment
+15-01-2024,CGST @6%,Sales,102,,90.00,
+15-01-2024,SGST @6%,Sales,102,,90.00,
+15-01-2024,Sales - Britannia Good Day,Sales,103,,1000.00,UPI
+15-01-2024,CGST @9%,Sales,103,,90.00,
+15-01-2024,SGST @9%,Sales,103,,90.00,
+15-01-2024,Sales - Nestle Maggi,Sales,104,,840.00,Cash
+15-01-2024,CGST @6%,Sales,104,,50.40,
+15-01-2024,SGST @6%,Sales,104,,50.40,
+15-01-2024,Sales - Coca Cola,Sales,105,,1000.00,Card
+15-01-2024,CGST @14%,Sales,105,,140.00,
+15-01-2024,SGST @14%,Sales,105,,140.00,
+16-01-2024,Sales - Parle-G Biscuits,Sales,106,,450.00,Cash
+16-01-2024,CGST @9%,Sales,106,,40.50,
+16-01-2024,SGST @9%,Sales,106,,40.50,
+16-01-2024,Sales - Amul Butter,Sales,107,,1250.00,UPI
+16-01-2024,CGST @6%,Sales,107,,75.00,
+16-01-2024,SGST @6%,Sales,107,,75.00,
+16-01-2024,Sales - Haldiram Bhujia,Sales,108,,1575.00,Card
+16-01-2024,CGST @6%,Sales,108,,94.50,
+16-01-2024,SGST @6%,Sales,108,,94.50,
+16-01-2024,Sales - Britannia Marie Gold,Sales,109,,1650.00,Cash
+16-01-2024,CGST @9%,Sales,109,,148.50,
+16-01-2024,SGST @9%,Sales,109,,148.50,
+16-01-2024,Sales - Pepsi,Sales,110,,760.00,Card
+16-01-2024,CGST @14%,Sales,110,,106.40,
+16-01-2024,SGST @14%,Sales,110,,106.40,
+17-01-2024,Sales - Parle-G Biscuits,Sales,111,,550.00,Cash
+17-01-2024,CGST @9%,Sales,111,,49.50,
+17-01-2024,SGST @9%,Sales,111,,49.50,
+17-01-2024,Sales - Amul Milk,Sales,112,,1120.00,UPI
+17-01-2024,Sales - Nestle KitKat,Sales,113,,2000.00,Card
+17-01-2024,CGST @9%,Sales,113,,180.00,
+17-01-2024,SGST @9%,Sales,113,,180.00,
+17-01-2024,Sales - Cadbury Dairy Milk,Sales,114,,2475.00,Cash
+17-01-2024,CGST @9%,Sales,114,,222.75,
+17-01-2024,SGST @9%,Sales,114,,222.75,
+17-01-2024,Sales - Real Fruit Juice,Sales,115,,1650.00,Card
+17-01-2024,CGST @6%,Sales,115,,99.00,
+17-01-2024,SGST @6%,Sales,115,,99.00,

@@ -1,0 +1,762 @@
+"""
+Main FastAPI Server for Dukaan Sarthi + Asistent.
+Provides REST API and WebSocket for the Electron/React frontend.
+"""
+
+import asyncio
+import base64
+import logging
+import os
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+# Ensure backend directory is importable regardless of launch CWD
+BACKEND_DIR = Path(__file__).resolve().parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from asistent.privacy_router import PrivacyRouterSkill, RequestType, create_privacy_router
+from asistent.router import RouteResult, SpeedRouter, create_speed_router
+from asistent.safety import (
+    ApprovalDecision,
+    ApprovalGate,
+    HumanTakeover,
+    TakeoverEvent,
+    create_approval_gate,
+    create_human_takeover,
+)
+from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
+from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
+from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
+from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
+from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
+from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
+from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
+from skills import SkillName, SkillRegistry, get_all_skill_definitions
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+def _resolve_runtime_dir() -> Path:
+    env_dir = os.getenv("DUKAAN_DATA_DIR")
+    if env_dir:
+        return Path(env_dir)
+    return BACKEND_DIR
+
+
+def _resolve_sample_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidate = Path(sys._MEIPASS) / "sample_data"
+        if candidate.exists():
+            return candidate
+    return BACKEND_DIR / "sample_data"
+
+
+RUNTIME_DIR = _resolve_runtime_dir()
+SAMPLE_DATA_DIR = _resolve_sample_dir()
+
+ingestion_skill: Optional[DataIngestionSkill] = None
+nl_to_sql_skill: Optional[NLToSQLSkill] = None
+insight_skill: Optional[InsightAndExportSkill] = None
+ml_engine: Optional[LocalMLEngine] = None
+privacy_router: Optional[PrivacyRouterSkill] = None
+uia_driver: Optional[UIADriver] = None
+vision_driver: Optional[VisionDriver] = None
+voice_skill: Optional[VoiceCommandSkill] = None
+approval_gate: Optional[ApprovalGate] = None
+human_takeover: Optional[HumanTakeover] = None
+speed_router: Optional[SpeedRouter] = None
+skill_registry: Optional[SkillRegistry] = None
+
+active_websockets: List[WebSocket] = []
+main_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def _schedule_broadcast(message: Dict[str, Any]) -> None:
+    """Thread-safe WebSocket broadcast helper for callbacks from OS threads."""
+    if main_loop is None or main_loop.is_closed():
+        return
+    try:
+        asyncio.run_coroutine_threadsafe(broadcast(message), main_loop)
+    except Exception as e:
+        logger.debug(f"Could not schedule WS broadcast: {e}")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, privacy_router
+    global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
+    global skill_registry, main_loop
+
+    main_loop = asyncio.get_running_loop()
+    logger.info("Initializing Dukaan Sarthi backend...")
+
+    data_dir = RUNTIME_DIR / "data"
+    exports_dir = RUNTIME_DIR / "exports"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    exports_dir.mkdir(parents=True, exist_ok=True)
+
+    db_path = os.getenv("DUKAAN_DB_PATH", str(data_dir / "dukaan.duckdb"))
+
+    privacy_router = create_privacy_router(local_mode_enabled=True)
+    ingestion_skill = create_ingestion_skill(db_path)
+    nl_to_sql_skill = create_nl_to_sql_skill(ingestion_skill, privacy_router=privacy_router)
+    insight_skill = create_insight_skill(str(exports_dir))
+    ml_engine = create_ml_engine(ingestion_skill)
+
+    uia_driver = create_uia_driver()
+    vision_driver = create_vision_driver()
+    voice_skill = create_voice_skill()
+
+    approval_gate = create_approval_gate(
+        overlay_callback=lambda action, payload: _schedule_broadcast({"type": action, **payload})
+    )
+    human_takeover = create_human_takeover(
+        on_takeover=lambda e: _schedule_broadcast({
+            "type": "takeover",
+            "reason": e.reason.value,
+            "timestamp": e.timestamp,
+        })
+    )
+    speed_router = create_speed_router(
+        privacy_router, uia_driver, vision_driver, voice_skill, approval_gate, human_takeover
+    )
+
+    skill_registry = SkillRegistry(
+        skills={
+            "data_ingestion": ingestion_skill,
+            "nl_to_sql": nl_to_sql_skill,
+            "insight_and_export": insight_skill,
+            "privacy_router": privacy_router,
+            "uia_driver": uia_driver,
+            "vision_driver": vision_driver,
+            "voice_skill": voice_skill,
+            "approval_gate": approval_gate,
+            "human_takeover": human_takeover,
+            "speed_router": speed_router,
+        },
+        guide_callback=lambda payload: _schedule_broadcast({"type": "show_spotlight", **payload}),
+    )
+
+    if os.getenv("DUKAAN_DISABLE_OS_HOOKS") != "1":
+        human_takeover.start()
+
+    logger.info("Dukaan Sarthi backend ready")
+    yield
+
+    logger.info("Shutting down Dukaan Sarthi backend...")
+    if human_takeover:
+        human_takeover.stop()
+    if ingestion_skill:
+        ingestion_skill.close()
+
+
+app = FastAPI(
+    title="Dukaan Sarthi + Asistent API",
+    description="Local BI Engine + Windows Copilot for Small Business",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ===== Pydantic Models =====
+
+class IngestRequest(BaseModel):
+    file_path: str
+    table_name: Optional[str] = None
+    sheet_name: Optional[str] = None
+
+
+class SampleLoadRequest(BaseModel):
+    filename: str
+    table_name: Optional[str] = None
+
+
+class NLToSQLRequest(BaseModel):
+    question: str
+    active_tables: List[str]
+    max_rows: Optional[int] = 500
+
+
+class QueryRequest(BaseModel):
+    sql: str
+
+
+class InsightRequest(BaseModel):
+    rows: List[Dict[str, Any]]
+    question: str
+    currency: str = "INR"
+    export_format: Optional[str] = "none"
+
+
+class VoiceRequest(BaseModel):
+    audio_base64: str
+    language: str = "auto"
+
+
+class UIARequest(BaseModel):
+    window_title_regex: str
+    action: str = "inspect"
+    control_name: Optional[str] = None
+    text: Optional[str] = None
+
+
+class VisionRequest(BaseModel):
+    goal: str
+    region: Optional[Dict[str, int]] = None
+
+
+class ApprovalResponse(BaseModel):
+    decision: str
+
+
+class ModeRequest(BaseModel):
+    mode: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+    context: Optional[Dict[str, Any]] = None
+
+
+class GuideRequest(BaseModel):
+    target_agent_id: str
+    step_title: str
+    instruction: str
+    highlight_style: str = "circle"
+
+
+class LocalModeRequest(BaseModel):
+    enabled: bool
+
+
+class ForecastRequest(BaseModel):
+    table_name: str
+    target_month: Optional[int] = None
+    question: Optional[str] = None
+    top_n: int = 10
+
+
+# ===== WebSocket =====
+
+async def broadcast(message: Dict[str, Any]) -> None:
+    dead: List[WebSocket] = []
+    for ws in list(active_websockets):
+        try:
+            await ws.send_json(message)
+        except Exception:
+            dead.append(ws)
+    for ws in dead:
+        if ws in active_websockets:
+            active_websockets.remove(ws)
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    active_websockets.append(websocket)
+    try:
+        while True:
+            data = await websocket.receive_json()
+            msg_type = data.get("type")
+            if msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif msg_type == "approval_response" and approval_gate:
+                try:
+                    approval_gate.respond(ApprovalDecision(data.get("decision")))
+                except Exception:
+                    pass
+    except WebSocketDisconnect:
+        if websocket in active_websockets:
+            active_websockets.remove(websocket)
+
+
+# ===== BI Engine Endpoints =====
+
+@app.post("/api/ingest", response_model=Dict[str, Any])
+async def ingest_file(request: IngestRequest):
+    try:
+        res = skill_registry.invoke(
+            SkillName.DATA_INGESTION,
+            {
+                "file_path": request.file_path,
+                "table_name": request.table_name,
+                "sheet_name": request.sheet_name,
+            },
+        )
+        return {"success": True, **res}
+    except Exception as e:
+        logger.error(f"Ingest error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/ingest/upload", response_model=Dict[str, Any])
+async def ingest_upload(
+    file: UploadFile = File(...),
+    table_name: Optional[str] = Form(None),
+    sheet_name: Optional[str] = Form(None),
+):
+    tmp_path: Optional[str] = None
+    try:
+        suffix = Path(file.filename or "upload.csv").suffix or ".csv"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            content = await file.read()
+            tmp.write(content)
+            tmp_path = tmp.name
+
+        derived_name = table_name or Path(file.filename or "dataset").stem
+        res = skill_registry.invoke(
+            SkillName.DATA_INGESTION,
+            {"file_path": tmp_path, "table_name": derived_name, "sheet_name": sheet_name},
+        )
+        return {"success": True, **res}
+    except Exception as e:
+        logger.error(f"Upload ingest error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+
+
+@app.get("/api/sample-datasets")
+async def list_sample_datasets():
+    if not SAMPLE_DATA_DIR.exists():
+        return {"datasets": []}
+    files = sorted(
+        f.name for f in SAMPLE_DATA_DIR.iterdir()
+        if f.is_file() and f.suffix.lower() in (".csv", ".xlsx", ".xls")
+    )
+    return {"datasets": files}
+
+
+@app.post("/api/sample-datasets/load", response_model=Dict[str, Any])
+async def load_sample_dataset(request: SampleLoadRequest):
+    candidate = (SAMPLE_DATA_DIR / Path(request.filename).name).resolve()
+    if not candidate.exists() or candidate.parent != SAMPLE_DATA_DIR.resolve():
+        raise HTTPException(status_code=404, detail=f"Sample dataset not found: {request.filename}")
+    try:
+        res = skill_registry.invoke(
+            SkillName.DATA_INGESTION,
+            {"file_path": str(candidate), "table_name": request.table_name or candidate.stem},
+        )
+        return {"success": True, **res}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/tables")
+async def list_tables():
+    return {"tables": ingestion_skill.list_tables()}
+
+
+@app.get("/api/tables/{table_name}/schema")
+async def get_table_schema(table_name: str):
+    try:
+        return {"schema": ingestion_skill.get_table_schema(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/api/nl2sql", response_model=Dict[str, Any])
+async def nl_to_sql(request: NLToSQLRequest):
+    try:
+        q_l = request.question.lower()
+        target_tbl = request.active_tables[0] if request.active_tables else ""
+
+        if ml_engine and target_tbl:
+            if any(k in q_l for k in ("predict", "forecast", "agle mahine", "भविष्य", "बिकेगा", "expected sales")):
+                m_num = ml_engine.parse_target_month(request.question)
+                fc = ml_engine.forecast_monthly_demand(target_tbl, target_month=m_num)
+                rows = fc["predictions"]
+                cols = list(rows[0].keys()) if rows else []
+                return {
+                    "success": True,
+                    "sql": f"-- ML Seasonal Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
+                    "rows": rows,
+                    "columns": cols,
+                    "execution_ms": 5,
+                    "retries": 0,
+                    "ml_summary": fc["summary"],
+                    "interpreted_as": f"Seasonal demand forecast for {fc['target_month_name']}",
+                    "data_period": f"Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
+                }
+
+            if any(k in q_l for k in ("pricing", "increase price", "decrease price", "price suggestion", "reprice", "daam", "कीमत बढ़ा")):
+                pr = ml_engine.suggest_pricing(target_tbl)
+                rows = pr["suggestions"]
+                cols = list(rows[0].keys()) if rows else []
+                return {
+                    "success": True,
+                    "sql": f"-- ML Supply-Demand Pricing Optimizer ({pr['counts']['increase']} increase, {pr['counts']['decrease']} decrease)",
+                    "rows": rows,
+                    "columns": cols,
+                    "execution_ms": 5,
+                    "retries": 0,
+                    "ml_summary": pr["summary"],
+                    "interpreted_as": "Supply-demand dynamic pricing suggestions",
+                }
+
+        res = skill_registry.invoke(
+            SkillName.NL_TO_SQL,
+            {
+                "question": request.question,
+                "active_tables": request.active_tables,
+                "max_rows": request.max_rows,
+            },
+        )
+        return {"success": True, **res}
+    except SQLValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"NL2SQL error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ===== ML & Smart Alerts Endpoints =====
+
+@app.get("/api/ml/alerts/{table_name}")
+async def ml_alerts(table_name: str):
+    try:
+        return {"success": True, **ml_engine.compute_alerts_and_reorder(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/ml/forecast")
+async def ml_forecast(request: ForecastRequest):
+    try:
+        m_num = request.target_month
+        if m_num is None and request.question:
+            m_num = ml_engine.parse_target_month(request.question)
+        return {"success": True, **ml_engine.forecast_monthly_demand(request.table_name, target_month=m_num, top_n=request.top_n)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/pricing/{table_name}")
+async def ml_pricing(table_name: str):
+    try:
+        return {"success": True, **ml_engine.suggest_pricing(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/segments/{table_name}")
+async def ml_segments(table_name: str):
+    try:
+        return {"success": True, **ml_engine.segment_abc_xyz(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/basket/{table_name}")
+async def ml_basket(table_name: str):
+    try:
+        return {"success": True, **ml_engine.market_basket(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/festivals/{table_name}")
+async def ml_festivals(table_name: str, target_month: Optional[int] = None):
+    try:
+        return {"success": True, **ml_engine.festival_planner(table_name, target_month=target_month)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/clearance/{table_name}")
+async def ml_clearance(table_name: str):
+    try:
+        return {"success": True, **ml_engine.clearance_combos(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ml/gst/{table_name}")
+async def ml_gst(table_name: str):
+    try:
+        return {"success": True, **ml_engine.gst_summary(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/insights", response_model=Dict[str, Any])
+async def generate_insights(request: InsightRequest):
+    try:
+        res = skill_registry.invoke(
+            SkillName.INSIGHT_AND_EXPORT,
+            {
+                "rows": request.rows,
+                "question": request.question,
+                "currency": request.currency,
+                "export_format": request.export_format or "none",
+            },
+        )
+        export_path = res.get("export_path")
+        export_filename = Path(export_path).name if export_path else None
+        return {"success": True, **res, "export_filename": export_filename}
+    except Exception as e:
+        logger.error(f"Insights error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/query")
+async def execute_query(request: Optional[QueryRequest] = Body(None), sql: Optional[str] = Query(None)):
+    raw_sql = (request.sql if request else sql) or ""
+    try:
+        nl_to_sql_skill._validate_sql(raw_sql)
+        bounded = nl_to_sql_skill._enforce_limit(raw_sql)
+        rows = ingestion_skill.execute_query(bounded)
+        return {"success": True, "sql": bounded, "rows": rows}
+    except SQLValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Query error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ===== Asistent Endpoints =====
+
+@app.post("/api/asistent/chat", response_model=Dict[str, Any])
+async def asistent_chat(request: ChatRequest):
+    try:
+        result: RouteResult = speed_router.route_text_command(request.message, request.context)
+        return {
+            "success": result.success,
+            "tier": result.tier_used.value,
+            "result": result.result,
+            "error": result.error,
+            "execution_ms": result.execution_ms,
+        }
+    except Exception as e:
+        logger.error(f"Chat error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/asistent/guide", response_model=Dict[str, Any])
+async def asistent_guide(request: GuideRequest):
+    res = skill_registry.invoke(
+        SkillName.IN_APP_GUIDE,
+        {
+            "target_agent_id": request.target_agent_id,
+            "step_title": request.step_title,
+            "instruction": request.instruction,
+            "highlight_style": request.highlight_style,
+        },
+    )
+    return {"success": True, **res}
+
+
+@app.post("/api/asistent/voice", response_model=Dict[str, Any])
+async def asistent_voice(request: VoiceRequest):
+    try:
+        voice_res = skill_registry.invoke(
+            SkillName.VOICE_COMMAND,
+            {"audio_stream_chunk": request.audio_base64, "language": request.language},
+        )
+        route_result: RouteResult = speed_router.route_voice_command(
+            voice_res.get("transcript", ""),
+            {"fast_path_action": voice_res.get("fast_path_action")},
+        )
+        return {
+            "success": True,
+            **voice_res,
+            "route_result": {
+                "success": route_result.success,
+                "tier": route_result.tier_used.value,
+                "result": route_result.result,
+                "error": route_result.error,
+                "execution_ms": route_result.execution_ms,
+            },
+        }
+    except Exception as e:
+        logger.error(f"Voice error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/asistent/uia", response_model=Dict[str, Any])
+async def asistent_uia(request: UIARequest):
+    try:
+        route_result: RouteResult = speed_router.route_external_action(
+            request.window_title_regex,
+            request.action,
+            request.control_name,
+            request.text,
+        )
+        payload = route_result.result if isinstance(route_result.result, dict) else {}
+        return {
+            "success": route_result.success,
+            "tier": route_result.tier_used.value,
+            "matched_control": payload.get("matched_control"),
+            "bounds": payload.get("bounds", {}),
+            "control_info": payload.get("control_info"),
+            "guide_only": payload.get("guide_only", False),
+            "error": route_result.error or payload.get("error"),
+        }
+    except Exception as e:
+        logger.error(f"UIA error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/asistent/uia/windows")
+async def list_uia_windows():
+    return {"windows": uia_driver.list_windows()}
+
+
+@app.post("/api/asistent/vision", response_model=Dict[str, Any])
+async def asistent_vision(request: VisionRequest):
+    try:
+        res = skill_registry.invoke(
+            SkillName.VISION_SCREEN_INSPECT,
+            {"goal": request.goal, "region": request.region},
+        )
+        return {"success": True, **res}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except Exception as e:
+        logger.error(f"Vision error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/asistent/mode")
+async def set_mode(request: ModeRequest):
+    if request.mode not in ["guide", "approve", "handsfree"]:
+        raise HTTPException(status_code=400, detail="Invalid mode")
+    speed_router.set_mode(request.mode)
+    return {"success": True, "mode": request.mode}
+
+
+@app.get("/api/asistent/mode")
+async def get_mode():
+    return {"mode": speed_router.current_mode}
+
+
+@app.post("/api/asistent/approval")
+async def approval_response(response: ApprovalResponse):
+    try:
+        decision = ApprovalDecision(response.decision)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid decision")
+    approval_gate.respond(decision)
+    return {"success": True, "decision": decision.value}
+
+
+@app.get("/api/asistent/approval/pending")
+async def pending_approval():
+    return {"pending": approval_gate.get_pending()}
+
+
+@app.get("/api/asistent/takeover/status")
+async def takeover_status():
+    return {
+        "triggered": human_takeover.is_triggered(),
+        "reason": human_takeover.get_last_reason(),
+        "automating": human_takeover._is_automating,
+    }
+
+
+@app.post("/api/asistent/takeover/trigger")
+async def takeover_trigger(reason: str = Query("double_esc")):
+    """Allow Electron global OS hooks to notify backend takeover state."""
+    if reason == "mouse_move":
+        human_takeover.set_automating(True, initial_pos=(0, 0))
+        human_takeover.handle_mouse_move(20, 20)
+    else:
+        human_takeover.set_automating(True)
+        human_takeover.handle_esc_press(100.0)
+        human_takeover.handle_esc_press(100.1)
+    return {"success": True, "triggered": human_takeover.is_triggered(), "reason": human_takeover.get_last_reason()}
+
+
+@app.post("/api/asistent/takeover/reset")
+async def takeover_reset():
+    human_takeover.reset()
+    return {"success": True}
+
+
+# ===== Skills Registry Endpoints =====
+
+@app.get("/api/skills")
+async def list_skills():
+    return {
+        "skills": [
+            {
+                "name": s.name.value,
+                "description": s.description,
+                "input_schema": s.input_schema,
+                "output_schema": s.output_schema,
+            }
+            for s in get_all_skill_definitions()
+        ],
+        "recent_executions": skill_registry.get_execution_logs()[-20:],
+    }
+
+
+# ===== Privacy Endpoints =====
+
+@app.get("/api/privacy/status")
+async def privacy_status():
+    return privacy_router.get_status()
+
+
+@app.post("/api/privacy/local-mode")
+async def set_local_mode(request: Optional[LocalModeRequest] = Body(None), enabled: Optional[bool] = Query(None)):
+    flag = request.enabled if request is not None else enabled
+    if flag is None:
+        raise HTTPException(status_code=400, detail="Missing 'enabled' boolean")
+    privacy_router.set_local_mode(flag)
+    return {"success": True, "local_mode": flag}
+
+
+# ===== Export Endpoints =====
+
+@app.get("/api/exports/{filename}")
+async def download_export(filename: str):
+    safe_name = Path(filename).name
+    exports_dir = (RUNTIME_DIR / "exports").resolve()
+    path = (exports_dir / safe_name).resolve()
+    if not path.exists() or path.parent != exports_dir:
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(path, filename=safe_name)
+
+
+# ===== Health Check =====
+
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "healthy",
+        "version": "1.0.0",
+        "local_mode": privacy_router.is_local_mode() if privacy_router else True,
+        "skills_count": len(get_all_skill_definitions()),
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.getenv("DUKAAN_BACKEND_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)

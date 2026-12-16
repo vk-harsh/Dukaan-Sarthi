@@ -1,0 +1,25 @@
+appId: com.dukaansarthi.app
+productName: Dukaan Sarthi
+copyright: Copyright © 2026 Dukaan Sarthi
+directories:
+  output: ../release
+  buildResources: resources
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: ../packaging/dist/dukaan-backend.exe
+    to: backend/dukaan-backend.exe
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Dukaan Sarthi

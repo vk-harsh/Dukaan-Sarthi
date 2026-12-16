@@ -1,0 +1,450 @@
+/**
+ * API Hook for communicating with the FastAPI backend.
+ */
+
+import { useState, useCallback } from 'react';
+import axios from 'axios';
+
+export const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
+export const WS_BASE = API_BASE.replace(/^http/, 'ws') + '/ws';
+
+export function useApi() {
+  const [client] = useState(() => {
+    const instance = axios.create({
+      baseURL: API_BASE,
+      timeout: 30000,
+    });
+
+    instance.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const message = error.response?.data?.detail || error.message || 'API Error';
+        return Promise.reject(new Error(message));
+      }
+    );
+
+    return instance;
+  });
+
+  const request = useCallback(async <T,>(
+    method: 'get' | 'post' | 'put' | 'delete',
+    url: string,
+    data?: unknown
+  ): Promise<T> => {
+    const isForm = typeof FormData !== 'undefined' && data instanceof FormData;
+    const response = await client.request<T>({
+      method,
+      url,
+      data,
+      headers: isForm ? undefined : { 'Content-Type': 'application/json' },
+    });
+    return response.data;
+  }, [client]);
+
+  return { request, client };
+}
+
+export function useIngest() {
+  const { request } = useApi();
+
+  const ingestFile = useCallback(async (filePath: string, tableName?: string, sheetName?: string) => {
+    return request<{
+      success: boolean;
+      table_name: string;
+      row_count: number;
+      columns: Array<{ name: string; type: string }>;
+      sample_rows: Record<string, unknown>[];
+    }>('post', '/api/ingest', { file_path: filePath, table_name: tableName, sheet_name: sheetName });
+  }, [request]);
+
+  const ingestUpload = useCallback(async (file: File, tableName?: string, sheetName?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (tableName) formData.append('table_name', tableName);
+    if (sheetName) formData.append('sheet_name', sheetName);
+
+    return request<{
+      success: boolean;
+      table_name: string;
+      row_count: number;
+      columns: Array<{ name: string; type: string }>;
+      sample_rows: Record<string, unknown>[];
+    }>('post', '/api/ingest/upload', formData);
+  }, [request]);
+
+  const listTables = useCallback(async () => {
+    return request<{ tables: string[] }>('get', '/api/tables');
+  }, [request]);
+
+  const getSchema = useCallback(async (tableName: string) => {
+    return request<{ schema: Array<{ name: string; type: string }> }>('get', `/api/tables/${encodeURIComponent(tableName)}/schema`);
+  }, [request]);
+
+  const listSampleDatasets = useCallback(async () => {
+    return request<{ datasets: string[] }>('get', '/api/sample-datasets');
+  }, [request]);
+
+  const loadSampleDataset = useCallback(async (filename: string, tableName?: string) => {
+    return request<{
+      success: boolean;
+      table_name: string;
+      row_count: number;
+      columns: Array<{ name: string; type: string }>;
+      sample_rows: Record<string, unknown>[];
+    }>('post', '/api/sample-datasets/load', { filename, table_name: tableName });
+  }, [request]);
+
+  return { ingestFile, ingestUpload, listTables, getSchema, listSampleDatasets, loadSampleDataset };
+}
+
+export function useNLToSQL() {
+  const { request } = useApi();
+
+  const generateSQL = useCallback(async (question: string, activeTables: string[], maxRows?: number) => {
+    return request<{
+      success: boolean;
+      sql: string;
+      rows: Record<string, unknown>[];
+      columns: string[];
+      execution_ms: number;
+      retries: number;
+      ml_summary?: string;
+      interpreted_as?: string;
+      data_period?: string;
+    }>('post', '/api/nl2sql', { question, active_tables: activeTables, max_rows: maxRows });
+  }, [request]);
+
+  const executeQuery = useCallback(async (sql: string) => {
+    return request<{ success: boolean; sql: string; rows: Record<string, unknown>[] }>('post', '/api/query', { sql });
+  }, [request]);
+
+  return { generateSQL, executeQuery };
+}
+
+export function useInsights() {
+  const { request } = useApi();
+
+  const generateInsights = useCallback(async (
+    rows: Record<string, unknown>[],
+    question: string,
+    currency: string = 'INR',
+    exportFormat: 'none' | 'pdf' | 'xlsx' | 'csv' = 'none'
+  ) => {
+    return request<{
+      success: boolean;
+      chart_spec: Record<string, unknown>;
+      kpi_cards: Array<{
+        id: string;
+        title: string;
+        value: string;
+        subtitle: string;
+        type: string;
+        icon: string;
+        trend: string;
+      }>;
+      insights: string[];
+      export_path?: string;
+      export_filename?: string;
+    }>('post', '/api/insights', { rows, question, currency, export_format: exportFormat });
+  }, [request]);
+
+  return { generateInsights };
+}
+
+export function useAsistent() {
+  const { request } = useApi();
+
+  const chat = useCallback(async (message: string, context?: Record<string, unknown>) => {
+    return request<{
+      success: boolean;
+      tier: string;
+      result: Record<string, unknown> | null;
+      error?: string;
+      execution_ms: number;
+    }>('post', '/api/asistent/chat', { message, context });
+  }, [request]);
+
+  const triggerGuide = useCallback(async (
+    targetAgentId: string,
+    stepTitle: string,
+    instruction: string,
+    highlightStyle: 'circle' | 'box' | 'arrow' = 'circle'
+  ) => {
+    return request<{ success: boolean; rendered: boolean }>('post', '/api/asistent/guide', {
+      target_agent_id: targetAgentId,
+      step_title: stepTitle,
+      instruction,
+      highlight_style: highlightStyle,
+    });
+  }, [request]);
+
+  const voice = useCallback(async (audioBase64: string, language: string = 'auto') => {
+    return request<{
+      success: boolean;
+      transcript: string;
+      fast_path_action?: string;
+      language: string;
+      confidence: number;
+      route_result: Record<string, unknown>;
+    }>('post', '/api/asistent/voice', { audio_base64: audioBase64, language });
+  }, [request]);
+
+  const uia = useCallback(async (
+    windowTitleRegex: string,
+    action: string,
+    controlName?: string,
+    text?: string
+  ) => {
+    return request<{
+      success: boolean;
+      tier?: string;
+      matched_control?: string;
+      bounds: Record<string, number>;
+      control_info?: Record<string, unknown>;
+      guide_only?: boolean;
+      error?: string;
+    }>('post', '/api/asistent/uia', { window_title_regex: windowTitleRegex, action, control_name: controlName, text });
+  }, [request]);
+
+  const listWindows = useCallback(async () => {
+    return request<{ windows: Array<{ title: string; pid: number; bounds: Record<string, number> }> }>('get', '/api/asistent/uia/windows');
+  }, [request]);
+
+  const setMode = useCallback(async (mode: 'guide' | 'approve' | 'handsfree') => {
+    return request<{ success: boolean; mode: string }>('post', '/api/asistent/mode', { mode });
+  }, [request]);
+
+  const getMode = useCallback(async () => {
+    return request<{ mode: 'guide' | 'approve' | 'handsfree' }>('get', '/api/asistent/mode');
+  }, [request]);
+
+  const approvalResponse = useCallback(async (decision: 'approved' | 'cancelled' | 'switch_to_guide') => {
+    return request<{ success: boolean; decision: string }>('post', '/api/asistent/approval', { decision });
+  }, [request]);
+
+  const takeoverStatus = useCallback(async () => {
+    return request<{ triggered: boolean; reason?: string; automating: boolean }>('get', '/api/asistent/takeover/status');
+  }, [request]);
+
+  const takeoverReset = useCallback(async () => {
+    return request<{ success: boolean }>('post', '/api/asistent/takeover/reset');
+  }, [request]);
+
+  const listSkills = useCallback(async () => {
+    return request<{
+      skills: Array<{ name: string; description: string }>;
+      recent_executions: Array<{ skill_name: string; duration_ms: number; local_mode: boolean; success: boolean }>;
+    }>('get', '/api/skills');
+  }, [request]);
+
+  return {
+    chat,
+    triggerGuide,
+    voice,
+    uia,
+    listWindows,
+    setMode,
+    getMode,
+    approvalResponse,
+    takeoverStatus,
+    takeoverReset,
+    listSkills,
+  };
+}
+
+export function usePrivacy() {
+  const { request } = useApi();
+
+  const getStatus = useCallback(async () => {
+    return request<{
+      local_mode_enabled: boolean;
+      network_access: string;
+      default_providers: { llm: string; vision: string; stt: string };
+    }>('get', '/api/privacy/status');
+  }, [request]);
+
+  const setLocalMode = useCallback(async (enabled: boolean) => {
+    return request<{ success: boolean; local_mode: boolean }>('post', '/api/privacy/local-mode', { enabled });
+  }, [request]);
+
+  return { getStatus, setLocalMode };
+}
+
+export function useExports() {
+  const downloadExport = useCallback(async (filename: string) => {
+    const response = await fetch(`${API_BASE}/api/exports/${encodeURIComponent(filename)}`);
+    if (!response.ok) throw new Error('Download failed');
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  }, []);
+
+  return { downloadExport };
+}
+
+export function useHealth() {
+  const { request } = useApi();
+
+  const checkHealth = useCallback(async () => {
+    return request<{ status: string; version: string; local_mode: boolean; skills_count?: number }>('get', '/health');
+  }, [request]);
+
+  return { checkHealth };
+}
+
+export interface MLAlert {
+  severity: 'critical' | 'high' | 'medium';
+  category: string;
+  title: string;
+  detail: string;
+  product: string;
+}
+
+export interface MLReorderSuggestion {
+  product_name: string;
+  current_stock: number;
+  daily_velocity: number;
+  days_until_stockout: number;
+  recommended_reorder_qty: number;
+  urgency: string;
+}
+
+export interface MLOverduePayment {
+  invoice_no: string;
+  party: string;
+  due_days: number;
+  due_amount: number;
+  severity: string;
+  whatsapp_message?: string;
+  whatsapp_url?: string;
+}
+
+export interface MLMorningBriefing {
+  headline: string;
+  latest_date: string;
+  latest_day_sales: number;
+  total_overdue_amount: number;
+  critical_alerts: number;
+  whatsapp_message: string;
+  whatsapp_url: string;
+}
+
+export interface MLAlertsResponse {
+  success: boolean;
+  alerts: MLAlert[];
+  reorder_suggestions: MLReorderSuggestion[];
+  overdue_payments: MLOverduePayment[];
+  counts: { critical: number; high: number; medium: number };
+  morning_briefing?: MLMorningBriefing;
+}
+
+export interface MLForecastPrediction {
+  product_name: string;
+  predicted_units: number;
+  predicted_sales: number;
+  seasonal_avg_units: number;
+  recent_3m_avg_units: number;
+  confidence_pct: number;
+  used_prior_year_seasonality: boolean;
+}
+
+export interface MLForecastResponse {
+  success: boolean;
+  target_month: number;
+  target_month_name: string;
+  months_analyzed: number;
+  predictions: MLForecastPrediction[];
+  summary: string;
+}
+
+export interface MLPricingSuggestion {
+  product_name: string;
+  action: 'increase' | 'decrease' | 'hold';
+  current_price: number;
+  suggested_price: number;
+  change_pct: number;
+  daily_velocity: number;
+  demand_growth_pct: number;
+  days_of_supply: number | null;
+  current_stock: number | null;
+  reason: string;
+}
+
+export interface MLPricingResponse {
+  success: boolean;
+  suggestions: MLPricingSuggestion[];
+  counts: { increase: number; decrease: number; hold: number };
+  summary: string;
+}
+
+export interface MLSegmentsResponse {
+  success: boolean;
+  segments: Array<Record<string, unknown>>;
+  summary: string;
+}
+
+export interface MLBasketResponse {
+  success: boolean;
+  pairs: Array<Record<string, unknown>>;
+  summary: string;
+}
+
+export function useML() {
+  const { request } = useApi();
+
+  const getAlerts = useCallback(async (tableName: string) => {
+    return request<MLAlertsResponse>('get', `/api/ml/alerts/${encodeURIComponent(tableName)}`);
+  }, [request]);
+
+  const forecast = useCallback(async (tableName: string, targetMonth?: number, question?: string, topN = 10) => {
+    return request<MLForecastResponse>('post', '/api/ml/forecast', {
+      table_name: tableName,
+      target_month: targetMonth ?? null,
+      question: question ?? null,
+      top_n: topN,
+    });
+  }, [request]);
+
+  const getPricing = useCallback(async (tableName: string) => {
+    return request<MLPricingResponse>('get', `/api/ml/pricing/${encodeURIComponent(tableName)}`);
+  }, [request]);
+
+  const getSegments = useCallback(async (tableName: string) => {
+    return request<MLSegmentsResponse>('get', `/api/ml/segments/${encodeURIComponent(tableName)}`);
+  }, [request]);
+
+  const getBasket = useCallback(async (tableName: string) => {
+    return request<MLBasketResponse>('get', `/api/ml/basket/${encodeURIComponent(tableName)}`);
+  }, [request]);
+
+  const getFestivals = useCallback(async (tableName: string, targetMonth?: number) => {
+    const q = targetMonth ? `?target_month=${targetMonth}` : '';
+    return request<{ success: boolean; target_month: number; festival: string; plans: Array<Record<string, unknown>>; summary: string }>(
+      'get',
+      `/api/ml/festivals/${encodeURIComponent(tableName)}${q}`
+    );
+  }, [request]);
+
+  const getClearance = useCallback(async (tableName: string) => {
+    return request<{ success: boolean; combos: Array<Record<string, unknown>>; summary: string }>(
+      'get',
+      `/api/ml/clearance/${encodeURIComponent(tableName)}`
+    );
+  }, [request]);
+
+  const getGST = useCallback(async (tableName: string) => {
+    return request<{ success: boolean; slabs: Array<Record<string, unknown>>; totals: Record<string, number>; summary: string }>(
+      'get',
+      `/api/ml/gst/${encodeURIComponent(tableName)}`
+    );
+  }, [request]);
+
+  return { getAlerts, forecast, getPricing, getSegments, getBasket, getFestivals, getClearance, getGST };
+}
