@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiBarChart2,
+  FiBookOpen,
   FiDatabase,
   FiHelpCircle,
   FiHome,
   FiLock,
   FiMoon,
+  FiRefreshCw,
   FiSettings,
   FiSun,
 } from 'react-icons/fi';
+import { UI_STRINGS, UILanguage, sanitizeUiError } from './i18n/strings';
 import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentPanel';
 import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
 import { SetupAssistant } from './components/SetupAssistant';
@@ -38,6 +41,10 @@ export function App() {
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('overlay') === '1';
 
   const [dark, setDark] = useState(false);
+  const [uiLang, setUiLang] = useState<UILanguage>('hinglish');
+  const [fontScale, setFontScale] = useState<'normal' | 'large'>('normal');
+  const [showTour, setShowTour] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [backendOnline, setBackendOnline] = useState(false);
 
@@ -724,23 +731,30 @@ export function App() {
       </div>
       {/* Left Navigation Sidebar */}
       <aside className="sidebar p-4 justify-between">
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div>
             <h1 className="text-lg font-bold text-brand-600 dark:text-brand-400">Dukaan Sarthi</h1>
             <p className="text-xs text-slate-500 dark:text-surface-400">Zero-Setup Local BI + Assistant</p>
-            <span className={`mt-2 ${backendOnline ? 'badge-success' : 'badge-danger'}`}>
-              {backendOnline ? 'Engine Online' : 'Engine Offline'}
-            </span>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={backendOnline ? 'badge-success' : 'badge-danger'}>
+                {backendOnline ? 'Engine Online' : 'Engine Offline'}
+              </span>
+              {(!selectedTable || selectedTable.includes('supermart') || selectedTable.includes('general_store')) && (
+                <span className="badge bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                  {UI_STRINGS[uiLang].demoBadge}
+                </span>
+              )}
+            </div>
           </div>
 
           <nav className="space-y-1">
             {[
-              { id: 'dashboard', label: 'Dashboard', icon: FiHome, agent: 'nav-dashboard' },
-              { id: 'shop', label: 'Billing & Daybook', icon: FiBarChart2, agent: 'nav-shop' },
-              { id: 'data', label: 'Data Sources', icon: FiDatabase, agent: 'nav-data' },
-              { id: 'insights', label: 'Insights & Charts', icon: FiBarChart2, agent: 'nav-insights' },
-              { id: 'settings', label: 'Privacy & Skills', icon: FiSettings, agent: 'nav-settings' },
-              { id: 'help', label: 'Help & Shortcuts', icon: FiHelpCircle, agent: 'nav-help' },
+              { id: 'dashboard', label: UI_STRINGS[uiLang].navDashboard, icon: FiHome, agent: 'nav-dashboard' },
+              { id: 'shop', label: UI_STRINGS[uiLang].navBilling, icon: FiBarChart2, agent: 'nav-shop' },
+              { id: 'data', label: UI_STRINGS[uiLang].navData, icon: FiDatabase, agent: 'nav-data' },
+              { id: 'insights', label: UI_STRINGS[uiLang].navInsights, icon: FiBarChart2, agent: 'nav-insights' },
+              { id: 'settings', label: UI_STRINGS[uiLang].navSetup, icon: FiSettings, agent: 'nav-settings' },
+              { id: 'help', label: UI_STRINGS[uiLang].navHelp, icon: FiHelpCircle, agent: 'nav-help' },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeView === item.id;
@@ -762,6 +776,46 @@ export function App() {
               );
             })}
           </nav>
+
+          {/* Phase 17 I2-I5: Devanagari UI Toggle, Font Size, Reset Demo & Guided Tour */}
+          <div className="space-y-1.5 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleLoadSample('supermart_2yr_sales.csv')}
+                className="btn-secondary px-2 py-1.5 text-[11px]"
+              >
+                <FiRefreshCw className="h-3 w-3" /> {UI_STRINGS[uiLang].resetDemoBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setTourStep(0); setShowTour(true); }}
+                className="btn-secondary px-2 py-1.5 text-[11px]"
+              >
+                <FiBookOpen className="h-3 w-3" /> {UI_STRINGS[uiLang].guidedTourBtn}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setUiLang((l) => (l === 'hinglish' ? 'hi' : 'hinglish'))}
+                className="btn-ghost border border-slate-200/80 dark:border-slate-800 px-2 py-1 text-[11px]"
+              >
+                {UI_STRINGS[uiLang].scriptToggleLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = fontScale === 'normal' ? 'large' : 'normal';
+                  setFontScale(next);
+                  document.documentElement.style.fontSize = next === 'large' ? '115%' : '100%';
+                }}
+                className="btn-ghost border border-slate-200/80 dark:border-slate-800 px-2 py-1 text-[11px]"
+              >
+                {UI_STRINGS[uiLang].fontSizeLabel}: {fontScale === 'normal' ? 'A' : 'A+'}
+              </button>
+            </div>
+          </div>
         </div>
 
         <button
@@ -786,6 +840,39 @@ export function App() {
 
       {/* Main Content Workspace */}
       <main className="main-content mr-96 p-6">
+        {showTour && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={UI_STRINGS[uiLang].tourTitle}
+            className="mb-4 rounded-2xl border border-blue-200 bg-white/95 p-4 shadow-lg dark:border-blue-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-blue-700 dark:text-blue-300">{UI_STRINGS[uiLang].tourTitle}</h2>
+              <button type="button" onClick={() => setShowTour(false)} className="btn-ghost text-xs px-2 py-1">
+                {UI_STRINGS[uiLang].tourClose}
+              </button>
+            </div>
+            <div className="mt-2 space-y-1 text-xs text-slate-700 dark:text-slate-200">
+              <div className="font-semibold">{UI_STRINGS[uiLang].tourSteps[tourStep]?.title}</div>
+              <p>{UI_STRINGS[uiLang].tourSteps[tourStep]?.body}</p>
+            </div>
+            <div className="mt-3 flex justify-between items-center text-xs">
+              <span>Step {tourStep + 1} / {UI_STRINGS[uiLang].tourSteps.length}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  tourStep + 1 < UI_STRINGS[uiLang].tourSteps.length
+                    ? setTourStep(tourStep + 1)
+                    : setShowTour(false)
+                }
+                className="btn-primary px-3 py-1 text-xs"
+              >
+                {tourStep + 1 < UI_STRINGS[uiLang].tourSteps.length ? UI_STRINGS[uiLang].tourNext : UI_STRINGS[uiLang].tourClose}
+              </button>
+            </div>
+          </div>
+        )}
         {(activeView === 'dashboard' || activeView === 'data' || activeView === 'insights') && (
           <Dashboard
             activeView={activeView}
@@ -809,7 +896,7 @@ export function App() {
             insights={insights}
             onExport={handleExport}
             loading={loading}
-            error={error}
+            error={error ? sanitizeUiError(error, uiLang) : null}
             alertsData={alertsData}
             pricingData={pricingData}
             interpretedAs={interpretedAs}

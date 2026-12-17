@@ -213,6 +213,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(Exception)
+async def friendly_unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s", request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "success": False,
+            "detail": "Kaam poora nahi ho paaya (internal error). Kripaya dobara koshish karein ya Support Report dekhein.",
+        },
+    )
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
@@ -476,6 +488,22 @@ async def load_sample_dataset(request: SampleLoadRequest):
             {"file_path": str(candidate), "table_name": request.table_name or candidate.stem},
         )
         return {"success": True, **res}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/sample-datasets/reset-demo", response_model=Dict[str, Any])
+async def reset_demo_dataset():
+    """Reload seeded synthetic demo dataset cleanly without touching real store tables (I3)."""
+    candidate = (SAMPLE_DATA_DIR / "supermart_2yr_sales.csv").resolve()
+    if not candidate.exists():
+        raise HTTPException(status_code=404, detail="Demo CSV supermart_2yr_sales.csv not found.")
+    try:
+        res = skill_registry.invoke(
+            SkillName.DATA_INGESTION,
+            {"file_path": str(candidate), "table_name": "supermart_2yr_sales"},
+        )
+        return {"success": True, "demo_badge": "Demo Data (Synthetic Sample)", **res}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 

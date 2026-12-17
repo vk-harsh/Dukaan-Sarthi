@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `895f77453fa0`, `2026-12-17T12:41:09.267932+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `97fe64f778ce`, `2026-12-17T13:03:34.119066+00:00`)
 - **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
@@ -32,16 +32,16 @@
 
 ## 2. Perturbation Robustness (`results/nl2sql_perturbation.json`)
 - **Seed:** 42 | **Base Questions:** 100 | **Total Perturbations:** 600
-- **Identical Answers:** **531/600 (88.5%)**
+- **Identical Answers:** **532/600 (88.7%)**
 
 | Perturbation | Identical | Total | Rate (%) |
 |---|---:|---:|---:|
-| `casing` | 93 | 100 | 93.0% |
-| `spaces` | 91 | 100 | 91.0% |
-| `fillers` | 96 | 100 | 96.0% |
+| `casing` | 92 | 100 | 92.0% |
+| `spaces` | 93 | 100 | 93.0% |
+| `fillers` | 90 | 100 | 90.0% |
 | `punctuation` | 93 | 100 | 93.0% |
-| `roman_variant` | 90 | 100 | 90.0% |
-| `typo` | 68 | 100 | 68.0% |
+| `roman_variant` | 94 | 100 | 94.0% |
+| `typo` | 70 | 100 | 70.0% |
 
 ## 3. Optional Local Ollama Hybrid Check (`results/ollama_hybrid.json`)
 - **Status:** **NOT VERIFIED** (`ollama_reachable=False`)

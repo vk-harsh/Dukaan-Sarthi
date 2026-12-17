@@ -71,6 +71,12 @@ def main() -> None:
 
     lines += [
         "",
+        "## Bundled Typography Assets (Offline)",
+        "",
+        "| Asset | Path | Licence | Commercial Check |",
+        "|---|---|---|---|",
+        "| `Noto Sans Devanagari Regular` | `desktop/public/fonts/NotoSansDevanagari-Regular.ttf` | SIL Open Font License 1.1 (`notofonts/noto-fonts`, retrieved 2026-12-17) | VERIFIED (Permissive OFL) |",
+        "",
         "## Python Backend Dependencies",
         "",
         "| Package | Version | Declared Licence | Commercial Check |",

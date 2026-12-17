@@ -60,6 +60,15 @@ class InsightAndExportSkill:
         return any(k in col_l for k in ("margin", "pct", "percent", "rate")) and "amount" not in col_l
 
     def _format_currency(self, value: float, currency: str = "INR") -> str:
+        if currency == "INR":
+            from bi_engine.intent_router import format_inr
+            if abs(value) >= 1e7:
+                return f"₹{value / 1e7:.2f} Cr"
+            if abs(value) >= 1e5:
+                return f"₹{value / 1e5:.2f} L"
+            if abs(value) >= 1e3:
+                return f"₹{value / 1e3:.2f} K"
+            return format_inr(value).replace("Rs ", "₹")
         symbol = self._get_currency_symbol(currency)
         if abs(value) >= 1e7:
             return f"{symbol}{value / 1e7:.2f} Cr"
@@ -74,6 +83,9 @@ class InsightAndExportSkill:
             return f"{value:.1f}%"
         if self._is_monetary_column(col_name):
             return self._format_currency(value, currency)
+        if currency == "INR" and abs(value - round(value)) < 1e-6:
+            from bi_engine.intent_router import format_inr
+            return format_inr(int(round(value))).replace("Rs ", "").replace(".00", "")
         if abs(value - round(value)) < 1e-6:
             return f"{int(round(value)):,}"
         return f"{value:,.2f}"
@@ -549,6 +561,12 @@ class InsightAndExportSkill:
             path = self.export_dir / f"{base_name}.xlsx"
             with pd.ExcelWriter(path, engine="openpyxl") as writer:
                 df.to_excel(writer, sheet_name="Data", index=False)
+                # I1: Apply Indian number format on monetary columns in Excel sheet
+                ws = writer.sheets["Data"]
+                for col_idx, col_name in enumerate(df.columns, start=1):
+                    if self._is_monetary_column(str(col_name)):
+                        for row_idx in range(2, len(df) + 2):
+                            ws.cell(row=row_idx, column=col_idx).number_format = '"₹"##,##0.00'
                 insights = self._generate_insights(rows, question, currency)
                 pd.DataFrame({"Insights": insights}).to_excel(writer, sheet_name="Insights", index=False)
                 kpis = self._generate_kpi_cards(rows, currency)

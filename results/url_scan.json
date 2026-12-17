@@ -3,7 +3,7 @@
   "non_loopback_urls": [
     {
       "file": "backend/main.py",
-      "line": 218,
+      "line": 230,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     }
   ],
@@ -55,7 +55,7 @@
     },
     {
       "file": "backend/main.py",
-      "line": 218,
+      "line": 230,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     },
     {

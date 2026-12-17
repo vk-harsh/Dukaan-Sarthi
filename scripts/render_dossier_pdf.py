@@ -62,6 +62,12 @@ def build_dossier_markdown(eval_data: dict) -> str:
     it = r.get("intent_eval", {})
     ol = r.get("ollama_hybrid", {})
     pb = r.get("profile_benchmarks", {})
+    rr = r.get("real_retail_backtest", {})
+    ve = r.get("voice_eval", {})
+    ve_h2 = ve.get("h2_hallucination_and_phonetic", {})
+    rr_blend = rr.get("methods", {}).get("blended_seasonal", {}).get("wape_pct", "N/A")
+    rr_auto = rr.get("methods", {}).get("auto_select", {}).get("wape_pct", "N/A")
+    rr_seas = rr.get("methods", {}).get("seasonal_naive", {}).get("wape_pct", "N/A")
 
     b10 = next((b for b in ps.get("benchmarks", []) if b.get("rows") == 10000), {})
     b100 = next((b for b in ps.get("benchmarks", []) if b.get("rows") == 100000), {})
@@ -92,7 +98,8 @@ def build_dossier_markdown(eval_data: dict) -> str:
 | ACID Operational Store | SQLite WAL (`synchronous=FULL`) for khata, billing, customers, daybook | `backend/bi_engine/op_store.py`, `backend/bi_engine/khata.py`, `backend/bi_engine/shop_ops.py` |
 | Unified Intent & Security | READ/WRITE/CONTROL/UNKNOWN router, scrypt RBAC, PII log redaction | `backend/bi_engine/intent_router.py`, `backend/bi_engine/security.py` |
 | Hardware Profiles & Licence | Probe `S`/`M`/`L` (`Dhimi`/`Theek`/`Tez`), pure `effective_features`, Ed25519 | `backend/capabilities/probe.py`, `backend/capabilities/profiles.py`, `backend/capabilities/licensing.py` |
-| Desktop Shell | Shared React 18 UI (`Lite` browser `--app` or `Pro` Electron 31 sandbox) | `desktop/src/App.tsx`, `desktop/src/components/ShopOperations.tsx`, `desktop/electron/main.ts` |
+| Isolated Phone Mic Gateway | RFC1918 HTTPS QR pairing, 1-device lock, `1 MiB`/`15s` fuzz-safe cap | `backend/voice_gateway/gateway.py`, `backend/voice_gateway/tls_cert.py`, `backend/voice_gateway/qr_svg.py` |
+| Desktop Shell | Shared React 18 UI (`Lite` browser `--app` or `Pro` Electron 31 sandbox, Devanagari OFL font) | `desktop/src/App.tsx`, `desktop/src/components/ShopOperations.tsx`, `desktop/electron/main.ts` |
 
 ## 2. Product Plans & Hardware Profiles
 
@@ -110,6 +117,8 @@ def build_dossier_markdown(eval_data: dict) -> str:
 | Perturbation Robustness (`A2`) | `{pt.get('identical_answers', 0)}/{pt.get('total_perturbations', 0)} ({pt.get('identical_pct', 0)}%)` | 600 seeded casing/spacing/filler/typo/roman perturbations |
 | Ollama Hybrid SQL (`A3`) | `{ol.get('status', 'NOT VERIFIED')}` | Ollama service absent locally; rule-based offline parser active |
 | Statistical Forecast (`A4`, 3-fold) | `seasonal_naive {seas_wape}%` vs `auto_select {auto_wape}%` | `blended {blend_wape}%`, `croston_sba {crost_wape}%`, `ma3 {ma3_wape}%`; default set to `seasonal_naive` |
+| Public Real Retail (`A5`, UCI #352) | `blended_seasonal {rr_blend}%` vs `auto_select {rr_auto}%` | `58,849` cleaned top-50 SKU rows (CC BY 4.0); `seasonal_naive {rr_seas}%` (UK online transactions, not kirana POS) |
+| Voice Silence/Chatter & Dictation (`H1-H3`) | `H1 BLOCKED-ON-HUMAN`; `H2` {ve_h2.get('chatter_and_hallucination_rejected', 'N/A')} chatter rejected | Silence RMS gate + spoken Hinglish number/mobile dictation `100%` across 8 test cases; awaits 30 human clips |
 | Unified Intent Router (`F0`) | `{it.get('passed', 0)}/{it.get('total', 0)} ({it.get('accuracy_pct', 0)}%)` | `0` READ/WRITE confusions across 64 Hinglish/English cases |
 | Security Attack Corpus (`B2`) | `0` false negatives | 66 SQL/NL injection probes + 45 legitimate analytical queries |
 | Power-Cut Recovery (`C4`) | `{pc.get('final_acked', 0)}` acked, `{pc.get('cycles', 0)}` kills, `0` lost | `PRAGMA integrity_check = ok`, `0` half entries in SQLite WAL |

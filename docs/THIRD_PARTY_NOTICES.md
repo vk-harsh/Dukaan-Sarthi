@@ -32,6 +32,12 @@
 | `vite` | `5.4.21` | MIT | Permissive / Compatible |
 | `zustand` | `4.5.7` | MIT | Permissive / Compatible |
 
+## Bundled Typography Assets (Offline)
+
+| Asset | Path | Licence | Commercial Check |
+|---|---|---|---|
+| `Noto Sans Devanagari Regular` | `desktop/public/fonts/NotoSansDevanagari-Regular.ttf` | SIL Open Font License 1.1 (`notofonts/noto-fonts`, retrieved 2026-12-17) | VERIFIED (Permissive OFL) |
+
 ## Python Backend Dependencies
 
 | Package | Version | Declared Licence | Commercial Check |

@@ -225,3 +225,12 @@
   - `scripts/eval_voice.py` -> `results/voice_eval.json` (`H1` cleanly reported `BLOCKED-ON-HUMAN`; `H2` `6/6` chatter rejected, `6/6` phonetic tests passed; `H3` `100.0%` across tested dictation fields).
   - `backend\tests\test_voice_eval_phase16.py` -> `3 passed`.
 - **Blocked-on-Human (`H1`):** Real 30-clip WAV + ground-truth human recordings (`docs/HUMAN_TODO.md`).
+
+## Phase 17 — Product Polish (`feat/p17-polish`, P1 items I1–I5)
+- **Changed:**
+  - **I1:** Unified Indian numbering (`Rs 1,23,456` / lakh / crore) across `bi_engine/insights.py` (`_format_currency`, `_format_metric_value`, openpyxl `"₹"##,##0.00`), `desktop/src/utils/formatters.ts`, and `Dashboard.tsx`.
+  - **I2 & I5:** Bundled offline SIL OFL 1.1 `desktop/public/fonts/NotoSansDevanagari-Regular.ttf` (`219,212 bytes`, recorded in `scripts/gen_third_party_notices.py`), declared `@font-face` in `desktop/src/index.css`, added centralized `desktop/src/i18n/strings.ts` (`hinglish` + `hi` Devanagari + `sanitizeUiError`), and added a global FastAPI unhandled exception sanitizer (`backend/main.py`).
+  - **I3 & I4:** Added `POST /api/sample-datasets/reset-demo`, visible `Demo Data (Synthetic Sample)` pill, `Reset Demo` button, 4-step `Quick Tour` modal, live `हिंदी (Devanagari)` UI toggle, `Text Size: A / A+` scale control, and `:focus-visible` outlines (`desktop/src/App.tsx`, `index.css`). Added `backend/tests/test_polish_phase17.py`.
+- **Verified:**
+  - `backend\tests\test_polish_phase17.py`, `desktop\npm run lint && npm run build:web`, and Final Gate `scripts/verify_all.ps1` + rendered dossier PDF pages (`scripts/render_pdf_pages.ps1`).
+- **Omitted (`I6` P2):** Spoken TTS morning briefing omitted cleanly (no offline TTS engine bundled).
