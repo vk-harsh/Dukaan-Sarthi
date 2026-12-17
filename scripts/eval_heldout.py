@@ -214,11 +214,18 @@ def main() -> None:
                 failures.append({"id": c["id"], "question": c["question"], "language": c["language"], "type": c["type"], "output": note})
             details.append({"id": c["id"], "question": c["question"], "passed": passed, "note": note})
 
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="nl2sql_heldout.json", help="Filename under results/")
+    ap.add_argument("--label", default="held-out", help="Label for report")
+    args = ap.parse_args()
+
     total_pass = sum(v["pass"] for v in by_lang.values())
     total_n = len(cases)
     results_dir = ROOT / "results"
     results_dir.mkdir(exist_ok=True)
     out_json = {
+        "label": args.label,
         "parser_commit": parser_commit,
         "dataset": "supermart_2yr_sales.csv",
         "total": total_n,
@@ -229,10 +236,10 @@ def main() -> None:
         "failures": failures,
         "cases": details,
     }
-    (results_dir / "nl2sql_heldout.json").write_text(json.dumps(out_json, indent=2), encoding="utf-8")
+    (results_dir / args.out).write_text(json.dumps(out_json, indent=2), encoding="utf-8")
 
-    print(f"FROZEN PARSER COMMIT: {parser_commit}")
-    print(f"HELD-OUT ACCURACY: {total_pass}/{total_n} ({out_json['accuracy_pct']}%)")
+    print(f"LABEL: {args.label} | PARSER COMMIT: {parser_commit}")
+    print(f"ACCURACY: {total_pass}/{total_n} ({out_json['accuracy_pct']}%)")
     print("BY LANGUAGE:", json.dumps(by_lang))
     print("BY TYPE:", json.dumps(by_type))
     print(f"FAILURES ({len(failures)}):")

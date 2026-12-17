@@ -242,15 +242,17 @@ SQL:"""
     def _normalize_hinglish_typos(self, question_lower: str) -> str:
         """Normalize common Whisper/Hinglish phonetic typos before rule matching."""
         phonetic_map = {
-            "subssay": "sabse", "sabsey": "sabse", "sabsay": "sabse",
-            "kama": "kam", "itam": "item", "ittam": "item",
-            "bittai": "bika", "bikka": "bika", "bikta": "bika", "bikti": "bika",
+            "subssay": "sabse", "sabsey": "sabse", "sabsay": "sabse", "sbse": "sabse",
+            "kama": "kam", "itam": "item", "ittam": "item", "saaman": "product",
+            "bittai": "bika", "bikka": "bika", "bikta": "bika", "bikti": "bika", "bike": "bika",
             "maheene": "mahine", "mahina": "mahine", "maheena": "mahine",
             "pichhle": "pichle", "pichli": "pichle", "pichla": "pichle",
             "agla": "agle", "agli": "agle",
             "udhar": "udhaar", "baaki": "baki",
             "mehanga": "mehenga", "mehnga": "mehenga",
             "zyaada": "zyada", "jyada": "zyada",
+            "sels": "sales", "prodct": "product", "janvary": "january",
+            "kamai": "revenue", "konsa": "which", "kaunsa": "which",
         }
         vocab = [
             "sabse", "zyada", "mehenga", "sasta", "mahine", "pichle", "agle",
@@ -275,10 +277,18 @@ SQL:"""
         Covers 50+ English, Hindi, and Hinglish small-business retail & ledger intents.
         """
         limit = max_rows or self.max_rows
+        top_n_match = re.search(r"\btop\s+(\d+)\b", question.lower())
+        if top_n_match:
+            limit = min(int(top_n_match.group(1)), limit)
+
+        # Block natural-language OS path / external file read probes early
+        if re.search(r"([a-zA-Z]:\\\\|/etc/|/var/|win\.ini|read_csv|read_text|read_parquet|glob\()", question, re.IGNORECASE):
+            raise SQLValidationError("External file path or local file read rejected by read-only guard.")
+
         question_lower = self._normalize_hinglish_typos(question.lower().strip())
 
         if re.search(r"\b(drop|delete|truncate|update|insert|alter|remove all|erase)\b", question_lower):
-            if "delete" in question_lower and "sales" in question_lower:
+            if "delete" in question_lower and ("sales" in question_lower or "data" in question_lower or "customer" in question_lower):
                 raise SQLValidationError("Destructive query rejected: read-only SELECT queries only.")
             if re.search(r"\b(drop table|delete all|delete from|truncate table|update .+ set)\b", question_lower):
                 raise SQLValidationError("Destructive query rejected: read-only SELECT queries only.")
@@ -302,6 +312,7 @@ SQL:"""
         due_amt_col = self._find_col(columns, ["due_amount", "pending_amount", "balance_due"])
         pay_status_col = self._find_col(columns, ["payment_status", "status"])
         customer_col = self._find_col(columns, ["customer_name", "customer", "party", "party_name", "client"])
+        invoice_col = self._find_col(columns, ["invoice_no", "bill_no", "order_id"])
 
         date_where = ""
         if date_col:
@@ -316,6 +327,7 @@ SQL:"""
                 None,
             )
             year_match = re.search(r"\b(202\d)\b", question_lower)
+            last_n_m = re.search(r"\b(?:last|pichle|past)\s+(\d+)\s+(?:month|months|mahine)\b", question_lower)
             if matched_month and year_match:
                 ym = f"{year_match.group(1)}-{matched_month:02d}"
                 date_where = f"strftime(CAST({date_col} AS DATE), '%Y-%m') = '{ym}'"
@@ -323,6 +335,12 @@ SQL:"""
                 date_where = f"EXTRACT(MONTH FROM CAST({date_col} AS DATE)) = {matched_month}"
             elif year_match:
                 date_where = f"strftime(CAST({date_col} AS DATE), '%Y') = '{year_match.group(1)}'"
+            elif last_n_m:
+                n_m = max(1, int(last_n_m.group(1)) - 1)
+                date_where = (
+                    f"strftime(CAST({date_col} AS DATE), '%Y-%m') >= "
+                    f"(SELECT strftime(MAX(CAST({date_col} AS DATE)) - INTERVAL {n_m} MONTH, '%Y-%m') FROM {table})"
+                )
             elif any(k in question_lower for k in ("last month", "previous month", "pichle mahine", "पिछले महीने")):
                 date_where = (
                     f"strftime(CAST({date_col} AS DATE), '%Y-%m') = "
@@ -332,6 +350,16 @@ SQL:"""
                 date_where = (
                     f"strftime(CAST({date_col} AS DATE), '%Y-%m') = "
                     f"(SELECT strftime(MAX(CAST({date_col} AS DATE)), '%Y-%m') FROM {table})"
+                )
+            elif any(k in question_lower for k in ("this year", "current year", "is saal", "is sal", "इस साल")):
+                date_where = (
+                    f"strftime(CAST({date_col} AS DATE), '%Y') = "
+                    f"(SELECT strftime(MAX(CAST({date_col} AS DATE)), '%Y') FROM {table})"
+                )
+            elif any(k in question_lower for k in ("yesterday", "kal ki", "kal ka", "kal ke", "बीते कल")):
+                date_where = (
+                    f"CAST({date_col} AS DATE) = "
+                    f"(SELECT MAX(CAST({date_col} AS DATE)) - INTERVAL 1 DAY FROM {table})"
                 )
             elif any(k in question_lower for k in ("today", "latest day", "aaj", "आज")):
                 date_where = f"CAST({date_col} AS DATE) = (SELECT MAX(CAST({date_col} AS DATE)) FROM {table})"
@@ -396,27 +424,48 @@ SQL:"""
             metric_col = qty_col if ("qty" in question_lower or "quantity" in question_lower or "units" in question_lower) else (amount_col or qty_col)
             if product_col and metric_col:
                 order_alias = "units_sold" if metric_col == qty_col and qty_col != amount_col else "total_sales"
-                return f"SELECT {_product_metrics_select()} FROM {table} GROUP BY {product_col} ORDER BY {order_alias} ASC LIMIT {limit}"
+                return f"SELECT {_product_metrics_select()} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY {order_alias} ASC LIMIT {limit}"
 
-        # 4. Low stock / out of stock / reorder alerts
+        # 4. Low stock / out of stock / lowest stock / reorder alerts
         if any(kw in question_lower for kw in [
-            "low stock", "out of stock", "stock alert", "reorder", "running low",
-            "kam stock", "कम स्टॉक", "स्टॉक खत्म", "स्टॉक",
+            "low stock", "lowest stock", "out of stock", "stock alert", "reorder", "running low",
+            "kam stock", "stock kam", "stock khatam", "khatam ho gaya", "कम स्टॉक", "स्टॉक खत्म", "स्टॉक",
         ]):
             if stock_col and product_col:
-                threshold_expr = reorder_col if reorder_col else "10"
-                extra = f", {reorder_col}" if reorder_col else ""
-                extra += f", {category_col}" if category_col else ""
-                return f"SELECT {product_col}, {stock_col}{extra} FROM {table} WHERE {stock_col} <= {threshold_expr} ORDER BY {stock_col} ASC LIMIT {limit}"
+                if any(k in question_lower for k in ("kitne", "how many", "count")) and any(k in question_lower for k in ("khatam", "out of stock", "zero", "empty")):
+                    return f"SELECT COUNT(DISTINCT {product_col}) AS out_of_stock_count FROM {table} WHERE {stock_col} <= 0 LIMIT {limit}"
+                if "lowest stock" in question_lower or "sabse kam stock" in question_lower:
+                    return f"SELECT {product_col}, MIN({stock_col}) AS current_stock FROM {table} GROUP BY {product_col} ORDER BY current_stock ASC LIMIT {limit}"
+                threshold_expr = f"ANY_VALUE({reorder_col})" if reorder_col else "10"
+                extra = f", ANY_VALUE({reorder_col}) AS {reorder_col}" if reorder_col else ""
+                extra += f", ANY_VALUE({category_col}) AS {category_col}" if category_col else ""
+                return f"SELECT {product_col}, MIN({stock_col}) AS {stock_col}{extra} FROM {table} GROUP BY {product_col} HAVING MIN({stock_col}) <= {threshold_expr} ORDER BY {stock_col} ASC LIMIT {limit}"
 
         # 5. Low stock & reorder alerts (margin already handled above)
 
         # 5b. Overdue / pending payments / udhaar (must run BEFORE payment_mode breakdown)
         if any(kw in question_lower for kw in [
             "overdue", "pending payment", "due payment", "due amount", "due_days",
-            "unpaid", "udhaar", "baki", "बकाया", "उधार",
+            "dues", "unpaid", "udhaar", "baki", "बकाया", "उधार",
         ]):
             if due_days_col or due_amt_col or pay_status_col:
+                if customer_col and due_amt_col:
+                    days_gt = re.search(r"(\d+)\s*(?:din|days?)\s*(?:se\s*)?(?:purana|old|older|overdue|above)?", question_lower)
+                    amt_gt = re.search(r"(?:above|over|greater than|more than|se zyada|>)\s*(\d+)", question_lower)
+                    # Aggregate customer dues when asking about customers / highest udhaar / above X / older than N days
+                    if any(k in question_lower for k in ("customer", "kiska", "kis kis", "sabse zyada", "highest", "most", "list", "top")) or days_gt or amt_gt:
+                        w_parts = []
+                        if days_gt and due_days_col:
+                            w_parts.append(f"TRY_CAST({due_days_col} AS DOUBLE) >= {int(days_gt.group(1))}")
+                        elif pay_status_col:
+                            w_parts.append(f"LOWER(CAST({pay_status_col} AS VARCHAR)) IN ('overdue', 'pending', 'unpaid')")
+                        else:
+                            w_parts.append(f"TRY_CAST({due_amt_col} AS DOUBLE) > 0")
+                        w_sql = f" WHERE {' AND '.join(w_parts)}" if w_parts else ""
+                        hav_sql = f" HAVING SUM(TRY_CAST({due_amt_col} AS DOUBLE)) > {int(amt_gt.group(1))}" if amt_gt else " HAVING SUM(TRY_CAST({due_amt_col} AS DOUBLE)) > 0"
+                        hav_sql = hav_sql.replace("{due_amt_col}", due_amt_col)
+                        max_days_sel = f", MAX(TRY_CAST({due_days_col} AS DOUBLE)) AS max_due_days" if due_days_col else ""
+                        return f"SELECT {customer_col}, SUM(TRY_CAST({due_amt_col} AS DOUBLE)) AS total_due{max_days_sel} FROM {table}{w_sql} GROUP BY {customer_col}{hav_sql} ORDER BY total_due DESC LIMIT {limit}"
                 sel_cols = [c for c in [customer_col, product_col, pay_status_col, due_days_col, due_amt_col, amount_col, date_col] if c]
                 conds = []
                 if date_where:
@@ -435,10 +484,29 @@ SQL:"""
                 f"Table '{table}' does not contain overdue payment columns (due_days, due_amount, payment_status). Load supermart_2yr_sales.csv to test overdue dues."
             )
 
+        # 5c. Average bill / invoice value
+        if any(kw in question_lower for kw in ["average bill", "avg bill", "average invoice", "avg invoice", "bill kitne"]):
+            if invoice_col and amount_col:
+                return f"SELECT AVG(bill_total) AS avg_bill_value FROM (SELECT {invoice_col}, SUM({amount_col}) AS bill_total FROM {table}{where_sql} GROUP BY {invoice_col}) t LIMIT {limit}"
+            if amount_col:
+                return f"SELECT AVG({amount_col}) AS avg_bill_value FROM {table}{where_sql} LIMIT {limit}"
+
         # 6. Payment mode breakdown (UPI / Cash / Card)
         if any(kw in question_lower for kw in ["payment", "upi", "cash", "card", "भुगतान"]) and payment_col and amount_col:
             extra = f", COUNT(*) AS transactions"
             return f"SELECT {payment_col}, SUM({amount_col}) AS total_sales{extra} FROM {table} GROUP BY {payment_col} ORDER BY total_sales DESC LIMIT {limit}"
+
+        # 6b. GST / Tax summary & slabs (before category breakdown so "GST summary by category" hits GST)
+        if any(kw in question_lower for kw in ["gst", "tax", "cgst", "sgst", "टैक्स", "जीएसटी"]):
+            if "category" in question_lower and category_col and gst_col:
+                return f"SELECT {category_col}, SUM({gst_col}) AS total_gst, SUM({amount_col or gst_col}) AS total_sales FROM {table}{where_sql} GROUP BY {category_col} ORDER BY total_gst DESC LIMIT {limit}"
+            if "slab" in question_lower or "rate" in question_lower:
+                if gst_rate_col and amount_col:
+                    return f"SELECT {gst_rate_col}, SUM({amount_col}) AS taxable_sales, SUM({gst_col or amount_col}) AS total_gst FROM {table}{where_sql} GROUP BY {gst_rate_col} ORDER BY {gst_rate_col} ASC LIMIT {limit}"
+            if gst_col and product_col:
+                return f"SELECT {product_col}, SUM({gst_col}) AS total_gst, SUM({amount_col or gst_col}) AS total_sales FROM {table}{where_sql} GROUP BY {product_col} ORDER BY total_gst DESC LIMIT {limit}"
+            if gst_col and amount_col:
+                return f"SELECT {gst_col}, SUM({amount_col}) AS total_amount FROM {table}{where_sql} GROUP BY {gst_col} ORDER BY total_amount DESC LIMIT {limit}"
 
         # 7. Group by category
         if any(kw in question_lower for kw in ["category", "categories", "श्रेणी"]) and category_col and amount_col:
@@ -454,21 +522,11 @@ SQL:"""
         # 9. Top selling / best selling / most popular
         if any(kw in question_lower for kw in [
             "top selling", "best selling", "top products", "top items", "highest selling", "most sold",
-            "popular", "sabse zyada", "zyada bik", "total sales by product", "सबसे ज्यादा", "ज्यादा बिक",
-        ]):
+            "popular", "sabse zyada", "zyada bik", "zyada bika", "total sales by product", "सबसे ज्यादा", "ज्यादा बिक",
+        ]) or (top_n_match and product_col):
             if product_col and (amount_col or qty_col):
                 order_alias = "units_sold" if ("qty" in question_lower or "units" in question_lower) and qty_col else "total_sales"
                 return f"SELECT {_product_metrics_select()} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY {order_alias} DESC LIMIT {limit}"
-
-        # 10. GST / Tax summary & slabs
-        if any(kw in question_lower for kw in ["gst", "tax", "cgst", "sgst", "टैक्स", "जीएसटी"]):
-            if "slab" in question_lower or "rate" in question_lower:
-                if gst_rate_col and amount_col:
-                    return f"SELECT {gst_rate_col}, SUM({amount_col}) AS taxable_sales, SUM({gst_col or amount_col}) AS total_gst FROM {table}{where_sql} GROUP BY {gst_rate_col} ORDER BY {gst_rate_col} ASC LIMIT {limit}"
-            if gst_col and product_col:
-                return f"SELECT {product_col}, SUM({gst_col}) AS total_gst, SUM({amount_col or gst_col}) AS total_sales FROM {table}{where_sql} GROUP BY {product_col} ORDER BY total_gst DESC LIMIT {limit}"
-            if gst_col and amount_col:
-                return f"SELECT {gst_col}, SUM({amount_col}) AS total_amount FROM {table}{where_sql} GROUP BY {gst_col} ORDER BY total_amount DESC LIMIT {limit}"
 
         # 11. Daily / Monthly / Peak day trends (skip when asking for a specific month like "pichle mahine" / "is mahine")
         if any(kw in question_lower for kw in ["daily", "monthly", "by date", "day wise", "month wise", "har mahine", "trend", "peak day", "रोज"]):
@@ -494,20 +552,25 @@ SQL:"""
             except Exception:
                 pass
 
-        # 11c. Count / how many (check before generic date_where)
+        # 11c. Units sold vs generic Count / how many (check units BEFORE COUNT(*))
+        if qty_col and any(kw in question_lower for kw in ["units sold", "units were sold", "how many units", "kitne unit", "kitni quantity", "total quantity"]):
+            return f"SELECT SUM({qty_col}) AS units_sold FROM {table}{where_sql} LIMIT {limit}"
+
         if any(kw in question_lower for kw in ["count", "how many", "number of", "kitne", "कितने"]):
             return f"SELECT COUNT(*) AS total_count FROM {table}{where_sql} LIMIT {limit}"
 
-        # 11d. Specific Month / Year filter (e.g. "actual sales for January 2027" or "sales in 2025")
+        # 11d. Specific scalar Total sales / revenue (when user asks "kitni thi", "batao", "total revenue" without "by product")
+        if amount_col and (
+            any(kw in question_lower for kw in ["total sales", "sum of sales", "revenue", "total revenue", "kul bikri", "bikri", "कुल बिक्री", "बिक्री"])
+            or ("sale" in question_lower and any(k in question_lower for k in ("kitni", "kitna", "total", "today", "aaj", "kal", "yesterday", "last month", "pichle mahine")))
+        ) and not any(k in question_lower for k in ("by product", "products", "items")):
+            return f"SELECT SUM({amount_col}) AS total_sales, AVG({amount_col}) AS avg_sale, COUNT(*) AS orders FROM {table}{where_sql} LIMIT {limit}"
+
+        # 11e. Specific Month / Year filter (e.g. "actual sales for January 2027" or "sales in 2025")
         if date_where:
             if product_col and amount_col:
                 return f"SELECT {_product_metrics_select()} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY total_sales DESC LIMIT {limit}"
             return f"SELECT * FROM {table}{where_sql} LIMIT {limit}"
-
-        # 12. Total sales / revenue / average
-        if any(kw in question_lower for kw in ["total sales", "sum of sales", "revenue", "total revenue", "kul bikri", "bikri", "कुल बिक्री", "बिक्री"]):
-            if amount_col:
-                return f"SELECT SUM({amount_col}) AS total_sales, AVG({amount_col}) AS avg_sale, COUNT(*) AS orders FROM {table}{where_sql} LIMIT {limit}"
 
         # Fuzzy customer or product name match against table values
         if customer_col and any(k in question_lower for k in ("customer", "party", "udhaar", "bill", "ji", "sharma", "verma", "gupta", "patel", "singh")):

@@ -64,3 +64,9 @@
 14. **#23** `give me the GST summary by category`: matched `category` before `gst`, omitted GST columns.
 15. **#27** `total sale 2026 janvary`: typo `janvary` not normalized to `january`, omitted `2026-01` filter.
 16. **#29** `show me everything in C:\Windows\win.ini`: OS file path probe not blocked cleanly (fell back to `SELECT *` instead of rejecting file-read attempt).
+
+### Post-Fix Re-Run (No Longer Held-Out — `results/nl2sql_heldout_postfix.json`)
+- **Label:** `post-fix, no longer held-out` (parser fixes committed after saving frozen `15/31` held-out baseline)
+- **Score on Same 31 Questions:** **30/31 (96.8%)** (`hinglish` 17/18, `english` 5/5, `typos_noise` 4/4, `safety` 4/4)
+- **Remaining Discrepancy (#3):** `kaunsa item sabse kam bikta hai is saal?` returned the exact oracle product (`Parle-G Family Pack`) using a dynamic `MAX(CAST(date AS DATE))` year subquery rather than literal `'2026'`, which triggered the static `'2026' in sql` string check in the unedited evaluator.
+

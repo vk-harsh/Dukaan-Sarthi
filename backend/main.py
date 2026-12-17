@@ -431,6 +431,27 @@ async def nl_to_sql(request: NLToSQLRequest):
         target_tbl = request.active_tables[0] if request.active_tables else ""
 
         if ml_engine and target_tbl:
+            if any(k in q_l for k in ("diwali", "holi", "festival", "rakhi", "navratri", "eid")):
+                t0 = time.perf_counter()
+                fp = ml_engine.festival_planner(target_tbl, target_month=ml_engine.parse_target_month(request.question) if any(m in q_l for m in ("holi", "diwali")) else None)
+                if "diwali" in q_l:
+                    fp = ml_engine.festival_planner(target_tbl, target_month=11)
+                elif "holi" in q_l:
+                    fp = ml_engine.festival_planner(target_tbl, target_month=3)
+                rows = fp["plans"]
+                cols = list(rows[0].keys()) if rows else []
+                elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
+                return {
+                    "success": True,
+                    "sql": f"-- Indian Festival Demand Plan ({fp['festival']})",
+                    "rows": rows,
+                    "columns": cols,
+                    "execution_ms": elapsed_ms,
+                    "retries": 0,
+                    "ml_summary": fp["summary"],
+                    "interpreted_as": f"Festival stock plan for {fp['festival']}",
+                }
+
             if any(k in q_l for k in ("predict", "forecast", "agle mahine", "भविष्य", "बिकेगा", "expected sales")):
                 t0 = time.perf_counter()
                 m_num = ml_engine.parse_target_month(request.question)
