@@ -210,11 +210,44 @@ class LocalMLEngine:
         }
         calib_hits = 0
         calib_total = 0
+        prior_scores_by_tier: Dict[str, List[float]] = {"A": [], "B": [], "C": []}
+        calib_levels = (0.50, 0.80, 0.90)
+        cov_hits = {
+            lvl: {"all": 0, "A": 0, "B": 0, "C": 0}
+            for lvl in calib_levels
+        }
+        cov_total = {
+            lvl: {"all": 0, "A": 0, "B": 0, "C": 0}
+            for lvl in calib_levels
+        }
+        prior_err_sn = 0.0
+        prior_err_auto = 0.0
         method_win_counts = {meth: 0 for meth in base_methods}
         fold_summaries: List[Dict[str, Any]] = []
 
+        def _conformal_q(pool: List[float], level: float, fallback: float) -> float:
+            if not pool:
+                return fallback
+            s = sorted(pool)
+            idx = min(len(s) - 1, max(0, math.ceil((len(s) + 1) * level) - 1))
+            return float(s[idx])
+
         for f_idx, fw in enumerate(fold_windows):
             cutoff = fw[0]
+            # Snapshot frozen conformal quantiles BEFORE processing fold f_idx (strict zero leakage)
+            pooled_all = prior_scores_by_tier["A"] + prior_scores_by_tier["B"] + prior_scores_by_tier["C"]
+            frozen_q: Dict[str, Dict[float, float]] = {}
+            for tr in ("A", "B", "C"):
+                src_pool = prior_scores_by_tier[tr] if len(prior_scores_by_tier[tr]) >= 5 else pooled_all
+                q50 = _conformal_q(src_pool, 0.50, 0.20)
+                q80 = max(q50, _conformal_q(src_pool, 0.80, 0.45))
+                q90 = max(q80, _conformal_q(src_pool, 0.90, 0.65))
+                frozen_q[tr] = {0.50: q50, 0.80: q80, 0.90: q90}
+            use_sn_for_calib = f_idx >= 1 and prior_err_sn <= prior_err_auto
+            new_scores_this_fold: Dict[str, List[float]] = {"A": [], "B": [], "C": []}
+            new_sn_err = 0.0
+            new_auto_err = 0.0
+
             # ABC tiers computed strictly before cutoff (no leakage)
             train_vols = {p: float(s[s.index < cutoff].sum()) for p, s in product_series.items()}
             tot_vol = max(1e-9, sum(train_vols.values()))
@@ -280,12 +313,32 @@ class LocalMLEngine:
                     tier_stats[tier]["auto_select"]["signed_err"] += aserr
                     tier_stats[tier]["auto_select"]["actual"] += abs(actual)
 
-                    if inner_val:
-                        lo = max(0.0, apred + min(iq10, -0.05 * apred))
-                        hi = max(lo, apred + max(iq90, 0.05 * apred))
-                        calib_total += 1
-                        if lo <= actual <= hi:
-                            calib_hits += 1
+                    sn_pred = self._predict_from_history(hist, em.month, "seasonal_naive")
+                    new_sn_err += abs(actual - sn_pred)
+                    new_auto_err += aerr
+
+                    cpred = max(0.0, sn_pred if use_sn_for_calib else apred)
+                    norm_score = abs(actual - cpred) / max(1.0, abs(cpred))
+                    new_scores_this_fold[tier].append(norm_score)
+
+                    # Measure coverage strictly on later folds (f_idx >= 1) not used in calibration pool
+                    if f_idx >= 1 and pooled_all:
+                        scale = max(1.0, abs(cpred))
+                        for lvl in calib_levels:
+                            margin = frozen_q[tier][lvl] * scale
+                            lo = max(0.0, cpred - margin)
+                            hi = cpred + margin
+                            cov_total[lvl]["all"] += 1
+                            cov_total[lvl][tier] += 1
+                            if lo <= actual <= hi:
+                                cov_hits[lvl]["all"] += 1
+                                cov_hits[lvl][tier] += 1
+
+            # Update prior calibration pools strictly AFTER fold f_idx ends
+            prior_err_sn += new_sn_err
+            prior_err_auto += new_auto_err
+            for tr in ("A", "B", "C"):
+                prior_scores_by_tier[tr].extend(new_scores_this_fold[tr])
 
             fold_summaries.append({
                 "fold": f_idx + 1,
@@ -317,6 +370,7 @@ class LocalMLEngine:
             q90 = float(np.percentile(resids, 90)) if len(resids) > 0 else 0.0
             per_product[prod] = {
                 "best_method": best_meth,
+                "tier": prod_tiers.get(prod, "C"),
                 "wapes": prod_wapes,
                 "best_wape_pct": prod_wapes[best_meth],
                 "resid_q10": round(q10, 1),
@@ -344,7 +398,38 @@ class LocalMLEngine:
         best_single = min(base_methods, key=lambda mname: method_summary[mname]["wape_pct"])
         auto_beats_seasonal = method_summary["auto_select"]["wape_pct"] < method_summary["seasonal_naive"]["wape_pct"]
         default_method = "auto_select" if auto_beats_seasonal else "seasonal_naive"
+
+        # Multi-level empirical coverage reported strictly on unseen later folds
+        calib_total = cov_total[0.80]["all"]
+        calib_hits = cov_hits[0.80]["all"]
         interval_cov_pct = round(calib_hits / max(1, calib_total) * 100.0, 1) if calib_total else None
+        calibration_by_level: Dict[str, Any] = {}
+        for lvl in calib_levels:
+            key = str(int(lvl * 100))
+            tot_all = cov_total[lvl]["all"]
+            cov_all = round(cov_hits[lvl]["all"] / tot_all * 100.0, 1) if tot_all else None
+            calibration_by_level[key] = {
+                "nominal_pct": round(lvl * 100.0, 1),
+                "overall_pct": cov_all,
+                "samples": tot_all,
+                "within_10pt": (cov_all is not None and abs(cov_all - lvl * 100.0) <= 10.0),
+                "by_tier": {
+                    tr: round(cov_hits[lvl][tr] / cov_total[lvl][tr] * 100.0, 1) if cov_total[lvl][tr] else None
+                    for tr in ("A", "B", "C")
+                },
+            }
+
+        pooled_final = prior_scores_by_tier["A"] + prior_scores_by_tier["B"] + prior_scores_by_tier["C"]
+        final_quantiles: Dict[str, Dict[str, float]] = {}
+        for tr in ("A", "B", "C"):
+            pool = prior_scores_by_tier[tr] if len(prior_scores_by_tier[tr]) >= 5 else pooled_final
+            q50 = _conformal_q(pool, 0.50, 0.20)
+            q80 = max(q50, _conformal_q(pool, 0.80, 0.45))
+            q90 = max(q80, _conformal_q(pool, 0.90, 0.65))
+            final_quantiles[tr] = {"50": round(q50, 4), "80": round(q80, 4), "90": round(q90, 4)}
+
+        all_levels_ok = bool(calibration_by_level) and all(v["within_10pt"] for v in calibration_by_level.values())
+        range_label = "calibrated range (within 10pt at 50/80/90)" if all_levels_ok else "approximate range (not a guarantee)"
 
         return {
             "holdout_months": [str(x) for x in eval_months],
@@ -358,11 +443,15 @@ class LocalMLEngine:
             "default_forecast_method": default_method,
             "interval_80_calibration_pct": interval_cov_pct,
             "calibration_samples": calib_total,
+            "calibration_by_level": calibration_by_level,
+            "calibrated_quantiles_by_tier": final_quantiles,
+            "range_label": range_label,
             "per_product": per_product,
             "summary": (
                 f"Rolling {len(fold_windows)}-fold backtest: best single method = {best_single} "
                 f"(WAPE {method_summary[best_single]['wape_pct']}%, bias {method_summary[best_single]['bias_pct']}%), "
-                f"auto_select WAPE = {method_summary['auto_select']['wape_pct']}% -> default = {default_method}."
+                f"auto_select WAPE = {method_summary['auto_select']['wape_pct']}% -> default = {default_method}. "
+                f"80% range coverage = {interval_cov_pct}% ({range_label})."
             ),
         }
 
@@ -433,16 +522,30 @@ class LocalMLEngine:
             pred_qty = max(1.0, self._predict_from_history(full_hist, tgt_month, best_meth))
             pred_amt = max(1.0, pred_qty * avg_unit_price)
 
+            scale = max(1.0, pred_qty)
+            tier_name = str(bt_prod.get("tier", "C"))
+            tier_qs = bt.get("calibrated_quantiles_by_tier", {}).get(tier_name)
+            range_label = str(bt.get("range_label", "approximate range (not a guarantee)"))
+            if tier_qs:
+                q50 = float(tier_qs.get("50", 0.20))
+                q80 = max(q50, float(tier_qs.get("80", 0.45)))
+                q90 = max(q80, float(tier_qs.get("90", 0.65)))
+            else:
+                q50, q80, q90 = 0.20, 0.45, 0.65
+
+            def _bounds(q_val: float) -> Tuple[float, float]:
+                lo = max(0.0, round(pred_qty - q_val * scale, 1))
+                hi = max(round(pred_qty, 1), round(pred_qty + q_val * scale, 1))
+                return lo, hi
+
+            r50_lo, r50_hi = _bounds(q50)
+            pred_low, pred_high = _bounds(q80)
+            r90_lo, r90_hi = _bounds(q90)
+
             if bt_prod:
-                q10 = float(bt_prod.get("resid_q10", -0.15 * pred_qty))
-                q90 = float(bt_prod.get("resid_q90", 0.15 * pred_qty))
-                pred_low = max(0.0, round(pred_qty + min(q10, -0.05 * pred_qty), 1))
-                pred_high = max(pred_low, round(pred_qty + max(q90, 0.05 * pred_qty), 1))
                 wape_pct = float(bt_prod.get("wapes", {}).get(best_meth, bt_prod.get("best_wape_pct", 25.0)))
                 confidence = max(0.45, min(0.95, 1.0 - wape_pct / 150.0))
             else:
-                pred_low = max(0.0, round(pred_qty * 0.85, 1))
-                pred_high = round(pred_qty * 1.15, 1)
                 wape_pct = None
                 confidence = 0.75 if has_seasonality else 0.60
             if low_conf:
@@ -458,7 +561,7 @@ class LocalMLEngine:
             seas_u = round(seasonal_qty, 1)
             rec_u = round(recent_qty, 1)
             conf_pct = round(confidence * 100, 1)
-            conf_tag = "low confidence (<12M history)" if low_conf else "calibrated"
+            conf_tag = f"low confidence (<12M history), {range_label}" if low_conf else range_label
             kyun = (
                 f"Method '{best_meth}'"
                 + (f" (backtest WAPE {wape_pct}%)" if wape_pct is not None else "")
@@ -470,7 +573,11 @@ class LocalMLEngine:
                 "predicted_units": pred_u,
                 "pred_low": pred_low,
                 "pred_high": pred_high,
-                "forecast_range": f"{pred_low:.0f} to {pred_high:.0f} units",
+                "range_50": [r50_lo, r50_hi],
+                "range_80": [pred_low, pred_high],
+                "range_90": [r90_lo, r90_hi],
+                "range_label": range_label,
+                "forecast_range": f"{pred_low:.0f} to {pred_high:.0f} units ({range_label})",
                 "predicted_sales": round(pred_amt, 2),
                 "seasonal_avg_units": seas_u,
                 "recent_3m_avg_units": rec_u,

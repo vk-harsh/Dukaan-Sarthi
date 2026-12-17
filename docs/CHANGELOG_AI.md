@@ -241,3 +241,12 @@
   - Tightened three guard edge cases flagged during audit: added PKCS#8 `PRIVATE KEY` history scan to `scripts/scan_secrets.py`, added `/` or `:` boundary enforcement on `http://testserver` in `scripts/scan_urls.py`, and tightened `backend/tests/test_no_outbound_network.py` from substring `"localhost|127"` check to exact match on `backend/main.py` CORS regex.
   - Added `backend/tests/test_guard_mutations_step1.py` (13 mutation test cases: API key/PEM header detection, external URL detection, public-IP socket failure, and 10 fresh DuckDB/SQLGlot attacks).
 - **Verified:** Full `pytest backend/tests/` suite + `scripts/scan_secrets.py` + `scripts/scan_urls.py`.
+
+## Phase 20 Step 2 — Conformal Forecast Interval Calibration (`feat/p20-final-hardening`)
+- **Changed:**
+  - Replaced `n=2` per-product residual percentiles in `backend/bi_engine/ml_engine.py` with strictly earlier-fold **split-conformal normalized quantiles** (`q = ceil((n+1)*level)-1` pooled per ABC product tier `A`, `B`, `C`), measured cleanly on unseen later folds across `50%`, `80%`, and `90%` nominal levels without leakage. Kept `default_forecast_method = seasonal_naive` (synthetic `67.93%` WAPE).
+  - Enforced honest automatic interval relabeling: when any nominal level (`50/80/90`) deviates >10 pts on a dataset, `range_label` is forced to `"approximate range (not a guarantee)"` (`forecast_range` and `kyun` updated).
+  - Extended `scripts/eval_forecast.py`, `scripts/eval_real_retail.py`, `scripts/sync_eval.py`, and added property tests (`low <= point <= high`, non-negative range, monotonic width across 50->80->90) in `backend/tests/test_forecast_backtest.py`.
+- **Verified (Changed Result vs Earlier 38.2%):**
+  - Synthetic (`supermart_2yr_sales.csv`, 96 later-fold obs): 50% -> **66.7%** (`A: 63.2%, B: 60.0%, C: 78.6%`), 80% -> **84.4%** (`A: 86.8%, B: 76.7%, C: 89.3%`), 90% -> **95.8%** (`A: 94.7%, B: 93.3%, C: 100.0%`). Because 50% (`+16.7 pts`) missed ±10 pts, relabeled `"approximate range (not a guarantee)"`.
+  - Real Retail (`UCI Online Retail`, 200 later-fold obs): 50% -> **35.5%** (`A: 36.9%, B: 39.6%, C: 23.3%`), 80% -> **69.0%** (`A: 69.7%, B: 77.1%, C: 53.3%`), 90% -> **80.0%** (`A: 75.4%, B: 89.6%, C: 83.3%`), relabeled `"approximate range (not a guarantee)"`.

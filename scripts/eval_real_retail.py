@@ -93,6 +93,9 @@ def main() -> None:
         "auto_beats_seasonal_naive": bt["auto_beats_seasonal_naive"],
         "interval_80_calibration_pct": bt["interval_80_calibration_pct"],
         "calibration_samples": bt["calibration_samples"],
+        "calibration_by_level": bt["calibration_by_level"],
+        "calibrated_quantiles_by_tier": bt["calibrated_quantiles_by_tier"],
+        "range_label": bt["range_label"],
         "summary": bt["summary"],
     }
     (res_dir / "real_retail_backtest.json").write_text(json.dumps(out, indent=2), encoding="utf-8")

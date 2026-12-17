@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `97fe64f778ce`, `2026-12-17T13:03:34.119066+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `172d4a481b83`, `2026-12-17T13:58:35.908914+00:00`)
 - **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
@@ -50,7 +50,7 @@
 ## 4. Rolling-Origin Nested Forecast Backtest (`results/forecast_backtest.json`)
 - **Folds:** 3 (2026-07, 2026-08, 2026-09, 2026-10, 2026-11, 2026-12) | **Zero Future Leakage**
 - **Best Single Method:** `seasonal_naive` | **Auto-Select Beats Seasonal Naive?** `False` -> **Default Method:** `seasonal_naive`
-- **Empirical 80% Interval Coverage:** **38.2%** across 144 fold observations
+- **Empirical 80% Interval Coverage (later unseen folds):** **84.4%** across 96 fold observations (`approximate range (not a guarantee)`)
 
 | Method | WAPE (%) | Bias (%) | Total Abs Error (units) | Product Wins |
 |---|---:|---:|---:|---:|
@@ -66,10 +66,18 @@
 | Tier B | 72.12% | 72.89% | 101.98% | 83.31% |
 | Tier C | 117.83% | 116.98% | 109.32% | 114.42% |
 
+### Multi-Level Conformal Interval Calibration (Unseen Later Folds, Per ABC Tier)
+
+| Level | Overall Coverage | Tier A | Tier B | Tier C | Within ±10 pts? |
+|---:|---:|---:|---:|---:|:---:|
+| 50% | 66.7% | 63.2% | 60.0% | 78.6% | No |
+| 80% | 84.4% | 86.8% | 76.7% | 89.3% | Yes |
+| 90% | 95.8% | 94.7% | 93.3% | 100.0% | Yes |
+
 ## 4b. Public Real-Data Sanity Check — UCI Online Retail (`results/real_retail_backtest.json`)
 - **Source:** UCI Online Retail (ID 352) (CC BY 4.0, retrieved `2026-12-17`) | URL: `https://archive.ics.uci.edu/static/public/352/online+retail.zip`
 - **Scope:** 541,909 raw rows -> 58,849 cleaned positive retail rows (50 top SKUs, `2010-12-01`..`2011-12-09`)
-- **Summary:** Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. | **80% Interval Coverage:** 37.3% (300 obs)
+- **Summary:** Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. 80% range coverage = 69.0% (approximate range (not a guarantee)). | **80% Interval Coverage:** 69.0% (200 obs)
 
 | Method | WAPE (%) | Bias (%) | Total Abs Error (units) |
 |---|---:|---:|---:|
@@ -78,6 +86,12 @@
 | `blended_seasonal` | 41.03% | -4.46% | 157566.4 |
 | `croston_sba` | 48.9% | -26.27% | 187779.4 |
 | `auto_select` | 42.36% | -7.83% | 162649.0 |
+
+| Level | Overall Coverage | Tier A | Tier B | Tier C | Within ±10 pts? |
+|---:|---:|---:|---:|---:|:---:|
+| 50% | 35.5% | 36.9% | 39.6% | 23.3% | No |
+| 80% | 69.0% | 69.7% | 77.1% | 53.3% | No |
+| 90% | 80.0% | 75.4% | 89.6% | 83.3% | Yes |
 
 ## 5. Scale & Memory Benchmark (`results/perf_scale.json`)
 - **Machine:** Windows-10-10.0.26300-SP0 | CPU cores=8 | RAM total=15.84 GB (avail=6.99 GB)

@@ -159,7 +159,60 @@
   "best_overall_method": "seasonal_naive",
   "auto_beats_seasonal_naive": false,
   "default_forecast_method": "seasonal_naive",
-  "interval_80_calibration_pct": 38.2,
-  "calibration_samples": 144,
-  "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive."
+  "interval_80_calibration_pct": 84.4,
+  "calibration_samples": 96,
+  "calibration_by_level": {
+    "50": {
+      "nominal_pct": 50.0,
+      "overall_pct": 66.7,
+      "samples": 96,
+      "within_10pt": false,
+      "by_tier": {
+        "A": 63.2,
+        "B": 60.0,
+        "C": 78.6
+      }
+    },
+    "80": {
+      "nominal_pct": 80.0,
+      "overall_pct": 84.4,
+      "samples": 96,
+      "within_10pt": true,
+      "by_tier": {
+        "A": 86.8,
+        "B": 76.7,
+        "C": 89.3
+      }
+    },
+    "90": {
+      "nominal_pct": 90.0,
+      "overall_pct": 95.8,
+      "samples": 96,
+      "within_10pt": true,
+      "by_tier": {
+        "A": 94.7,
+        "B": 93.3,
+        "C": 100.0
+      }
+    }
+  },
+  "calibrated_quantiles_by_tier": {
+    "A": {
+      "50": 0.5641,
+      "80": 1.0,
+      "90": 3.0
+    },
+    "B": {
+      "50": 0.8996,
+      "80": 1.8333,
+      "90": 3.3076
+    },
+    "C": {
+      "50": 1.0,
+      "80": 3.0,
+      "90": 6.0
+    }
+  },
+  "range_label": "approximate range (not a guarantee)",
+  "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive. 80% range coverage = 84.4% (approximate range (not a guarantee))."
 }

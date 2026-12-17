@@ -20,27 +20,27 @@
     },
     {
       "file": "backend/bi_engine/ml_engine.py",
-      "line": 628,
+      "line": 735,
       "url": "https://wa.me/?text={quote(wa_msg"
     },
     {
       "file": "backend/bi_engine/ml_engine.py",
-      "line": 691,
+      "line": 798,
       "url": "https://wa.me/?text={quote(brief_msg"
     },
     {
       "file": "backend/bi_engine/ml_engine.py",
-      "line": 1205,
+      "line": 1312,
       "url": "https://wa.me/?text={quote(msg_friendly"
     },
     {
       "file": "backend/bi_engine/ml_engine.py",
-      "line": 1206,
+      "line": 1313,
       "url": "https://wa.me/?text={quote(msg_firm"
     },
     {
       "file": "backend/bi_engine/ml_engine.py",
-      "line": 1207,
+      "line": 1314,
       "url": "https://wa.me/?text={quote(msg_final"
     },
     {

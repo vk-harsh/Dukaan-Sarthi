@@ -120,7 +120,7 @@ def main() -> None:
             "## 4. Rolling-Origin Nested Forecast Backtest (`results/forecast_backtest.json`)",
             f"- **Folds:** {fc['folds_count']} ({', '.join(fc['holdout_months'])}) | **Zero Future Leakage**",
             f"- **Best Single Method:** `{fc['best_overall_method']}` | **Auto-Select Beats Seasonal Naive?** `{fc['auto_beats_seasonal_naive']}` -> **Default Method:** `{fc['default_forecast_method']}`",
-            f"- **Empirical 80% Interval Coverage:** **{fc['interval_80_calibration_pct']}%** across {fc['calibration_samples']} fold observations",
+            f"- **Empirical 80% Interval Coverage (later unseen folds):** **{fc['interval_80_calibration_pct']}%** across {fc['calibration_samples']} fold observations (`{fc.get('range_label', 'approximate range (not a guarantee)')}`)",
             "",
             "| Method | WAPE (%) | Bias (%) | Total Abs Error (units) | Product Wins |",
             "|---|---:|---:|---:|---:|",
@@ -141,6 +141,21 @@ def main() -> None:
                 f"| Tier {tier} | {tm['seasonal_naive']['wape_pct']}% | {tm['blended_seasonal']['wape_pct']}% | {tm['croston_sba']['wape_pct']}% | {tm['auto_select']['wape_pct']}% |"
             )
         lines.append("")
+        cbl = fc.get("calibration_by_level", {})
+        if cbl:
+            lines += [
+                "### Multi-Level Conformal Interval Calibration (Unseen Later Folds, Per ABC Tier)",
+                "",
+                "| Level | Overall Coverage | Tier A | Tier B | Tier C | Within ±10 pts? |",
+                "|---:|---:|---:|---:|---:|:---:|",
+            ]
+            for lvl in ("50", "80", "90"):
+                lv = cbl.get(lvl, {})
+                bt_t = lv.get("by_tier", {})
+                lines.append(
+                    f"| {lvl}% | {lv.get('overall_pct')}% | {bt_t.get('A')}% | {bt_t.get('B')}% | {bt_t.get('C')}% | {'Yes' if lv.get('within_10pt') else 'No'} |"
+                )
+            lines.append("")
 
     rr = r.get("real_retail_backtest")
     if rr:
@@ -158,6 +173,19 @@ def main() -> None:
                 f"| `{meth}` | {mstats['wape_pct']}% | {mstats['bias_pct']}% | {mstats['total_abs_error']} |"
             )
         lines.append("")
+        rr_cbl = rr.get("calibration_by_level", {})
+        if rr_cbl:
+            lines += [
+                "| Level | Overall Coverage | Tier A | Tier B | Tier C | Within ±10 pts? |",
+                "|---:|---:|---:|---:|---:|:---:|",
+            ]
+            for lvl in ("50", "80", "90"):
+                lv = rr_cbl.get(lvl, {})
+                bt_t = lv.get("by_tier", {})
+                lines.append(
+                    f"| {lvl}% | {lv.get('overall_pct')}% | {bt_t.get('A')}% | {bt_t.get('B')}% | {bt_t.get('C')}% | {'Yes' if lv.get('within_10pt') else 'No'} |"
+                )
+            lines.append("")
 
     ps = r.get("perf_scale")
     if ps:

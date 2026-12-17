@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T13:03:34.119066+00:00",
-  "commit": "97fe64f778cea71ff08053bd824abfdcaec70bd8",
+  "generated_at": "2026-12-17T13:58:35.908914+00:00",
+  "commit": "172d4a481b83fc3894f95903ae77746b834a0de6",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -207,9 +207,62 @@
       "best_overall_method": "seasonal_naive",
       "auto_beats_seasonal_naive": false,
       "default_forecast_method": "seasonal_naive",
-      "interval_80_calibration_pct": 38.2,
-      "calibration_samples": 144,
-      "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive."
+      "interval_80_calibration_pct": 84.4,
+      "calibration_samples": 96,
+      "calibration_by_level": {
+        "50": {
+          "nominal_pct": 50.0,
+          "overall_pct": 66.7,
+          "samples": 96,
+          "within_10pt": false,
+          "by_tier": {
+            "A": 63.2,
+            "B": 60.0,
+            "C": 78.6
+          }
+        },
+        "80": {
+          "nominal_pct": 80.0,
+          "overall_pct": 84.4,
+          "samples": 96,
+          "within_10pt": true,
+          "by_tier": {
+            "A": 86.8,
+            "B": 76.7,
+            "C": 89.3
+          }
+        },
+        "90": {
+          "nominal_pct": 90.0,
+          "overall_pct": 95.8,
+          "samples": 96,
+          "within_10pt": true,
+          "by_tier": {
+            "A": 94.7,
+            "B": 93.3,
+            "C": 100.0
+          }
+        }
+      },
+      "calibrated_quantiles_by_tier": {
+        "A": {
+          "50": 0.5641,
+          "80": 1.0,
+          "90": 3.0
+        },
+        "B": {
+          "50": 0.8996,
+          "80": 1.8333,
+          "90": 3.3076
+        },
+        "C": {
+          "50": 1.0,
+          "80": 3.0,
+          "90": 6.0
+        }
+      },
+      "range_label": "approximate range (not a guarantee)",
+      "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive. 80% range coverage = 84.4% (approximate range (not a guarantee))."
     },
     "intent_eval": {
       "total": 64,
@@ -1261,16 +1314,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 696,
-      "final_db_entries": 701,
+      "final_acked": 660,
+      "final_db_entries": 664,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 57,
-          "db_entries": 58,
-          "db_audits": 58,
+          "acked_commits": 54,
+          "db_entries": 55,
+          "db_audits": 55,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1278,9 +1331,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 150,
-          "db_entries": 151,
-          "db_audits": 151,
+          "acked_commits": 139,
+          "db_entries": 141,
+          "db_audits": 141,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1288,9 +1341,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 325,
-          "db_entries": 327,
-          "db_audits": 327,
+          "acked_commits": 307,
+          "db_entries": 310,
+          "db_audits": 310,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1298,9 +1351,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 392,
-          "db_entries": 395,
-          "db_audits": 395,
+          "acked_commits": 366,
+          "db_entries": 370,
+          "db_audits": 370,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1308,9 +1361,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 513,
-          "db_entries": 517,
-          "db_audits": 517,
+          "acked_commits": 496,
+          "db_entries": 500,
+          "db_audits": 500,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1318,9 +1371,9 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 696,
-          "db_entries": 701,
-          "db_audits": 701,
+          "acked_commits": 660,
+          "db_entries": 664,
+          "db_audits": 664,
           "missing_acked": 0,
           "half_entries": false
         }
@@ -1500,12 +1553,65 @@
       },
       "best_overall_method": "blended_seasonal",
       "auto_beats_seasonal_naive": true,
-      "interval_80_calibration_pct": 37.3,
-      "calibration_samples": 300,
-      "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select."
+      "interval_80_calibration_pct": 69.0,
+      "calibration_samples": 200,
+      "calibration_by_level": {
+        "50": {
+          "nominal_pct": 50.0,
+          "overall_pct": 35.5,
+          "samples": 200,
+          "within_10pt": false,
+          "by_tier": {
+            "A": 36.9,
+            "B": 39.6,
+            "C": 23.3
+          }
+        },
+        "80": {
+          "nominal_pct": 80.0,
+          "overall_pct": 69.0,
+          "samples": 200,
+          "within_10pt": false,
+          "by_tier": {
+            "A": 69.7,
+            "B": 77.1,
+            "C": 53.3
+          }
+        },
+        "90": {
+          "nominal_pct": 90.0,
+          "overall_pct": 80.0,
+          "samples": 200,
+          "within_10pt": true,
+          "by_tier": {
+            "A": 75.4,
+            "B": 89.6,
+            "C": 83.3
+          }
+        }
+      },
+      "calibrated_quantiles_by_tier": {
+        "A": {
+          "50": 0.3046,
+          "80": 0.6411,
+          "90": 0.8476
+        },
+        "B": {
+          "50": 0.3531,
+          "80": 0.8443,
+          "90": 1.1858
+        },
+        "C": {
+          "50": 0.4722,
+          "80": 1.1834,
+          "90": 1.808
+        }
+      },
+      "range_label": "approximate range (not a guarantee)",
+      "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. 80% range coverage = 69.0% (approximate range (not a guarantee))."
     },
     "secret_scan": {
-      "tracked_files_scanned": 172,
+      "tracked_files_scanned": 177,
       "secret_hits": [],
       "hardcoded_dev_path_hits": [],
       "large_binaries_over_5mb": [],

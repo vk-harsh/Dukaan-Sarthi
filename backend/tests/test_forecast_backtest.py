@@ -102,3 +102,32 @@ def test_rolling_nested_backtest_croston_tiers_and_short_history(tmp_path):
     assert res_short["low_confidence"] is True
     assert res_short["predictions"][0]["low_confidence"] is True
     assert "low confidence" in res_short["predictions"][0]["kyun"].lower()
+
+
+def test_step2_forecast_interval_properties_and_monotonic_levels(tmp_path):
+    ing = create_ingestion_skill(str(tmp_path / "fc_prop.duckdb"))
+    ing.ingest_file(str(BACKEND_DIR / "sample_data" / "supermart_2yr_sales.csv"), table_name="s_prop")
+    ml = create_ml_engine(ing)
+
+    bt = ml.backtest_forecast("s_prop", holdout_months=3, folds=3)
+    assert set(bt["calibration_by_level"].keys()) == {"50", "80", "90"}
+    assert bt["range_label"] in ("approximate range (not a guarantee)", "calibrated range (within 10pt at 50/80/90)")
+
+    res = ml.forecast_monthly_demand("s_prop", target_month=4, top_n=24)
+    assert res["predictions"]
+    for p in res["predictions"]:
+        pt = p["predicted_units"]
+        r50 = p["range_50"]
+        r80 = p["range_80"]
+        r90 = p["range_90"]
+        # Property 1: low <= point <= high and ranges never negative across every level
+        for lo, hi in (r50, r80, r90):
+            assert 0.0 <= lo <= pt <= hi
+            assert (hi - lo) >= 0.0
+        # Property 2: widening level (50 -> 80 -> 90) never narrows the range
+        w50 = r50[1] - r50[0]
+        w80 = r80[1] - r80[0]
+        w90 = r90[1] - r90[0]
+        assert w50 <= w80 + 1e-6
+        assert w80 <= w90 + 1e-6
+        assert r90[0] <= r80[0] <= r50[0] <= pt <= r50[1] <= r80[1] <= r90[1]

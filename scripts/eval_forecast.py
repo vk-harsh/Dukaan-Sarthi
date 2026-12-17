@@ -40,6 +40,9 @@ def main() -> None:
         "default_forecast_method": bt["default_forecast_method"],
         "interval_80_calibration_pct": bt["interval_80_calibration_pct"],
         "calibration_samples": bt["calibration_samples"],
+        "calibration_by_level": bt["calibration_by_level"],
+        "calibrated_quantiles_by_tier": bt["calibrated_quantiles_by_tier"],
+        "range_label": bt["range_label"],
         "summary": bt["summary"],
     }
     res_dir = ROOT / "results"
