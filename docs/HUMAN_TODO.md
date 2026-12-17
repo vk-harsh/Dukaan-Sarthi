@@ -23,3 +23,8 @@ Items marked `BLOCKED-ON-HUMAN` cannot be fabricated in code or mocked tests and
 9. **CA Review of Invoices & GST (`F4`):** Have a Chartered Accountant review generated Tax Invoice vs Bill of Supply templates, rounding rules, and GSTR CSV/PDF outputs.
 10. **Windows Code Signing Certificate (`J6`):** Purchase OV/EV code signing cert if eliminating SmartScreen warnings on customer PCs; otherwise follow unsigned installer documentation in `docs/SELLER_GUIDE.md`.
 11. **Clean-PC Install & Real Shopkeeper Interviews (`J4`, `K6`):** Test installer on a fresh Windows VM/PC with no Python/Node installed, and gather feedback from real kirana owners.
+
+## Off-Machine Backups (Step 0 — Copy to Pen Drive)
+12. **Copy `v1-rc1` Backups to Pen Drive:**
+   - Git bundle (all branches & tags): `C:\Users\Amitoz\Documents\dukaan-backups\dukaan-sarthi-v1-rc1.bundle`
+   - Clean source archive (excluding `node_modules`, `.venv`, build output): `C:\Users\Amitoz\Documents\dukaan-backups\dukaan-sarthi-v1-rc1-tree.zip`
