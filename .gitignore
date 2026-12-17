@@ -30,3 +30,8 @@ packaging/build/
 # OS / IDE
 .DS_Store
 Thumbs.db
+
+# Rendered page PNG caches (regenerated via scripts/render_report_and_slides.ps1)
+results/full_report_pages/
+results/slide_pages/
+results/pdf_pages/

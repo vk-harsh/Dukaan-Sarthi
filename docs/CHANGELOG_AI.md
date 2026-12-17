@@ -280,3 +280,12 @@
   - Created `desktop/e2e/keyboard_e2e.mjs` and `scripts/run_playwright_e2e.py` driving the built `desktop/dist` app solely with keyboard (`Tab`, `Enter`, `Alt+1/2/3`, typing) across new bill, print preview, customer, daybook, stock check, `Samjhao`, Setup Assistant, and Staff redaction.
   - Saved `results/e2e_keyboard_report.json` (`10` steps passed) and inspected 6 screenshots (`docs/screenshots/01..06_*.png`), all showing the `Demo Data` badge cleanly.
 - **Verified:** `scripts/run_playwright_e2e.py`, `npm run lint && build:web`, and full `pytest`.
+
+## Phase 20 Step 7 — Full Project Report (`29 pages`) & Viva Slides (`14 slides`) (`feat/p20-final-hardening`)
+- **Changed:**
+  - Logged Related Work vendor parity and dev-only doc dependency justification (`matplotlib 3.10.9`, `python-pptx 1.0.2`) in `docs/QUESTIONS.md`.
+  - Created `scripts/gen_report_figs.py` generating 9 evidence figures (`results/report_figs/fig1..9_*.png`) strictly from `docs/EVAL.json`.
+  - Created `scripts/render_full_report.py` generating `docs/Dukaan_Sarthi_Full_Report.md` and `docs/Dukaan_Sarthi_Full_Report.pdf` (**29 pages**, target 25-40 pages, embedding all 9 figures + 6 Playwright E2E screenshots and verified citations).
+  - Created `scripts/generate_viva_slides.py` generating `docs/Dukaan_Sarthi_Viva_Slides.pptx` (**14 slides** + speaker notes).
+  - Created `scripts/render_report_and_slides.ps1`, visually inspected every PDF page PNG (`results/full_report_pages/page_*.png`) and slide PNG (`results/slide_pages/Slide*.PNG`), fixed stub pagination, table wrapping, figure footnote overlap, and prose URL spacing, and saved notes to `docs/REPORT_AND_SLIDES_REVIEW.md`.
+- **Verified:** `sync_eval.py`, `gen_report_figs.py`, `render_full_report.py` (`29` pages), `generate_viva_slides.py` (`14` slides), `render_report_and_slides.ps1`, and full `pytest`.

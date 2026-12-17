@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T14:03:48.837667+00:00",
-  "commit": "7a8cc8bc9c0db9d5c82012ecbcf555364a774cac",
+  "generated_at": "2026-12-17T14:28:04.278166+00:00",
+  "commit": "cfbb6cfcb07f1cb1684e7d7f33cc43e013058daa",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -18,20 +18,237 @@
       "pip_check_ok": true,
       "pip_check_output": "No broken requirements found.",
       "pip_audit": {
-        "status": "NOT VERIFIED",
-        "reason": "pip-audit package not installed in venv"
+        "status": "CHECKED",
+        "vulnerable_packages_count": 3,
+        "vulnerable_packages": [
+          {
+            "name": "filelock",
+            "version": "4.1.0",
+            "vuln_count": 44,
+            "fix_versions": [
+              "4.2.1",
+              "4.2.12",
+              "4.3.0"
+            ]
+          },
+          {
+            "name": "pillow",
+            "version": "12.3.0",
+            "vuln_count": 42,
+            "fix_versions": [
+              "13.0.0"
+            ]
+          },
+          {
+            "name": "setuptools",
+            "version": "81.0.0",
+            "vuln_count": 3,
+            "fix_versions": [
+              "83.0.0",
+              "84.1.0"
+            ]
+          }
+        ]
       },
-      "npm_audit": {
+      "npm_audit_prod_only": {
+        "status": "CHECKED",
+        "metadata": {
+          "info": 0,
+          "low": 0,
+          "moderate": 1,
+          "high": 0,
+          "critical": 0,
+          "total": 1
+        },
+        "key_advisories": {
+          "echarts": {
+            "severity": "moderate",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "echarts",
+              "version": "6.1.0",
+              "isSemVerMajor": true
+            }
+          }
+        }
+      },
+      "npm_audit_full_with_dev": {
         "status": "CHECKED",
         "metadata": {
           "info": 0,
           "low": 0,
           "moderate": 19,
-          "high": 9,
+          "high": 7,
           "critical": 2,
-          "total": 30
+          "total": 28
+        },
+        "key_advisories": {
+          "@typescript-eslint/eslint-plugin": {
+            "severity": "moderate",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "@typescript-eslint/eslint-plugin",
+              "version": "8.76.0",
+              "isSemVerMajor": true
+            }
+          },
+          "@typescript-eslint/parser": {
+            "severity": "moderate",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "@typescript-eslint/parser",
+              "version": "8.76.0",
+              "isSemVerMajor": true
+            }
+          },
+          "app-builder-lib": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "builder-util": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "builder-util-runtime": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "dmg-builder": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "echarts": {
+            "severity": "moderate",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "echarts",
+              "version": "6.1.0",
+              "isSemVerMajor": true
+            }
+          },
+          "electron-builder": {
+            "severity": "high",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "electron-builder-squirrel-windows": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": true
+          },
+          "electron-publish": {
+            "severity": "high",
+            "isDirect": false,
+            "fixAvailable": true
+          },
+          "eslint": {
+            "severity": "moderate",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "eslint",
+              "version": "10.17.0",
+              "isSemVerMajor": true
+            }
+          },
+          "tar": {
+            "severity": "critical",
+            "isDirect": false,
+            "fixAvailable": {
+              "name": "electron-builder",
+              "version": "26.18.0",
+              "isSemVerMajor": true
+            }
+          },
+          "vite": {
+            "severity": "critical",
+            "isDirect": true,
+            "fixAvailable": {
+              "name": "vite",
+              "version": "8.4.4",
+              "isSemVerMajor": true
+            }
+          }
         }
       }
+    },
+    "e2e_keyboard_report": {
+      "status": "PASSED",
+      "mode": "keyboard_only_built_web_app",
+      "steps": [
+        {
+          "step": "boot_demo_badge_and_load_via_keyboard",
+          "passed": true
+        },
+        {
+          "step": "keyboard_check_stock_dashboard",
+          "passed": true
+        },
+        {
+          "step": "keyboard_samjhao_explanation",
+          "passed": true
+        },
+        {
+          "step": "keyboard_nav_shop_operations",
+          "passed": true
+        },
+        {
+          "step": "keyboard_new_bill_committed",
+          "passed": true
+        },
+        {
+          "step": "keyboard_bill_print_preview",
+          "passed": true
+        },
+        {
+          "step": "keyboard_add_customer",
+          "passed": true
+        },
+        {
+          "step": "keyboard_add_daybook_entry",
+          "passed": true
+        },
+        {
+          "step": "keyboard_setup_assistant_view",
+          "passed": true
+        },
+        {
+          "step": "keyboard_staff_role_redaction_verified",
+          "passed": true,
+          "leaks_cost_or_profit": false
+        }
+      ],
+      "screenshots": [
+        "01_dashboard.png",
+        "02_samjhao_explanation.png",
+        "03_shop_operations.png",
+        "04_bill_print_preview.png",
+        "05_setup_assistant.png",
+        "06_staff_view.png"
+      ]
     },
     "electron_security_audit": {
       "all_passed": true,
@@ -270,34 +487,34 @@
         "cpu_model": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
         "cpu_cores": 8,
         "installed_ram_gb": 15.84,
-        "available_ram_gb": 6.99,
+        "available_ram_gb": 6.98,
         "disk_type": "SSD"
       },
       "backend_uvicorn": {
         "healthy": true,
-        "cold_startup_ms": 2500.9,
-        "idle_rss_mb": 144.0,
+        "cold_startup_ms": 2507.1,
+        "idle_rss_mb": 146.7,
         "process_count": 2
       },
       "edge_app_shell": {
         "status": "MEASURED",
-        "shell_startup_wait_ms": 2516.6,
-        "edge_tree_rss_mb": 810.6,
-        "edge_process_count": 17,
-        "combined_lite_plus_backend_idle_mb": 954.6
+        "shell_startup_wait_ms": 2504.0,
+        "edge_tree_rss_mb": 792.1,
+        "edge_process_count": 16,
+        "combined_lite_plus_backend_idle_mb": 938.8
       },
       "electron_full_app": {
         "status": "MEASURED",
-        "electron_startup_wait_ms": 3027.2,
-        "electron_idle_tree_rss_mb": 447.4,
+        "electron_startup_wait_ms": 3032.3,
+        "electron_idle_tree_rss_mb": 312.3,
         "electron_process_count": 4,
-        "combined_electron_plus_backend_idle_mb": 591.4,
-        "ingest_100k_ms": 304.6,
-        "backend_after_100k_ingest_mb": 157.3,
-        "combined_after_100k_ingest_mb": 604.6,
-        "forecast_100k_ms": 375.6,
-        "backend_after_forecast_mb": 165.4,
-        "combined_after_forecast_mb": 613.2
+        "combined_electron_plus_backend_idle_mb": 459.0,
+        "ingest_100k_ms": 308.3,
+        "backend_after_100k_ingest_mb": 161.3,
+        "combined_after_100k_ingest_mb": 473.6,
+        "forecast_100k_ms": 391.0,
+        "backend_after_forecast_mb": 165.6,
+        "combined_after_forecast_mb": 478.0
       }
     },
     "intent_eval": {
@@ -1350,16 +1567,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 789,
-      "final_db_entries": 793,
+      "final_acked": 747,
+      "final_db_entries": 752,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 74,
-          "db_entries": 74,
-          "db_audits": 74,
+          "acked_commits": 65,
+          "db_entries": 66,
+          "db_audits": 66,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1367,9 +1584,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 207,
-          "db_entries": 207,
-          "db_audits": 207,
+          "acked_commits": 181,
+          "db_entries": 183,
+          "db_audits": 183,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1377,9 +1594,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 399,
-          "db_entries": 400,
-          "db_audits": 400,
+          "acked_commits": 364,
+          "db_entries": 367,
+          "db_audits": 367,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1387,9 +1604,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 473,
-          "db_entries": 475,
-          "db_audits": 475,
+          "acked_commits": 450,
+          "db_entries": 453,
+          "db_audits": 453,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1397,9 +1614,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 605,
-          "db_entries": 608,
-          "db_audits": 608,
+          "acked_commits": 581,
+          "db_entries": 585,
+          "db_audits": 585,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1407,9 +1624,9 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 789,
-          "db_entries": 793,
-          "db_audits": 793,
+          "acked_commits": 747,
+          "db_entries": 752,
+          "db_audits": 752,
           "missing_acked": 0,
           "half_entries": false
         }
@@ -1647,12 +1864,12 @@
       "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. 80% range coverage = 69.0% (approximate range (not a guarantee))."
     },
     "secret_scan": {
-      "tracked_files_scanned": 179,
+      "tracked_files_scanned": 190,
       "secret_hits": [],
       "hardcoded_dev_path_hits": [],
       "large_binaries_over_5mb": [],
       "history_hits": [
-        "172d4a4 chore(p20-step1): guard integrity review (docs/GUARD_REVIEW.md) and mutation self-tests"
+        "7a8cc8b feat(p20-step2): split-conformal tier calibration (50/80/90), approx range relabel, property tests\n172d4a4 chore(p20-step1): guard integrity review (docs/GUARD_REVIEW.md) and mutation self-tests"
       ],
       "clean": false
     },
@@ -1794,7 +2011,7 @@
         },
         {
           "file": "desktop/src/hooks/useApi.ts",
-          "line": 8,
+          "line": 17,
           "url": "http://127.0.0.1:8000"
         }
       ]

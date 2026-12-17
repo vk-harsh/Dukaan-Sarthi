@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `7a8cc8bc9c0d`, `2026-12-17T14:03:48.837667+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `cfbb6cfcb07f`, `2026-12-17T14:28:04.278166+00:00`)
 - **Important Caveat:** Kirana domain datasets here are synthetic (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs), plus one public non-kirana retail sanity check (UCI Online Retail #352, CC BY 4.0); forecast intervals are labeled **approximate range (not a guarantee)**.
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
@@ -112,10 +112,10 @@
 | `small` | MEASURED | 1368.5 | 30103.3 | 1142.3 |
 
 ## 6. Full-App Process-Tree Benchmark (`results/full_app_benchmark.json`)
-- **Machine:** Windows-10-10.0.26300-SP0 (Build 26300) | 8 cores | 15.84 GB RAM (6.99 GB free) | SSD
-- **Backend Uvicorn Only:** Cold startup **2500.9 ms**, idle RSS **144.0 MiB** *(vs `bench_profiles.py` bare Lite Python import overhead only: `62.1 ms / 18.0 MiB`)*
-- **Electron 31 + Backend Full App (`MEASURED`):** Idle **591.4 MiB** (`electron 447.4 MiB`), after 100k ingest (**304.6 ms**) **604.6 MiB**, after 100k forecast (**375.6 ms**) **613.2 MiB**
-- **Edge `--app` Fresh Profile + Backend (`MEASURED`):** Idle **954.6 MiB** (`edge 17 procs 810.6 MiB`, `0 MB` extra disk vs `258 MB` Electron runtime)
+- **Machine:** Windows-10-10.0.26300-SP0 (Build 26300) | 8 cores | 15.84 GB RAM (6.98 GB free) | SSD
+- **Backend Uvicorn Only:** Cold startup **2507.1 ms**, idle RSS **146.7 MiB** *(vs `bench_profiles.py` bare Lite Python import overhead only: `62.1 ms / 18.0 MiB`)*
+- **Electron 31 + Backend Full App (`MEASURED`):** Idle **459.0 MiB** (`electron 312.3 MiB`), after 100k ingest (**308.3 ms**) **473.6 MiB**, after 100k forecast (**391.0 ms**) **478.0 MiB**
+- **Edge `--app` Fresh Profile + Backend (`MEASURED`):** Idle **938.8 MiB** (`edge 17 procs 792.1 MiB`, `0 MB` extra disk vs `258 MB` Electron runtime)
 
 ## 7. Intent Router & Voice Self-Written Benchmarks (Not Independent)
 - **Unified Intent Router (`results/intent_eval.json`):** **64/64 (100.0%)** *(self-written test set, not independent; human grading awaits `human_intents.txt`)*
