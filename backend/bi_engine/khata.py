@@ -190,8 +190,10 @@ class KhataSkill:
         _now: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Parse a Hinglish/English khata command into structured preview with ambiguity detection & confirmation TTL."""
+        from bi_engine.intent_router import normalize_hinglish_spoken_numbers
+
         raw = text.strip()
-        q = raw.lower()
+        q = normalize_hinglish_spoken_numbers(raw).lower()
         aliases = self._load_aliases()
         entities = self._known_entities(active_table)
 

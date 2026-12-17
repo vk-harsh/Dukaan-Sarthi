@@ -1,0 +1,47 @@
+{
+  "h1_human_clips": {
+    "status": "BLOCKED-ON-HUMAN",
+    "reason": "No real human recording manifest found at C:\\Users\\Amitoz\\.gemini\\antigravity\\scratch\\dukaan-sarthi\\backend\\tests\\voice_clips\\clips_manifest.jsonl. Follow docs/VOICE_RECORDING_GUIDE.md (30 clips).",
+    "clips_evaluated": 0,
+    "models": {}
+  },
+  "h2_hallucination_and_phonetic": {
+    "silence_empty": true,
+    "quiet_floor_empty": true,
+    "phone_wav_validated": true,
+    "chatter_and_hallucination_rejected": "6/6",
+    "chatter_safe_rate_pct": 100.0,
+    "phonetic_norm_passed": 6,
+    "phonetic_norm_total": 6
+  },
+  "h3_dictation_fields": {
+    "cases": 8,
+    "per_field": {
+      "entity": {
+        "passed": 7,
+        "total": 7,
+        "accuracy_pct": 100.0
+      },
+      "qty": {
+        "passed": 4,
+        "total": 4,
+        "accuracy_pct": 100.0
+      },
+      "unit": {
+        "passed": 4,
+        "total": 4,
+        "accuracy_pct": 100.0
+      },
+      "amount": {
+        "passed": 5,
+        "total": 5,
+        "accuracy_pct": 100.0
+      },
+      "mobile": {
+        "passed": 2,
+        "total": 2,
+        "accuracy_pct": 100.0
+      }
+    }
+  }
+}

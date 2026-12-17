@@ -202,11 +202,13 @@ def route_utterance(
             "prefix_stripped": prefix_stripped,
         }
 
-    # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "Ramesh se 2000 mile")
-    is_daybook_out = any(k in ql for k in ("kharcha", "kharche", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql))
-    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql)) and any(k in ql for k in ("mile", "aaye", "received", "jama hue"))
-    if (is_daybook_out or is_daybook_in) and not any(k in ql for k in ("udhaar likh", "kilo", "kg", "packet", "chini")):
-        amt_m = re.search(r"(\d+(?:\.\d+)?)", ql)
+    ql_num = normalize_hinglish_spoken_numbers(ql).lower()
+
+    # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "Ramesh se do hazaar mile")
+    is_daybook_out = any(k in ql_num for k in ("kharcha", "kharche", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
+    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "aaye", "received", "jama hue"))
+    if (is_daybook_out or is_daybook_in) and not any(k in ql_num for k in ("udhaar likh", "kilo", "kg", "packet", "chini")):
+        amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0
         return {
             "intent_type": "WRITE",
@@ -222,11 +224,11 @@ def route_utterance(
 
     # WRITE 4: Khata debit/credit
     if (
-        any(k in ql for k in ("udhaar", "udhar", "likh do", "likho", "jama", "credit"))
-        and any(k in ql for k in ("ko", "ke", "likh", "jama", "add"))
-        and bool(re.search(r"\d+", ql))
+        any(k in ql_num for k in ("udhaar", "udhar", "likh do", "likho", "jama", "credit"))
+        and any(k in ql_num for k in ("ko", "ke", "likh", "jama", "add"))
+        and bool(re.search(r"\d+", ql_num))
     ):
-        amt_m = re.search(r"(\d+(?:\.\d+)?)", ql)
+        amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0
         return {
             "intent_type": "WRITE",
@@ -282,4 +284,121 @@ def route_utterance(
         "message": f"Samajh nahi aaya: '{q}'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
         "requires_confirmation": False,
         "prefix_stripped": prefix_stripped,
+    }
+
+
+_SPOKEN_SMALL_NUMS = {
+    "aadha": "0.5", "half": "0.5", "ek": "1", "ik": "1", "one": "1",
+    "do": "2", "two": "2", "teen": "3", "tin": "3", "three": "3",
+    "chaar": "4", "char": "4", "four": "4", "panch": "5", "paanch": "5", "five": "5",
+    "chhe": "6", "che": "6", "six": "6", "saat": "7", "seven": "7",
+    "aath": "8", "eight": "8", "nau": "9", "nine": "9", "das": "10", "ten": "10",
+    "gyarah": "11", "barah": "12", "pandrah": "15", "bees": "20", "pachis": "25",
+    "tees": "30", "chalis": "40", "pachas": "50", "saath": "60", "sattar": "70",
+    "assi": "80", "nabbe": "90", "dedh": "1.5", "dhai": "2.5",
+}
+
+
+def normalize_hinglish_spoken_numbers(text: str) -> str:
+    """
+    Normalize spoken Hindi/Hinglish quantities and rupee amounts into Arabic digits
+    (e.g. 'do kilo' -> '2 kilo', 'panch sau rupaye' -> '500 rupaye', 'do hazaar' -> '2000').
+    Leaves mobile-number digit strings untouched when 'mobile'/'phone' cue is present.
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    if re.search(r"\b(?:mobile|phone|number|no\.?)\b", raw, flags=re.IGNORECASE):
+        return raw
+
+    out = raw
+    # Handle multiplier forms like "panch sau", "do hazaar", "dedh sau"
+    def _mult_repl(m: re.Match) -> str:
+        w = m.group(1).lower()
+        unit = m.group(2).lower()
+        base = float(_SPOKEN_SMALL_NUMS.get(w, w if w.replace(".", "", 1).isdigit() else "1"))
+        scale = 100.0 if unit in ("sau", "so", "hundred") else 1000.0
+        val = base * scale
+        return str(int(val)) if val.is_integer() else str(val)
+
+    out = re.sub(
+        r"\b([a-z0-9.]+)\s+(sau|so|hundred|hazaar|hazar|thousand)\b",
+        _mult_repl,
+        out,
+        flags=re.IGNORECASE,
+    )
+    # Bare standalone "sau" -> 100, "hazaar" -> 1000 before rupaye/kg/units
+    out = re.sub(r"\b(?:ek\s+)?(sau|hundred)\b", "100", out, flags=re.IGNORECASE)
+    out = re.sub(r"\b(?:ek\s+)?(hazaar|hazar|thousand)\b", "1000", out, flags=re.IGNORECASE)
+
+    # Small quantity words immediately followed by retail units or currency
+    unit_pat = (
+        r"(kilo|kg|kgs|gram|grams|gm|g|ltr|liter|litre|ml|dozen|darjan|"
+        r"pack|packet|packets|piece|pieces|pcs|pc|bottle|box|bag|quintal|"
+        r"rupaye|rupaiye|rupees|rs|inr)"
+    )
+    def _qty_repl(m: re.Match) -> str:
+        w = m.group(1).lower()
+        return f"{_SPOKEN_SMALL_NUMS.get(w, m.group(1))} {m.group(2)}"
+
+    out = re.sub(
+        rf"\b({'|'.join(_SPOKEN_SMALL_NUMS.keys())})\s+{unit_pat}\b",
+        _qty_repl,
+        out,
+        flags=re.IGNORECASE,
+    )
+    return out
+
+
+def extract_dictated_fields(text: str) -> Dict[str, Any]:
+    """
+    Phase 16 H3: Structured dictation extractor for spoken/Whisper amounts, quantities,
+    units, entity names, and 10-digit Indian mobile numbers.
+    """
+    raw = str(text or "").strip()
+    mob_res = parse_indian_mobile(raw)
+    mobile = mob_res["digits"] if mob_res.get("valid") else None
+
+    norm = normalize_hinglish_spoken_numbers(raw)
+    ql = norm.lower()
+
+    qty_m = re.search(
+        r"(\d+(?:\.\d+)?)\s*(kilo|kg|kgs|gram|grams|gm|g|ltr|liter|litre|ml|dozen|darjan|pack|packet|packets|piece|pieces|pcs|pc|bottle|box|bag|quintal)\b",
+        ql,
+    )
+    quantity = float(qty_m.group(1)) if qty_m else None
+    raw_unit = qty_m.group(2).lower() if qty_m else None
+    unit_map = {
+        "kilo": "kg", "kgs": "kg", "grams": "gram", "gm": "gram", "g": "gram",
+        "ltr": "litre", "liter": "litre", "darjan": "dozen", "pack": "packet", "packets": "packet",
+        "pieces": "piece", "pcs": "piece", "pc": "piece",
+    }
+    unit = unit_map.get(raw_unit, raw_unit) if raw_unit else None
+
+    amt_m = re.search(r"(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d+)?)\s*(?:rupaye|rupaiye|rupees|rs\.?|inr)?\b", ql)
+    amount = None
+    # Prefer explicit currency marker or standalone monetary number distinct from quantity/mobile
+    cur_m = re.search(r"(?:₹|rs\.?|inr)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupaye|rupaiye|rupees|rs|inr)\b", ql)
+    if cur_m:
+        amount = float(cur_m.group(1) or cur_m.group(2))
+    elif mobile is None and amt_m and (qty_m is None or amt_m.start() != qty_m.start()):
+        amount = float(amt_m.group(1))
+
+    # Extract entity name cleanly ("Sharma ji ko ...", "naya customer Ramesh Gupta ...", "Ramesh se ...")
+    entity = None
+    m_cust = re.search(r"(?:naya customer|new customer|add customer)\s+([a-z][a-z\s]{1,30}?)(?:\s+(?:mobile|phone|number|ko|se|,)|$)", norm, flags=re.I)
+    if m_cust:
+        entity = m_cust.group(1).strip().title()
+    else:
+        m_party = re.match(r"^([A-Za-z][A-Za-z\s]{1,30}?)\s+(?:ji\s+)?(?:ko|ke|se|ka)\b", norm.strip(), flags=re.I)
+        if m_party:
+            entity = re.sub(r"\s+ji$", "", m_party.group(1).strip(), flags=re.I).title()
+
+    return {
+        "normalized_text": norm,
+        "amount": amount,
+        "quantity": quantity,
+        "unit": unit,
+        "entity": entity,
+        "mobile": mobile,
     }

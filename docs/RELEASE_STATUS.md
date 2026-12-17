@@ -53,9 +53,9 @@
 | G2 | Phase 15 | P1 | PASS | `backend/voice_gateway/` + `main.py` (`/api/phone-mic/*`): OFF by default, RFC1918 bind only, isolated routes, 1-time QR token/expiry/rate-limit/single device/auto-off/1MiB+15s cap + `docs/SECURITY.md` |
 | G3 | Phase 15 | P1 | PASS | Phone Push-to-Talk mobile UI (`gateway.py` wakeLock, pointerdown/up, Hinglish help) + PC Settings QR/Fingerprint/"Phone connected"/"Phone hatao" controls (`SetupAssistant.tsx`) |
 | G4 | Phase 15 | P1 | BLOCKED-ON-HUMAN | Loopback HTTPS/TLS/fuzz/replay/rate-limit suite passes (`test_phone_mic_phase15.py`, 5 passed); physical Android Chrome & iPhone Safari mic tests listed in `docs/HUMAN_TODO.md` |
-| H1 | Phase 16 | P1 | NOT STARTED | Pending |
-| H2 | Phase 16 | P1 | NOT STARTED | Pending |
-| H3 | Phase 16 | P1 | NOT STARTED | Pending |
+| H1 | Phase 16 | P1 | BLOCKED-ON-HUMAN | `scripts/eval_voice.py` (WER, intent accuracy, 20/10/5 dB SNR noise mixing, tiny/base/small compare & phone path) + `docs/VOICE_RECORDING_GUIDE.md` ready; awaits 30 real WAV clips in `docs/HUMAN_TODO.md` |
+| H2 | Phase 16 | P1 | PASS | `asistent/voice.py` RMS silence gate + YouTube/low-speech hallucination filter (`_WHISPER_HALLUCINATIONS`), non-command chatter rejection (`6/6`), phonetic table tests (`test_voice_eval_phase16.py`) |
+| H3 | Phase 16 | P1 | PASS | `intent_router.py` (`normalize_hinglish_spoken_numbers`, `extract_dictated_fields`, `parse_indian_mobile`) + `eval_voice.py` (`results/voice_eval.json`: 100% per-field across 8 dictation test utterances) |
 | I1 | Phase 17 | P1 | NOT STARTED | Pending |
 | I2 | Phase 17 | P1 | NOT STARTED | Pending |
 | I3 | Phase 17 | P1 | NOT STARTED | Pending |

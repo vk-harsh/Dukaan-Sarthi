@@ -215,3 +215,13 @@
   - `test_phone_mic_phase15.py` -> `5 passed in 2.51s`.
   - `desktop\npm run lint && npm run build:web` -> clean exit `0`.
 - **Blocked-on-Human (`G4`):** Real Android Chrome + iPhone Safari `getUserMedia` mic verification over mobile hotspot (`docs/HUMAN_TODO.md`).
+
+## Phase 16 — Voice Evaluation (`feat/p16-voice-eval`, P1 items H1–H3)
+- **Changed:**
+  - **H1:** Created `docs/VOICE_RECORDING_GUIDE.md` (30-clip quiet+noisy Hinglish/English spec + manifest format) and `scripts/eval_voice.py` (WER, intent accuracy, 20/10/5 dB SNR sweep, tiny/base/small + phone WAV path, honest `BLOCKED-ON-HUMAN` status when real clips are absent).
+  - **H2:** Added acoustic RMS silence gate (`_silence_threshold`) and Whisper segment hallucination/high-`no_speech_prob` filtering to `backend/asistent/voice.py`. Added non-command chatter and phonetic typo coverage tests.
+  - **H3:** Added `normalize_hinglish_spoken_numbers` & `extract_dictated_fields` (`backend/bi_engine/intent_router.py`), wired spoken Hindi number parsing into `khata.py`, and added `backend/tests/test_voice_eval_phase16.py`.
+- **Verified:**
+  - `scripts/eval_voice.py` -> `results/voice_eval.json` (`H1` cleanly reported `BLOCKED-ON-HUMAN`; `H2` `6/6` chatter rejected, `6/6` phonetic tests passed; `H3` `100.0%` across tested dictation fields).
+  - `backend\tests\test_voice_eval_phase16.py` -> `3 passed`.
+- **Blocked-on-Human (`H1`):** Real 30-clip WAV + ground-truth human recordings (`docs/HUMAN_TODO.md`).

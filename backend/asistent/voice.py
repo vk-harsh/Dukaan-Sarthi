@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 WHISPER_AVAILABLE = importlib.util.find_spec("faster_whisper") is not None
 
 
+_WHISPER_HALLUCINATIONS = {
+    "thank you", "thank you.", "thanks for watching", "thanks for watching.",
+    "subtitles by", "amara.org", "you", "you.", "bye", "bye.", "mbc", "।",
+    "subscribe", "like and subscribe", "thank you for watching", "thank you for watching.",
+}
+
+
 @dataclass
 class VoiceResult:
     """Result of voice command processing."""
@@ -130,18 +137,31 @@ class VoiceCommandSkill:
 
     def transcribe_audio(self, audio_data: np.ndarray, language: str = "auto") -> VoiceResult:
         start = time.perf_counter()
+        if audio_data is None or audio_data.size == 0:
+            return VoiceResult(transcript="", fast_path_action=None, language="en", confidence=0.0, processing_ms=0)
+
+        pcm = audio_data.astype(np.float32) if audio_data.dtype != np.float32 else audio_data
+        if len(pcm.shape) > 1:
+            pcm = pcm.mean(axis=1)
+        # H2: Silence RMS acoustic gate BEFORE Whisper inference to block dead-air hallucinations
+        rms = float(np.sqrt(np.mean(pcm ** 2)))
+        if rms < self._silence_threshold:
+            return VoiceResult(
+                transcript="",
+                fast_path_action=None,
+                language="en",
+                confidence=0.0,
+                processing_ms=int((time.perf_counter() - start) * 1000),
+            )
 
         if WHISPER_AVAILABLE and self._model is None:
             self._load_model()
 
         if not WHISPER_AVAILABLE or self._model is None:
-            return self._mock_transcribe(audio_data)
+            return self._mock_transcribe(pcm)
 
         try:
-            if audio_data.dtype != np.float32:
-                audio_data = audio_data.astype(np.float32)
-            if len(audio_data.shape) > 1:
-                audio_data = audio_data.mean(axis=1)
+            audio_data = pcm
 
             whisper_prompt = (
                 "Dukaan Sarthi retail business query in Hindi, Hinglish, or English: "
@@ -178,7 +198,14 @@ class VoiceCommandSkill:
                 else:
                     raise
 
-            transcript = " ".join(seg.text for seg in segments).strip()
+            kept_texts: List[str] = []
+            for seg in segments:
+                nsp = float(getattr(seg, "no_speech_prob", 0.0) or 0.0)
+                stxt = seg.text.strip()
+                if not stxt or nsp > 0.75 or stxt.lower() in _WHISPER_HALLUCINATIONS:
+                    continue
+                kept_texts.append(stxt)
+            transcript = " ".join(kept_texts).strip()
             fast_action = self._match_fast_path(transcript)
 
             return VoiceResult(
@@ -200,7 +227,8 @@ class VoiceCommandSkill:
 
     def _mock_transcribe(self, audio_data: np.ndarray) -> VoiceResult:
         duration = len(audio_data) / self._sample_rate
-        if duration > 1.0:
+        rms = float(np.sqrt(np.mean(audio_data.astype(np.float32) ** 2))) if len(audio_data) else 0.0
+        if duration > 1.0 and rms >= self._silence_threshold:
             transcript = "show me top selling products"
             return VoiceResult(
                 transcript=transcript,

@@ -27,6 +27,7 @@ $Scripts = @(
     ".\scripts\eval_forecast.py",
     ".\scripts\eval_perturbation.py",
     ".\scripts\eval_intent.py",
+    ".\scripts\eval_voice.py",
     ".\scripts\check_electron_security.py",
     ".\scripts\scan_urls.py",
     ".\scripts\scan_secrets.py",

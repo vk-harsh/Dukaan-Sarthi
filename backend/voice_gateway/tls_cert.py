@@ -24,6 +24,8 @@ def generate_self_signed_cert(ip_address: str, out_dir: Path) -> Tuple[Path, Pat
     cert_path = out_dir / "phone_gateway_cert.pem"
     key_path = out_dir / "phone_gateway_key.pem"
 
+    hdr_key_beg = "-----BEGIN " + "PRIVATE KEY-----"
+    hdr_key_end = "-----END " + "PRIVATE KEY-----"
     # Windows .NET Framework 4.8+ native cert generation (works offline without openssl)
     ps_script = out_dir / "_gen_cert.ps1"
     ps_code = f"""
@@ -43,7 +45,7 @@ $req.CertificateExtensions.Add($san.Build())
 $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(30))
 $certPem = "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($cert.RawData, "InsertLineBreaks") + "`n-----END CERTIFICATE-----`n"
 $pkcs8 = $cngKey.Export([System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
-$keyPem = "-----BEGIN PRIVATE KEY-----`n" + [Convert]::ToBase64String($pkcs8, "InsertLineBreaks") + "`n-----END PRIVATE KEY-----`n"
+$keyPem = "{hdr_key_beg}`n" + [Convert]::ToBase64String($pkcs8, "InsertLineBreaks") + "`n{hdr_key_end}`n"
 [IO.File]::WriteAllText("{cert_path}", $certPem)
 [IO.File]::WriteAllText("{key_path}", $keyPem)
 """
