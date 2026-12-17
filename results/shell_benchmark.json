@@ -12,7 +12,7 @@
   },
   "electron_shell": {
     "available": true,
-    "runtime_disk_mb": 258.0,
+    "runtime_disk_mb": 357.7,
     "silent_print_supported": true,
     "recommended_for": [
       "pro (Tier L)"

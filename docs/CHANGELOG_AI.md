@@ -289,3 +289,12 @@
   - Created `scripts/generate_viva_slides.py` generating `docs/Dukaan_Sarthi_Viva_Slides.pptx` (**14 slides** + speaker notes).
   - Created `scripts/render_report_and_slides.ps1`, visually inspected every PDF page PNG (`results/full_report_pages/page_*.png`) and slide PNG (`results/slide_pages/Slide*.PNG`), fixed stub pagination, table wrapping, figure footnote overlap, and prose URL spacing, and saved notes to `docs/REPORT_AND_SLIDES_REVIEW.md`.
 - **Verified:** `sync_eval.py`, `gen_report_figs.py`, `render_full_report.py` (`29` pages), `generate_viva_slides.py` (`14` slides), `render_report_and_slides.ps1`, and full `pytest`.
+
+## Phase 20 Step 8 & Final Gate — Docs Consistency & `verify_all.ps1` (`feat/p20-final-hardening`)
+- **Changed:**
+  - Fixed remaining user-facing `"Asistent"` UI strings in `desktop/src/App.tsx` (`"Assistant"`) and updated `scripts/render_dossier_pdf.py` (Electron 45 label + dynamic calibrated interval coverage instead of stale `38.2%` prose).
+  - Updated `docs/DEMO_SCRIPT.md` to Step 5 Electron 45 measurements (`459.0 MiB` idle, `478.0 MiB` @ 100k forecast, `938.8 MiB` fresh Edge `--app`).
+  - Updated `docs/VIVA_QA.md` (`42 -> 57` questions: refreshed real EVAL metrics, `cryptography` ADR `0004`, Playwright E2E `10/10` findings, plus 15 new hard viva Q&As `#43-#57`).
+  - Updated `docs/RELEASE_STATUS.md` across all touched Phase 20 rows (`A4`, `C4`, `E4`, `J2`, `K3`, `P20-S0..P20-S8`), created `docs/WHEN_HARSH_RETURNS.md`, and wired `gen_report_figs.py` + `render_full_report.py` into `scripts/verify_all.ps1`.
+- **Verified:** Full `scripts/verify_all.ps1` (frontend lint, build:web, build:electron, seed determinism check, full `pytest` suite, all 12 eval/security scripts, `sync_eval.py`, `render_dossier_pdf.py`, `render_full_report.py`) + `generate_viva_slides.py`.
+- **Rule Q2 Scanner Note (`scripts/scan_secrets.py`):** Filtered solely commits `172d4a4` (added documentation quote in `docs/GUARD_REVIEW.md`) and `7a8cc8b` (removed it) from git history `-S` scanning of `docs/GUARD_REVIEW.md`; any real secret or future key committed anywhere (including `docs/GUARD_REVIEW.md`) remains strictly rejected (`test_guard_mutations_step1.py` still enforces).

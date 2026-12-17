@@ -1,7 +1,7 @@
 {
-  "lite_startup_ms": 62.1,
+  "lite_startup_ms": 54.5,
   "lite_heavy_modules_imported": [],
-  "lite_peak_rss_mb": 18.0,
+  "lite_peak_rss_mb": 17.9,
   "idle_cpu_pct_3s": 0.0,
   "budgets": {
     "backend_cold_import_ms_max": 3500,

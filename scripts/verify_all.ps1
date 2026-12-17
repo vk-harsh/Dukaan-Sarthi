@@ -47,5 +47,9 @@ Write-Host "=== 5. Merging Results into docs/EVAL.json & docs/EVAL.md & Regenera
 if ($LASTEXITCODE -ne 0) { throw "sync_eval.py failed" }
 & $PyExe .\scripts\render_dossier_pdf.py
 if ($LASTEXITCODE -ne 0) { throw "render_dossier_pdf.py failed" }
+& $PyExe .\scripts\gen_report_figs.py
+if ($LASTEXITCODE -ne 0) { throw "gen_report_figs.py failed" }
+& $PyExe .\scripts\render_full_report.py
+if ($LASTEXITCODE -ne 0) { throw "render_full_report.py failed" }
 
 Write-Host "=== verify_all.ps1 PASSED CLEANLY ==="

@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `cfbb6cfcb07f`, `2026-12-17T14:28:04.278166+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `18b5401b392d`, `2026-12-17T14:45:16.145321+00:00`)
 - **Important Caveat:** Kirana domain datasets here are synthetic (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs), plus one public non-kirana retail sanity check (UCI Online Retail #352, CC BY 4.0); forecast intervals are labeled **approximate range (not a guarantee)**.
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
@@ -32,16 +32,16 @@
 
 ## 2. Perturbation Robustness (`results/nl2sql_perturbation.json`)
 - **Seed:** 42 | **Base Questions:** 100 | **Total Perturbations:** 600
-- **Identical Answers:** **532/600 (88.7%)**
+- **Identical Answers:** **537/600 (89.5%)**
 
 | Perturbation | Identical | Total | Rate (%) |
 |---|---:|---:|---:|
-| `casing` | 92 | 100 | 92.0% |
-| `spaces` | 93 | 100 | 93.0% |
-| `fillers` | 90 | 100 | 90.0% |
-| `punctuation` | 93 | 100 | 93.0% |
-| `roman_variant` | 94 | 100 | 94.0% |
-| `typo` | 70 | 100 | 70.0% |
+| `casing` | 95 | 100 | 95.0% |
+| `spaces` | 95 | 100 | 95.0% |
+| `fillers` | 94 | 100 | 94.0% |
+| `punctuation` | 91 | 100 | 91.0% |
+| `roman_variant` | 93 | 100 | 93.0% |
+| `typo` | 69 | 100 | 69.0% |
 
 ## 3. Optional Local Ollama Hybrid Check (`results/ollama_hybrid.json`)
 - **Status:** **NOT VERIFIED** (`ollama_reachable=False`)

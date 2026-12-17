@@ -8,6 +8,7 @@
 
 | Package | Version | Declared Licence | Commercial Check |
 |---|---|---|---|
+| `@playwright/test` | `1.66.0` | Apache-2.0 | Permissive / Compatible |
 | `@types/react` | `18.3.33` | MIT | Permissive / Compatible |
 | `@types/react-dom` | `18.3.7` | MIT | Permissive / Compatible |
 | `@typescript-eslint/eslint-plugin` | `7.18.0` | MIT | Permissive / Compatible |
@@ -57,8 +58,10 @@
 | `colorama` | `0.4.6` | BSD License | Permissive / Compatible |
 | `coloredlogs` | `15.0.1` | MIT | Permissive / Compatible |
 | `comtypes` | `1.5.0` | MIT | Permissive / Compatible |
+| `contourpy` | `1.3.2` | BSD 3-Clause License   Copyright (c) 2021-2025, ContourPy De | Permissive / Compatible |
 | `cryptography` | `51.0.1` | Apache-2.0 OR BSD-3-Clause | Permissive / Compatible |
 | `ctranslate2` | `4.9.3` | MIT | Permissive / Compatible |
+| `cycler` | `0.12.1` | Copyright (c) 2015, matplotlib project All rights reserved.  | Permissive / Compatible |
 | `cyclonedx-python-lib` | `11.14.0` | Apache-2.0 | Permissive / Compatible |
 | `defusedxml` | `0.7.1` | PSFL | Permissive / Compatible |
 | `duckdb` | `1.5.6` | MIT License | Permissive / Compatible |
@@ -82,8 +85,11 @@
 | `humanfriendly` | `10.1` | MIT | Permissive / Compatible |
 | `idna` | `3.22` | BSD-3-Clause | Permissive / Compatible |
 | `iniconfig` | `2.3.1` | MIT | Permissive / Compatible |
+| `kiwisolver` | `1.5.1` | =========================  The Kiwi licensing terms ======== | Permissive / Compatible |
 | `license-expression` | `30.4.4` | Apache-2.0 | Permissive / Compatible |
+| `lxml` | `6.2.1` | BSD-3-Clause | Permissive / Compatible |
 | `markdown-it-py` | `4.4.0` | MIT License | Permissive / Compatible |
+| `matplotlib` | `3.10.9` | License agreement for matplotlib versions 1.3.0 and later  = | Permissive / Compatible |
 | `mdurl` | `0.1.2` | MIT License | Permissive / Compatible |
 | `mpmath` | `1.3.0` | BSD | Permissive / Compatible |
 | `msgpack` | `1.2.4` | Apache-2.0 | Permissive / Compatible |
@@ -122,6 +128,7 @@
 | `python-dateutil` | `3.0.0` | Dual License | NOT VERIFIED (Dual License) |
 | `python-dotenv` | `1.2.4` | BSD-3-Clause | Permissive / Compatible |
 | `python-multipart` | `0.0.32` | Apache-2.0 | Permissive / Compatible |
+| `python-pptx` | `1.0.2` | MIT | Permissive / Compatible |
 | `pytz` | `2026.6` | MIT | Permissive / Compatible |
 | `pywin32` | `312` | PSF | Permissive / Compatible |
 | `pywin32-ctypes` | `0.2.3` | BSD-3-Clause | Permissive / Compatible |
@@ -148,3 +155,4 @@
 | `uvicorn` | `0.54.0` | BSD-3-Clause | Permissive / Compatible |
 | `watchfiles` | `1.3.0` | MIT | Permissive / Compatible |
 | `websockets` | `16.1.1` | BSD-3-Clause | Permissive / Compatible |
+| `xlsxwriter` | `3.3.6` | BSD-2-Clause | Permissive / Compatible |

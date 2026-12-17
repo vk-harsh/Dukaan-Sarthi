@@ -108,7 +108,7 @@ def build_dossier_markdown(eval_data: dict) -> str:
 | Unified Intent & Security | READ/WRITE/CONTROL/UNKNOWN router, scrypt RBAC, PII log redaction | `backend/bi_engine/intent_router.py`, `backend/bi_engine/security.py` |
 | Hardware Profiles & Licence | Probe `S`/`M`/`L` (`Dhimi`/`Theek`/`Tez`), pure `effective_features`, Ed25519 | `backend/capabilities/probe.py`, `backend/capabilities/profiles.py`, `backend/capabilities/licensing.py` |
 | Isolated Phone Mic Gateway | RFC1918 HTTPS QR pairing, 1-device lock, `1 MiB`/`15s` fuzz-safe cap | `backend/voice_gateway/gateway.py`, `backend/voice_gateway/tls_cert.py`, `backend/voice_gateway/qr_svg.py` |
-| Desktop Shell | Shared React 18 UI (`Lite` browser `--app` or `Pro` Electron 31 sandbox, Devanagari OFL font) | `desktop/src/App.tsx`, `desktop/src/components/ShopOperations.tsx`, `desktop/electron/main.ts` |
+| Desktop Shell | Shared React 18 UI (`Lite` browser `--app` or `Pro` Electron 45 sandbox, Devanagari OFL font) | `desktop/src/App.tsx`, `desktop/src/components/ShopOperations.tsx`, `desktop/electron/main.ts` |
 
 ## 2. Product Plans & Hardware Profiles
 
@@ -116,7 +116,7 @@ def build_dossier_markdown(eval_data: dict) -> str:
 |---|---|---|---|
 | `S` (`Dhimi`) | `<=4 GB` RAM or `<2.5 GB` free or `<=2` cores or `HDD` | **Lite** | Browser `--app`, NO voice models loaded (`0 MB` extra) |
 | `M` (`Theek`) | `>=6 GB` RAM and `>=2.5 GB` available, `4+` cores | **Plus** | Browser `--app`, lazy Whisper `tiny` (`643.7 MiB` RSS) |
-| `L` (`Tez`) | `>=14 GB` RAM and `>=4.5 GB` available, `SSD` | **Pro** | Electron 31, optional Whisper `small` (`1142.3 MiB` RSS) |
+| `L` (`Tez`) | `>=14 GB` RAM and `>=4.5 GB` available, `SSD` | **Pro** | Electron 45, optional Whisper `small` (`1142.3 MiB` RSS) |
 
 ## 3. Measured Evaluation Results (From `docs/EVAL.json`)
 
@@ -137,7 +137,7 @@ def build_dossier_markdown(eval_data: dict) -> str:
 
 ## 4. Explicit Limitations & Safety Boundaries
 
-- **Synthetic Data:** No real-shop transaction dataset is bundled; forecast WAPE (`67.93%`) and empirical `38.2%` 80%-interval coverage reflect synthetic noise structure.
+- **Synthetic Data:** No real-shop transaction dataset is bundled; forecast WAPE (`{seas_wape}%`) and split-conformal 80% empirical coverage (`{cov80}%` synthetic / `{rr_cov80}%` UCI, labeled `{fc.get('range_label', 'approximate range (not a guarantee)')}`) reflect calibrated holdout behavior.
 - **Statistical Forecasting (Not Deep ML):** Predictions use `seasonal_naive`, `moving_avg_3m`, `blended_seasonal`, and `croston_sba` heuristic selectors; series under 12 months carry an explicit low-confidence tag.
 - **Read-Only NL-to-SQL & Confirmation Gates:** Natural-language analytics are restricted by SQLGlot + DuckDB `enable_external_access=false`. Writes (khata, customers, daybook, bills) require typed confirmation APIs and log append-only audit trails.
 - **Auto Mode & Phone Mic Limits:** Experimental Auto mode is OFF by default (`403` via voice alone) and capped to allowlisted window/process pairs. Real hardware mic/printer/Android/iPhone/4GB-HDD field tests remain `BLOCKED-ON-HUMAN` (`docs/HUMAN_TODO.md`).

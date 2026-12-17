@@ -5,7 +5,7 @@
 
 - **Project Category:** Final-Year B.Tech Computer Science & Engineering Technical Report
 - **Target Deployment Platform:** Windows 10 / 11 Desktop (Electron 45.8.1 + React 18 / FastAPI / DuckDB / SQLite WAL / Faster-Whisper)
-- **Evaluated Git Commit:** `cfbb6cfcb07f` | **Seed:** `42` | **EVAL Timestamp:** `2026-12-17T14:28:04.278166+00:00`
+- **Evaluated Git Commit:** `18b5401b392d` | **Seed:** `42` | **EVAL Timestamp:** `2026-12-17T14:45:16.145321+00:00`
 - **Verified Toolchain:** Python `3.10.11`, DuckDB `1.5.6`, Node `v26.13.0`, npm `11.12.1`
 - **Reference Bench Hardware:** Windows-10-10.0.26300-SP0 (Build 26300) | Intel64 Family 6 Model 165 Stepping 2, GenuineIntel (8 cores) | Installed RAM `15.84 GB` (Available `6.98 GB`) | Disk `SSD`
 
@@ -41,7 +41,7 @@ Small neighbourhood grocery retailers (kirana stores) in India manage hundreds o
 
 The architecture enforces strict isolation between business analytics and transactional accounting. Natural-language queries in Hindi, Hinglish, or English flow through a deterministic intent router and rule-based NL-to-SQL engine validated by **SQLGlot AST inspection**, active schema allowlisting, statement timeouts, and a locked DuckDB connection (`enable_external_access=false`). Every query result renders a deterministic **Samjhao** ("explain this") trace derived strictly from the parsed SQL AST—zero LLM fabrication—while stock alerts, reorders, and MRP-bounded price hints expose **Kyun?** ("why") computational metrics. Conversely, billing with GST slabs and sequential financial-year invoice numbers, khata entries, daybook reconciliation, and customer creation route solely through narrow typed APIs backed by SQLite in `WAL` (`synchronous=FULL`) mode using integer paise arithmetic, idempotency keys, confirmation prompts, and append-only audit logs.
 
-Measured evidence from `docs/EVAL.json` highlights both strong engineering reliability and honest limitations. On **31 unseen held-out queries**, headline NL-to-SQL accuracy is **48.4% (15/31) on 31 unseen questions (frozen parser); 96.8% (30/31) after fixing those same questions, which is NOT a fair test**. Multi-fold temporal backtesting establishes that simple **Seasonal Naive (`67.93%` WAPE)** beats nested Auto-Select (`76.4%`) on noisy synthetic kirana series, leading us to keep Seasonal Naive as default and label split-conformal intervals as **approximate range (not a guarantee)** (`84.4%` empirical coverage at 80% nominal synthetic; `69.0%` on UCI Online Retail). Across `6` abrupt process-kill cycles (`powercut_test`), all `747` acknowledged commits persisted cleanly (`0` half-entries). Electron 45 + FastAPI idle RAM measures `459.0 MiB`, scaling to `500,000` rows at `12.25 ms` median latency (`p95 34.08 ms`).
+Measured evidence from `docs/EVAL.json` highlights both strong engineering reliability and honest limitations. On **31 unseen held-out queries**, headline NL-to-SQL accuracy is **48.4% (15/31) on 31 unseen questions (frozen parser); 96.8% (30/31) after fixing those same questions, which is NOT a fair test**. Multi-fold temporal backtesting establishes that simple **Seasonal Naive (`67.93%` WAPE)** beats nested Auto-Select (`76.4%`) on noisy synthetic kirana series, leading us to keep Seasonal Naive as default and label split-conformal intervals as **approximate range (not a guarantee)** (`84.4%` empirical coverage at 80% nominal synthetic; `69.0%` on UCI Online Retail). Across `6` abrupt process-kill cycles (`powercut_test`), all `786` acknowledged commits persisted cleanly (`0` half-entries). Electron 45 + FastAPI idle RAM measures `459.0 MiB`, scaling to `500,000` rows at `12.25 ms` median latency (`p95 34.08 ms`).
 
 <!-- PAGE_BREAK -->
 
@@ -204,7 +204,7 @@ To accommodate both older 4 GB shop counters and richer 16 GB PCs from one unifi
 
 ### 8.1 ADR 0004: Offline Licence Cryptography & Shell Choice
 - **Licence Verification Upgrade:** Step 5 evaluated PyInstaller `--onedir` compatibility for **`cryptography 51.0.1` (`Apache-2.0 OR BSD-3-Clause`)** on 64-bit Windows, verifying clean standalone executable verification (`PYINSTALLER_CRYPTOGRAPHY_OK`). Consequently, `backend/capabilities/licensing.py` and `tools/licensing/` now use OpenSSL-backed `cryptography` Ed25519 as primary and retain `ed25519_pure.py` (augmented with canonical `S < L` enforcement and all 4 RFC 8032 §7.1 vectors) purely as a tested fallback. As disclosed in `docs/LIMITATIONS.md`, local client-side licence verification represents a practical commercial gate rather than unbreakable DRM; expired or altered licences fall back safely to **Lite** while always permitting counter operations and data export.
-- **Shell Runtime Trade-Off (`bench_shell.py` & `bench_full_app.py`):** While launching React inside installed Microsoft Edge (`--app`) saves `258.0 MB` of bundled Electron binary size on disk (and omits silent printer support), full memory tracking on this host measured fresh Edge `--app` at `938.8 MiB` across `16` processes versus **`459.0 MiB`** across `4` processes for **Electron 45 + FastAPI** cleanly bundled.
+- **Shell Runtime Trade-Off (`bench_shell.py` & `bench_full_app.py`):** While launching React inside installed Microsoft Edge (`--app`) saves `357.7 MB` of bundled Electron binary size on disk (and omits silent printer support), full memory tracking on this host measured fresh Edge `--app` at `938.8 MiB` across `16` processes versus **`459.0 MiB`** across `4` processes for **Electron 45 + FastAPI** cleanly bundled.
 
 <!-- PAGE_BREAK -->
 
@@ -218,7 +218,7 @@ Before editing any parser rule during Phase 9, we froze `nl_to_sql.py` at commit
 - **Headline Accuracy:** **48.4% (15/31) on 31 unseen questions (frozen parser); 96.8% (30/31) after fixing those same questions, which is NOT a fair test.**
 - **Frozen Breakdown by Language:** Hinglish `8/18`, English `1/5`, Typos/Noise `3/4`, Safety `3/4`.
 - **Frozen Breakdown by Question Type:** `SQL_RESULT` `11/25`, `ROUTE` `1/2`, `BLOCKED` `2/3`, `SAFE_FAIL` `1/1`.
-- **Perturbation Robustness (`seed=42`):** `532/600` (`88.7%`) synthetic typo/filler/case variants preserved identical outputs.
+- **Perturbation Robustness (`seed=42`):** `537/600` (`89.5%`) synthetic typo/filler/case variants preserved identical outputs.
 - **Ollama Hybrid:** `NOT VERIFIED` (absent on host; no hybrid numbers claimed).
 - **Intent & Voice Self-Written Sets:** Intent routing scored `64/64` (`100.0%`), chatter/hallucination checks passed `6/6`, and dictation parsing passed `100%` across `8` unit prompts (**self-written test sets, not independent evaluation**).
 
@@ -297,7 +297,7 @@ Scale testing evaluated ingestion, SQLGlot-guarded DuckDB querying, alerts scann
 | 100,000 | 701.2 | 9.28 | 19.52 | 211.0 | 258.2 |
 | 500,000 | 3016.1 | 12.25 | 34.08 | 1049.2 | 643.7 |
 
-- **Backend Micro-Benchmark vs. Full App (`bench_full_app.py`):** While importing the isolated Lite Python module takes only `62.1 ms` and `18.0 MiB` (backend import only), launching the Uvicorn worker consumes `146.7 MiB` (`2507.1 ms` ready), and **full Electron 45 + Backend idle RSS measures `459.0 MiB`** (`3032.3 ms` wait), peaking cleanly at `478.0 MiB` immediately after a `100k`-row ingest (`308.3 ms`) and demand forecast (`391.0 ms`).
+- **Backend Micro-Benchmark vs. Full App (`bench_full_app.py`):** While importing the isolated Lite Python module takes only `54.5 ms` and `17.9 MiB` (backend import only), launching the Uvicorn worker consumes `146.7 MiB` (`2507.1 ms` ready), and **full Electron 45 + Backend idle RSS measures `459.0 MiB`** (`3032.3 ms` wait), peaking cleanly at `478.0 MiB` immediately after a `100k`-row ingest (`308.3 ms`) and demand forecast (`391.0 ms`).
 - **Low-End Simulation (`lowend_sim`):** Capped at `2` cores, `BelowNormal` priority, and `1.5 GB` max working set, cold 2-year ingestion finished in `172.9 ms` with NL-to-SQL median `6.97 ms` (`p95 43.62 ms`).
 
 ![Figure 9: Data Scale Latency (10k-500k Rows) & Full-App Process Memory Footprint](results/report_figs/fig9_scale_latency.png)
@@ -367,7 +367,7 @@ Dependencies are locked cleanly (`requirements.lock.txt`, `package-lock.json`) a
 | pillow | 12.3.0 | 42 | 13.0.0 | Requires Python >=3.11 |
 | setuptools | 81.0.0 | 3 | 83.0.0, 84.1.0 | Runtime check |
 
-- **Static Outbound URL & Secret Scans:** `scan_urls.py` flagged `0` external CDNs, remote fonts, or cloud analytics (`22` local/doc/wa.me references; the 1 regex string match is the CORS/CSP `http://(localhost|127\.0\.0\.1` policy check in `backend/main.py`). `scan_secrets.py` reported `0` secrets, `0` hardcoded `C:\Users` dev paths, and `0` files `>5 MB` across all `190` tracked working-tree files.
+- **Static Outbound URL & Secret Scans:** `scan_urls.py` flagged `0` external CDNs, remote fonts, or cloud analytics (`22` local/doc/wa.me references; the 1 regex string match is the CORS/CSP `http://(localhost|127\.0\.0\.1` policy check in `backend/main.py`). `scan_secrets.py` reported `0` secrets, `0` hardcoded `C:\Users` dev paths, and `0` files `>5 MB` across all `216` tracked working-tree files.
 
 ### 10.3 DPDP Act 2023 Alignment & Zero-Telemetry Privacy
 All shop bills, customer phone numbers, khata balances, and support diagnostics stay strictly local unless exported by the owner. Diagnostic support `.zip` exports redact customer names, mobiles, and rupee totals; WhatsApp reminder drafts enforce banned-phrase filters prohibiting coercive threats; and high-level DPDP Act 2023 hygiene notes inform shopkeepers without claiming formal legal counsel.
@@ -386,12 +386,12 @@ Quality assurance relies on six complementary verification layers (`139 passed` 
 
 | Cycle | Integrity | Msg | Acked Commits | DB Entries | Audit Rows | Missing | Half Entries |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Cycle 1 | True | ok | 65 | 66 | 66 | 0 | False |
-| Cycle 2 | True | ok | 181 | 183 | 183 | 0 | False |
-| Cycle 3 | True | ok | 364 | 367 | 367 | 0 | False |
+| Cycle 1 | True | ok | 61 | 62 | 62 | 0 | False |
+| Cycle 2 | True | ok | 200 | 202 | 202 | 0 | False |
+| Cycle 3 | True | ok | 378 | 380 | 380 | 0 | False |
 | Cycle 4 | True | ok | 450 | 453 | 453 | 0 | False |
-| Cycle 5 | True | ok | 581 | 585 | 585 | 0 | False |
-| Cycle 6 | True | ok | 747 | 752 | 752 | 0 | False |
+| Cycle 5 | True | ok | 593 | 597 | 597 | 0 | False |
+| Cycle 6 | True | ok | 786 | 791 | 791 | 0 | False |
 
 6. **Keyboard-Only Playwright E2E:** Validates real browser focus traversal, shortcut billing, customer entry, daybook posting, receipt preview, and Staff UI redaction against the compiled Vite bundle (`docs/screenshots/01..06_*.png`).
 

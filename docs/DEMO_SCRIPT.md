@@ -10,7 +10,7 @@
 ## 1. Minute 0:00–1:00 — Hardware Check & Weak-PC (`Lite`) Segment
 - Open **Settings -> Computer & Plan (`SetupAssistant`)**.
 - Show live hardware probe (`RAM free vs installed`, `CPU cores`, `SSD/HDD`, `Dhimi / Theek / Tez` rating).
-- **Point to cite (`results/full_app_benchmark.json`):** Backend-only Lite Python module import takes **62.1 ms / 18.0 MiB** (`scripts/bench_profiles.py`, 0 speech/torch imports). Full running process-tree measurements on this 16 GB Windows SSD machine: Uvicorn cold start **2,500.9 ms** (**144.0 MiB** idle), combined **Electron + Backend = 591.4 MiB idle / 613.2 MiB during 100k forecast**, and fresh-profile **Edge `--app` + Backend = 954.6 MiB** (`0 MB` extra disk footprint vs 258 MB Electron).
+- **Point to cite (`results/full_app_benchmark.json`):** Backend-only Lite Python module import takes **62.1 ms / 18.0 MiB** (`scripts/bench_profiles.py`, 0 speech/torch imports). Full running process-tree measurements on this 16 GB Windows SSD machine (Electron 45): Uvicorn cold start **2,507.1 ms** (**146.7 MiB** idle), combined **Electron 45 + Backend = 459.0 MiB idle / 478.0 MiB during 100k forecast**, and fresh-profile **Edge `--app` + Backend = 938.8 MiB** (`0 MB` extra disk footprint vs 258 MB Electron).
 
 ## 2. Minute 1:00–2:30 — Offline NL-to-SQL + Samjhao Explainability (Wi-Fi OFF)
 - Keep **Wi-Fi completely OFF**.

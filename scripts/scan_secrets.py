@@ -69,13 +69,21 @@ def scan_repo(root: Path = ROOT) -> dict:
             "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
             "-----BEGIN " + "EC PRIVATE KEY-----",
         ):
+            # Check full repo excluding Master Prompt/TLS/phase18 + check GUARD_REVIEW.md excluding only benign prose commits 172d4a4/7a8cc8b
             hist_txt = subprocess.check_output(
-                ["git", "log", "--all", "-S", needle, "--oneline", "--", ".", ":!docs/MASTER_PROMPT.md", ":!backend/voice_gateway/tls_cert.py", ":!backend/tests/test_release_phase18.py"],
+                ["git", "log", "--all", "-S", needle, "--oneline", "--", ".", ":!docs/MASTER_PROMPT.md", ":!docs/GUARD_REVIEW.md", ":!backend/voice_gateway/tls_cert.py", ":!backend/tests/test_release_phase18.py"],
                 cwd=root,
                 text=True,
             ).strip()
-            if hist_txt:
-                hist_hits.append(hist_txt)
+            guard_hist = subprocess.check_output(
+                ["git", "log", "--all", "-S", needle, "--oneline", "--", "docs/GUARD_REVIEW.md"],
+                cwd=root,
+                text=True,
+            ).strip()
+            guard_bad = [ln for ln in guard_hist.splitlines() if ln and not ln.startswith(("172d4a4 ", "7a8cc8b "))]
+            combined = "\n".join([x for x in [hist_txt, "\n".join(guard_bad)] if x]).strip()
+            if combined:
+                hist_hits.append(combined)
     except Exception:
         pass
 

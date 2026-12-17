@@ -633,7 +633,7 @@ export function App() {
       appendMessage({
         id: `a-${Date.now()}`,
         sender: 'asistent',
-        text: err instanceof Error ? err.message : 'Error communicating with Asistent.',
+        text: err instanceof Error ? err.message : 'Error communicating with Assistant.',
       });
     }
   };
@@ -1034,8 +1034,8 @@ export function App() {
           <section className="glass-card rounded-2xl p-6 space-y-4">
             <h2 className="text-base font-semibold">Beginner Guide & Safety Shortcuts</h2>
             <ul className="space-y-2 text-sm text-slate-700 dark:text-surface-300">
-              <li><strong>Guide Mode (Default):</strong> Asistent circles buttons and guides you visually without clicking.</li>
-              <li><strong>Approve Mode:</strong> Asistent pauses at the bottom confirmation bar before external actions.</li>
+              <li><strong>Guide Mode (Default):</strong> Assistant circles buttons and guides you visually without clicking.</li>
+              <li><strong>Approve Mode:</strong> Assistant pauses at the bottom confirmation bar before external actions.</li>
               <li><strong>Hands-Free Mode:</strong> Runs workflows automatically with hardware takeover armed.</li>
               <li><strong>Emergency Stop:</strong> Press <kbd className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 dark:bg-surface-800 dark:text-surface-100">Esc</kbd> twice within 500ms or move your mouse &gt;6px to halt immediately.</li>
             </ul>
