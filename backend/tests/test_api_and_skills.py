@@ -23,7 +23,7 @@ def client(tmp_path, monkeypatch):
     import main as backend_main
     monkeypatch.setattr(backend_main, "RUNTIME_DIR", tmp_path)
 
-    with TestClient(backend_main.app) as c:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as c:
         yield c
 
 

@@ -36,4 +36,10 @@ contextBridge.exposeInMainWorld('dukaanAPI', {
   getBackendStatus: (): Promise<{ running: boolean; port: number }> => {
     return ipcRenderer.invoke('backend:status');
   },
+  getLaunchToken: (): string => {
+    return ipcRenderer.sendSync('auth:launch-token-sync') || '';
+  },
+  openExternalSafe: (url: string): Promise<boolean> => {
+    return ipcRenderer.invoke('app:open-external', url);
+  },
 });

@@ -199,7 +199,7 @@ def main() -> None:
     details = []
     failures = []
 
-    with TestClient(backend_main.app) as client:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as client:
         tbl = client.post("/api/sample-datasets/load", json={"filename": "supermart_2yr_sales.csv"}).json()["table_name"]
         for c in cases:
             r = client.post("/api/nl2sql", json={"question": c["question"], "active_tables": [tbl]})

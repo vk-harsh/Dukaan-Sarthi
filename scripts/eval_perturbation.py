@@ -91,7 +91,7 @@ def main() -> None:
     by_kind = defaultdict(lambda: {"identical": 0, "total": 0})
     mismatches = []
 
-    with TestClient(backend_main.app) as client:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as client:
         tbl = client.post("/api/sample-datasets/load", json={"filename": "supermart_2yr_sales.csv"}).json()["table_name"]
         baselines = {}
         for c in cases:

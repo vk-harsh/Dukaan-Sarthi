@@ -63,7 +63,7 @@ def test_kyun_reasons_contain_exact_computed_numbers(tmp_path, monkeypatch):
     import main as backend_main
     monkeypatch.setattr(backend_main, "RUNTIME_DIR", tmp_path)
 
-    with TestClient(backend_main.app) as c:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as c:
         t = c.post("/api/sample-datasets/load", json={"filename": "supermart_2yr_sales.csv"}).json()["table_name"]
 
         alerts = c.get(f"/api/ml/alerts/{t}").json()

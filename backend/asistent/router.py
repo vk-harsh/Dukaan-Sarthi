@@ -84,10 +84,14 @@ class SpeedRouter:
         "home": ActionType.IN_APP_NAVIGATE,
         "mode guide": ActionType.IN_APP_CLICK,
         "mode approve": ActionType.IN_APP_CLICK,
-        "mode handsfree": ActionType.IN_APP_CLICK,
         "voice on": ActionType.IN_APP_CLICK,
         "voice off": ActionType.IN_APP_CLICK,
     }
+
+    ALLOWED_PROCESS_NAMES = {
+        "excel.exe", "tally.exe", "tallyprime.exe", "notepad.exe", "explorer.exe", "dukaan-sarthi.exe",
+    }
+    ALLOWED_WINDOW_KEYWORDS = ("excel", "tally", "notepad", "dukaan sarthi", "explorer")
 
     IN_APP_AGENTS = {
         "export-pdf": ActionType.IN_APP_EXPORT,
@@ -136,11 +140,21 @@ class SpeedRouter:
         self.approval = approval_gate
         self.takeover = human_takeover
         self.current_mode = "guide"  # guide (default), approve, handsfree
+        self.auto_mode_enabled = False  # Phase 10 B6: Auto mode OFF by default
 
-    def set_mode(self, mode: str) -> None:
-        if mode in ["guide", "approve", "handsfree"]:
-            self.current_mode = mode
-            logger.info(f"Asistent mode changed to: {mode}")
+    def set_mode(self, mode: str, confirmed: bool = True, source: str = "ui") -> None:
+        if mode not in ("guide", "approve", "handsfree"):
+            raise ValueError(f"Unsupported mode: {mode}")
+        if mode == "handsfree":
+            if source == "voice":
+                raise PermissionError("Auto mode cannot be enabled by voice alone; requires UI click or typed confirmation.")
+            if not confirmed:
+                raise PermissionError("Enabling Auto mode requires explicit confirmation.")
+            self.auto_mode_enabled = True
+        else:
+            self.auto_mode_enabled = False
+        self.current_mode = mode
+        logger.info(f"Assistant mode changed to: {mode} (source={source})")
 
     def route_text_command(self, command: str, context: Optional[Dict[str, Any]] = None) -> RouteResult:
         """Route a text command cleanly through Tier 1 -> Tier 2 -> Tier 3."""
@@ -191,6 +205,15 @@ class SpeedRouter:
         return self._execute_tier3(command, context, start)
 
     def route_voice_command(self, transcript: str, context: Optional[Dict[str, Any]] = None) -> RouteResult:
+        t_low = transcript.lower()
+        if any(k in t_low for k in ("handsfree", "auto mode", "automode")):
+            return RouteResult(
+                success=False,
+                tier_used=RouteTier.TIER_1_IN_APP,
+                result=None,
+                error="Auto mode cannot be enabled by voice alone; click or confirm in UI.",
+                execution_ms=0,
+            )
         fast_action = context.get("fast_path_action") if context else None
         if fast_action and fast_action in self.FAST_PATH_COMMANDS:
             return self._execute_tier1(
@@ -206,6 +229,7 @@ class SpeedRouter:
         action: str,
         control_name: Optional[str] = None,
         text: Optional[str] = None,
+        process_name: Optional[str] = None,
     ) -> RouteResult:
         """Route external Windows app action enforcing Guide / Approve / Hands-Free safety."""
         start = time.perf_counter()
@@ -224,11 +248,14 @@ class SpeedRouter:
         if not hasattr(self, "_run_steps"):
             self._run_steps = 0
 
-        # Target-app allowlist check for external actions
+        # Target-app allowlist check for external actions (process_name AND window_title)
         win_l = (window_title or "").lower()
-        if not any(allowed in win_l for allowed in ("excel", "tally", "notepad", "dukaan sarthi", "explorer")):
-            msg = f"Target app '{window_title}' is not in the allowed automation allowlist."
-            self.action_log.append({"ts": time.time(), "window": window_title, "action": action, "status": "blocked_allowlist", "detail": msg})
+        proc_l = (process_name or "").lower().strip()
+        win_ok = any(allowed in win_l for allowed in self.ALLOWED_WINDOW_KEYWORDS)
+        proc_ok = (not proc_l) or (proc_l in self.ALLOWED_PROCESS_NAMES)
+        if not (win_ok and proc_ok):
+            msg = f"Target app (window='{window_title}', process='{process_name or 'unspecified'}') is not in the allowed automation allowlist."
+            self.action_log.append({"ts": time.time(), "window": window_title, "process": process_name, "action": action, "status": "blocked_allowlist", "detail": msg})
             return RouteResult(
                 success=False,
                 tier_used=RouteTier.TIER_2_UIA,

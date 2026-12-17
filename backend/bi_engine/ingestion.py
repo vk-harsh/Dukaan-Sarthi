@@ -8,7 +8,9 @@ import datetime
 import decimal
 import logging
 import math
+import os
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -85,6 +87,20 @@ class DataIngestionSkill:
         if db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = duckdb.connect(db_path)
+        self._apply_security_config()
+
+    def _apply_security_config(self) -> None:
+        """Disable external file/network access inside SQL and lock DuckDB configuration (Phase 10 B1)."""
+        mem_limit = os.getenv("DUKAAN_DUCKDB_MEM_LIMIT", "512MB")
+        threads = max(1, int(os.getenv("DUKAAN_DUCKDB_THREADS", "2")))
+        try:
+            self.conn.execute(f"SET memory_limit='{mem_limit}';")
+            self.conn.execute(f"SET threads={threads};")
+            self.conn.execute("SET enable_external_access=false;")
+            self.conn.execute("SET allow_unsigned_extensions=false;")
+            self.conn.execute("SET lock_configuration=true;")
+        except Exception as e:
+            logger.warning(f"Could not apply full DuckDB isolation config: {e}")
 
     def detect_header_row(self, df: pd.DataFrame, max_check: int = 10) -> int:
         """Auto-detect the header row by finding the row with most non-null unique string labels."""
@@ -398,9 +414,27 @@ class DataIngestionSkill:
         return [{"name": row[0], "type": row[1]} for row in result]
 
     def execute_query(self, sql: str) -> List[Dict[str, Any]]:
-        """Execute a read-only SQL query and return JSON-safe list of dicts."""
-        result = self.conn.execute(sql).fetchall()
-        columns = [desc[0] for desc in self.conn.description] if self.conn.description else []
+        """Execute a SQL query via restricted cursor with interrupt timeout and return JSON-safe list of dicts."""
+        return self.execute_restricted_query(sql, timeout_s=float(os.getenv("DUKAAN_SQL_TIMEOUT_S", "5.0")))
+
+    def execute_restricted_query(self, sql: str, timeout_s: float = 3.0) -> List[Dict[str, Any]]:
+        """
+        Execute a validated read-only query on an isolated cursor with statement timeout via DuckDB interrupt().
+        DuckDB external access & configuration are locked at connection init.
+        """
+        cursor = self.conn.cursor()
+        timer = threading.Timer(timeout_s, lambda: cursor.interrupt())
+        timer.daemon = True
+        timer.start()
+        try:
+            result = cursor.execute(sql).fetchall()
+            columns = [desc[0] for desc in cursor.description] if cursor.description else []
+        finally:
+            timer.cancel()
+            try:
+                cursor.close()
+            except Exception:
+                pass
         rows = [dict(zip(columns, row)) for row in result]
         return normalize_records(rows)
 

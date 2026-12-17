@@ -6,13 +6,43 @@ import { useState, useCallback } from 'react';
 import axios from 'axios';
 
 export const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
-export const WS_BASE = API_BASE.replace(/^http/, 'ws') + '/ws';
+
+function getLaunchToken(): string {
+  try {
+    const api = (window as unknown as { dukaanAPI?: { getLaunchToken?: () => string } }).dukaanAPI;
+    if (api?.getLaunchToken) {
+      const t = api.getLaunchToken();
+      if (t) return t;
+    }
+    const q = new URLSearchParams(window.location.search).get('launch_token');
+    if (q) return q;
+  } catch {
+    // ignore outside browser/electron
+  }
+  return import.meta.env.VITE_DUKAAN_LAUNCH_TOKEN || '';
+}
+
+export const LAUNCH_TOKEN = getLaunchToken();
+export const WS_BASE =
+  API_BASE.replace(/^http/, 'ws') + '/ws' + (LAUNCH_TOKEN ? `?token=${encodeURIComponent(LAUNCH_TOKEN)}` : '');
 
 export function useApi() {
   const [client] = useState(() => {
     const instance = axios.create({
       baseURL: API_BASE,
       timeout: 30000,
+    });
+
+    instance.interceptors.request.use((config) => {
+      const tok = getLaunchToken();
+      if (tok) {
+        config.headers.set('X-Dukaan-Token', tok);
+      }
+      const sid = sessionStorage.getItem('dukaan_session_id');
+      if (sid) {
+        config.headers.set('X-Dukaan-Session', sid);
+      }
+      return config;
     });
 
     instance.interceptors.response.use(

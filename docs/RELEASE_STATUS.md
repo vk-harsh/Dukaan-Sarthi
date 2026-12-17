@@ -14,14 +14,14 @@
 | A6 | Phase 9 | P0 | PASS | `test_properties_a6_a7.py::test_a6_udhaar_score_bounds_monotonicity_and_bucket_partition` + transparent heuristic disclosure |
 | A7 | Phase 9 | P0 | PASS | `backend/bi_engine/money.py` integer-paise GST & line items; `test_properties_a6_a7.py::test_a7_random_invoice_paise_and_gst_report_exactness` |
 | A8 | Phase 9 | P0 | PASS | `scripts/bench_scale.py` -> `results/perf_scale.json`: 10k/100k/500k ingest/NL2SQL/alerts + RSS (`643.7 MiB` max) & cached Whisper `tiny`/`small` 5s latency |
-| B1 | Phase 10 | P0 | NOT STARTED | Pending |
-| B2 | Phase 10 | P0 | NOT STARTED | Pending |
-| B3 | Phase 10 | P0 | NOT STARTED | Pending |
-| B4 | Phase 10 | P0 | NOT STARTED | Pending |
-| B5 | Phase 10 | P0 | NOT STARTED | Pending |
-| B6 | Phase 10 | P0 | NOT STARTED | Pending |
-| B7 | Phase 10 | P0 | NOT STARTED | Pending |
-| B8 | Phase 10 | P0 | NOT STARTED | Pending |
+| B1 | Phase 10 | P0 | PASS | `ingestion.py` DuckDB `enable_external_access=false`, `allow_unsigned_extensions=false`, `lock_configuration=true`, interrupt timeout + `test_b1_duckdb_external_access_locked_and_timeout` & `docs/SECURITY.md` |
+| B2 | Phase 10 | P0 | PASS | Hardened SQLGlot AST/Unicode/schema allowlist (`nl_to_sql.py`); 111-case `attack_corpus.jsonl` (66 attacks -> 0 false negatives) in `test_b2_attack_corpus_zero_false_negatives` |
+| B3 | Phase 10 | P0 | PASS | Per-launch `X-Dukaan-Token`, `Host`/`Origin` middleware, WebSocket check, Electron CSP/sandbox/navigation/wa.me audit (`scripts/check_electron_security.py` + `test_b3_api_token_host_origin_and_electron_audit`) |
+| B4 | Phase 10 | P0 | PASS | Salted scrypt PIN (`SessionAuthManager`), 5-attempt lockout, server session RBAC + cost/profit redaction across endpoints (`test_b4_scrypt_pin_lockout_and_staff_redaction`) |
+| B5 | Phase 10 | P0 | PASS | Removed row values from `_build_schema_context` (`test_b5_prompt_injection_schema_only_no_row_values`) |
+| B6 | Phase 10 | P0 | PASS | `router.py` Auto mode OFF by default, voice enable rejected `403`, process+window allowlist (`test_b6_auto_mode_default_off_voice_refused_and_process_allowlist`) |
+| B7 | Phase 10 | P0 | PASS | `PIIRedactingFilter` + `RotatingFileHandler` (`test_b7_log_pii_redaction`) |
+| B8 | Phase 10 | P0 | PASS | Strict `html.escape` in `render_bill_html` & report HTML (`test_b8_xss_escaped_in_bills_and_reports`) |
 | C1 | Phase 11 | P0 | NOT STARTED | Pending |
 | C2 | Phase 11 | P0 | NOT STARTED | Pending |
 | C3 | Phase 11 | P0 | NOT STARTED | Pending |

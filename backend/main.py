@@ -5,6 +5,7 @@ Provides REST API and WebSocket for the Electron/React frontend.
 
 import asyncio
 import base64
+import hmac
 import logging
 import os
 import sys
@@ -16,9 +17,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 # Ensure backend directory is importable regardless of launch CWD
@@ -45,10 +46,21 @@ from bi_engine.khata import KhataSkill
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
+from bi_engine.security import (
+    SessionAuthManager,
+    configure_secure_logging,
+    contains_cost_or_profit_column,
+    get_or_create_launch_token,
+    is_allowed_host,
+    is_allowed_origin,
+    redact_sensitive_fields,
+    render_bill_html,
+)
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+LAUNCH_TOKEN = get_or_create_launch_token()
 
 
 def _resolve_runtime_dir() -> Path:
@@ -74,7 +86,7 @@ nl_to_sql_skill: Optional[NLToSQLSkill] = None
 insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
-auth_state: Dict[str, Any] = {"role": "owner", "pin": os.getenv("DUKAAN_OWNER_PIN", "1234")}
+auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
 vision_driver: Optional[VisionDriver] = None
@@ -100,17 +112,20 @@ def _schedule_broadcast(message: Dict[str, Any]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, privacy_router
+    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, privacy_router, auth_manager
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop
 
+    auth_manager = SessionAuthManager(initial_pin=os.getenv("DUKAAN_OWNER_PIN"))
     main_loop = asyncio.get_running_loop()
     logger.info("Initializing Dukaan Sarthi backend...")
 
     data_dir = RUNTIME_DIR / "data"
     exports_dir = RUNTIME_DIR / "exports"
+    logs_dir = RUNTIME_DIR / "logs"
     data_dir.mkdir(parents=True, exist_ok=True)
     exports_dir.mkdir(parents=True, exist_ok=True)
+    configure_secure_logging(logs_dir)
 
     db_path = os.getenv("DUKAAN_DB_PATH", str(data_dir / "dukaan.duckdb"))
 
@@ -169,8 +184,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Dukaan Sarthi + Asistent API",
-    description="Local BI Engine + Windows Copilot for Small Business",
+    title="Dukaan Sarthi + Assistant API",
+    description="Local BI Engine + Windows Assistant for Small Business",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -178,10 +193,32 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session"],
 )
+
+
+@app.middleware("http")
+async def security_guard_middleware(request: Request, call_next):
+    """Enforce loopback Host, Origin allowlist, and per-launch token on every HTTP endpoint (B3)."""
+    if not is_allowed_host(request.headers.get("host")):
+        return JSONResponse(status_code=403, content={"detail": "Forbidden Host header"})
+    if not is_allowed_origin(request.headers.get("origin")):
+        return JSONResponse(status_code=403, content={"detail": "Forbidden Origin header"})
+
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    supplied = request.headers.get("x-dukaan-token") or request.query_params.get("token") or ""
+    if not hmac.compare_digest(supplied, LAUNCH_TOKEN):
+        return JSONResponse(status_code=401, content={"detail": "Missing or invalid launch token"})
+
+    return await call_next(request)
+
+
+def _current_role(request: Request) -> str:
+    return auth_manager.get_role(request.headers.get("x-dukaan-session"))
 
 
 # ===== Pydantic Models =====
@@ -237,6 +274,8 @@ class ApprovalResponse(BaseModel):
 
 class ModeRequest(BaseModel):
     mode: str
+    confirmed: bool = False
+    source: str = "ui"
 
 
 class ChatRequest(BaseModel):
@@ -306,6 +345,13 @@ async def broadcast(message: Dict[str, Any]) -> None:
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    if not is_allowed_host(websocket.headers.get("host")) or not is_allowed_origin(websocket.headers.get("origin")):
+        await websocket.close(code=1008)
+        return
+    supplied = websocket.headers.get("x-dukaan-token") or websocket.query_params.get("token") or ""
+    if not hmac.compare_digest(supplied, LAUNCH_TOKEN):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     active_websockets.append(websocket)
     try:
@@ -414,10 +460,15 @@ async def get_table_schema(table_name: str):
 
 
 @app.post("/api/explain", response_model=Dict[str, Any])
-async def explain_sql_endpoint(request: ExplainRequest):
+async def explain_sql_endpoint(request: ExplainRequest, http_req: Request):
     try:
+        role = _current_role(http_req)
+        if role == "staff" and contains_cost_or_profit_column(request.sql):
+            raise HTTPException(status_code=403, detail="Staff role cannot explain queries touching cost or profit columns.")
         nl_to_sql_skill._validate_sql(request.sql)
-        return {"success": True, **nl_to_sql_skill.explain_sql(request.sql)}
+        return redact_sensitive_fields({"success": True, **nl_to_sql_skill.explain_sql(request.sql)}, role)
+    except HTTPException:
+        raise
     except SQLValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -425,8 +476,9 @@ async def explain_sql_endpoint(request: ExplainRequest):
 
 
 @app.post("/api/nl2sql", response_model=Dict[str, Any])
-async def nl_to_sql(request: NLToSQLRequest):
+async def nl_to_sql(request: NLToSQLRequest, http_req: Request):
     try:
+        role = _current_role(http_req)
         q_l = request.question.lower()
         target_tbl = request.active_tables[0] if request.active_tables else ""
 
@@ -441,7 +493,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                 rows = fp["plans"]
                 cols = list(rows[0].keys()) if rows else []
                 elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
-                return {
+                return redact_sensitive_fields({
                     "success": True,
                     "sql": f"-- Indian Festival Demand Plan ({fp['festival']})",
                     "rows": rows,
@@ -450,7 +502,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                     "retries": 0,
                     "ml_summary": fp["summary"],
                     "interpreted_as": f"Festival stock plan for {fp['festival']}",
-                }
+                }, role)
 
             if any(k in q_l for k in ("predict", "forecast", "agle mahine", "भविष्य", "बिकेगा", "expected sales")):
                 t0 = time.perf_counter()
@@ -459,7 +511,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                 rows = fc["predictions"]
                 cols = list(rows[0].keys()) if rows else []
                 elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
-                return {
+                return redact_sensitive_fields({
                     "success": True,
                     "sql": f"-- Statistical Seasonal Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
                     "rows": rows,
@@ -469,7 +521,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                     "ml_summary": fc["summary"],
                     "interpreted_as": f"Statistical seasonal demand forecast for {fc['target_month_name']}",
                     "data_period": f"Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
-                }
+                }, role)
 
             if any(k in q_l for k in ("pricing", "increase price", "decrease price", "price suggestion", "reprice", "daam", "कीमत बढ़ा")):
                 t0 = time.perf_counter()
@@ -477,7 +529,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                 rows = pr["suggestions"]
                 cols = list(rows[0].keys()) if rows else []
                 elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
-                return {
+                return redact_sensitive_fields({
                     "success": True,
                     "sql": f"-- Supply-Demand Pricing Optimizer ({pr['counts']['increase']} increase, {pr['counts']['decrease']} decrease)",
                     "rows": rows,
@@ -486,7 +538,7 @@ async def nl_to_sql(request: NLToSQLRequest):
                     "retries": 0,
                     "ml_summary": pr["summary"],
                     "interpreted_as": "Supply-demand dynamic pricing suggestions",
-                }
+                }, role)
 
         res = skill_registry.invoke(
             SkillName.NL_TO_SQL,
@@ -496,12 +548,11 @@ async def nl_to_sql(request: NLToSQLRequest):
                 "max_rows": request.max_rows,
             },
         )
-        if auth_state.get("role") == "staff" and isinstance(res.get("rows"), list):
-            for r in res["rows"]:
-                for sensitive in ("cost_price", "cost", "margin_pct", "avg_margin", "profit"):
-                    if sensitive in r:
-                        r[sensitive] = "[HIDDEN_FOR_STAFF]"
-        return {"success": True, **res}
+        if role == "staff" and contains_cost_or_profit_column(str(res.get("sql", ""))):
+            res = redact_sensitive_fields(res, role)
+            if isinstance(res.get("rows"), list):
+                res["rows"] = redact_sensitive_fields(res["rows"], role)
+        return redact_sensitive_fields({"success": True, **res}, role)
     except SQLValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -512,82 +563,80 @@ async def nl_to_sql(request: NLToSQLRequest):
 # ===== ML & Smart Alerts Endpoints =====
 
 @app.get("/api/ml/alerts/{table_name}")
-async def ml_alerts(table_name: str):
+async def ml_alerts(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.compute_alerts_and_reorder(table_name)}
+        role = _current_role(http_req)
+        return redact_sensitive_fields({"success": True, **ml_engine.compute_alerts_and_reorder(table_name)}, role)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/ml/forecast")
-async def ml_forecast(request: ForecastRequest):
+async def ml_forecast(request: ForecastRequest, http_req: Request):
     try:
+        role = _current_role(http_req)
         m_num = request.target_month
         if m_num is None and request.question:
             m_num = ml_engine.parse_target_month(request.question)
-        return {"success": True, **ml_engine.forecast_monthly_demand(request.table_name, target_month=m_num, top_n=request.top_n)}
+        return redact_sensitive_fields({"success": True, **ml_engine.forecast_monthly_demand(request.table_name, target_month=m_num, top_n=request.top_n)}, role)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/pricing/{table_name}")
-async def ml_pricing(table_name: str):
+async def ml_pricing(table_name: str, http_req: Request):
     try:
+        role = _current_role(http_req)
         res = ml_engine.suggest_pricing(table_name)
-        if auth_state.get("role") == "staff":
-            for s in res.get("suggestions", []):
-                s["cost_price"] = None
-                s["projected_profit_per_unit"] = None
-                s["projected_margin_pct"] = None
-        return {"success": True, **res}
+        return redact_sensitive_fields({"success": True, **res}, role)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/segments/{table_name}")
-async def ml_segments(table_name: str):
+async def ml_segments(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.segment_abc_xyz(table_name)}
+        return redact_sensitive_fields({"success": True, **ml_engine.segment_abc_xyz(table_name)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/basket/{table_name}")
-async def ml_basket(table_name: str):
+async def ml_basket(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.market_basket(table_name)}
+        return redact_sensitive_fields({"success": True, **ml_engine.market_basket(table_name)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/festivals/{table_name}")
-async def ml_festivals(table_name: str, target_month: Optional[int] = None):
+async def ml_festivals(table_name: str, http_req: Request, target_month: Optional[int] = None):
     try:
-        return {"success": True, **ml_engine.festival_planner(table_name, target_month=target_month)}
+        return redact_sensitive_fields({"success": True, **ml_engine.festival_planner(table_name, target_month=target_month)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/clearance/{table_name}")
-async def ml_clearance(table_name: str):
+async def ml_clearance(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.clearance_combos(table_name)}
+        return redact_sensitive_fields({"success": True, **ml_engine.clearance_combos(table_name)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/gst/{table_name}")
-async def ml_gst(table_name: str):
+async def ml_gst(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.gst_summary(table_name)}
+        return redact_sensitive_fields({"success": True, **ml_engine.gst_summary(table_name)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/ml/udhaar/{table_name}")
-async def ml_udhaar(table_name: str):
+async def ml_udhaar(table_name: str, http_req: Request):
     try:
-        return {"success": True, **ml_engine.udhaar_risk(table_name)}
+        return redact_sensitive_fields({"success": True, **ml_engine.udhaar_risk(table_name)}, _current_role(http_req))
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -659,29 +708,31 @@ async def get_action_log():
 
 
 @app.post("/api/auth/role")
-async def set_auth_role(request: RoleSwitchRequest):
-    role = request.role.lower().strip()
-    if role not in ("owner", "staff"):
-        raise HTTPException(status_code=400, detail="Role must be 'owner' or 'staff'")
-    expected_pin = os.getenv("DUKAAN_OWNER_PIN", auth_state["pin"])
-    if role == "owner" and request.pin != expected_pin:
-        raise HTTPException(status_code=403, detail="Invalid owner PIN")
-    auth_state["role"] = role
-    return {"success": True, "role": role}
+async def set_auth_role(request: RoleSwitchRequest, http_req: Request):
+    sid_in = http_req.headers.get("x-dukaan-session")
+    try:
+        sid, role = auth_manager.switch_role(request.role, request.pin or "", session_id=sid_in)
+        return {"success": True, "role": role, "session_id": sid}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/auth/role")
-async def get_auth_role():
-    return {"role": auth_state["role"]}
+async def get_auth_role(http_req: Request):
+    return {"role": _current_role(http_req)}
 
 
 @app.post("/api/insights", response_model=Dict[str, Any])
-async def generate_insights(request: InsightRequest):
+async def generate_insights(request: InsightRequest, http_req: Request):
     try:
+        role = _current_role(http_req)
+        safe_rows = redact_sensitive_fields(request.rows, role)
         res = skill_registry.invoke(
             SkillName.INSIGHT_AND_EXPORT,
             {
-                "rows": request.rows,
+                "rows": safe_rows,
                 "question": request.question,
                 "currency": request.currency,
                 "export_format": request.export_format or "none",
@@ -689,20 +740,25 @@ async def generate_insights(request: InsightRequest):
         )
         export_path = res.get("export_path")
         export_filename = Path(export_path).name if export_path else None
-        return {"success": True, **res, "export_filename": export_filename}
+        return redact_sensitive_fields({"success": True, **res, "export_filename": export_filename}, role)
     except Exception as e:
         logger.error(f"Insights error: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/query")
-async def execute_query(request: Optional[QueryRequest] = Body(None), sql: Optional[str] = Query(None)):
+async def execute_query(http_req: Request, request: Optional[QueryRequest] = Body(None), sql: Optional[str] = Query(None)):
     raw_sql = (request.sql if request else sql) or ""
     try:
-        nl_to_sql_skill._validate_sql(raw_sql)
+        role = _current_role(http_req)
+        if role == "staff" and contains_cost_or_profit_column(raw_sql):
+            raise HTTPException(status_code=403, detail="Staff role cannot query cost or profit columns.")
+        nl_to_sql_skill._validate_sql(raw_sql, require_schema=True)
         bounded = nl_to_sql_skill._enforce_limit(raw_sql)
-        rows = ingestion_skill.execute_query(bounded)
-        return {"success": True, "sql": bounded, "rows": rows}
+        rows = ingestion_skill.execute_restricted_query(bounded)
+        return {"success": True, "sql": bounded, "rows": redact_sensitive_fields(rows, role)}
+    except HTTPException:
+        raise
     except SQLValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -815,10 +871,28 @@ async def asistent_vision(request: VisionRequest):
 
 @app.post("/api/asistent/mode")
 async def set_mode(request: ModeRequest):
-    if request.mode not in ["guide", "approve", "handsfree"]:
-        raise HTTPException(status_code=400, detail="Invalid mode")
-    speed_router.set_mode(request.mode)
-    return {"success": True, "mode": request.mode}
+    try:
+        speed_router.set_mode(request.mode, confirmed=request.confirmed, source=request.source)
+        return {"success": True, "mode": request.mode, "auto_mode_enabled": speed_router.auto_mode_enabled}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/bill/preview-html")
+async def bill_preview_html(payload: Dict[str, Any] = Body(...)):
+    """Render an HTML-escaped bill preview safe against XSS in shop/customer/product/notes (B8)."""
+    html_out = render_bill_html(
+        shop_name=str(payload.get("shop_name", "Dukaan")),
+        assistant_name=str(payload.get("assistant_name", "Sarthi")),
+        customer_name=str(payload.get("customer_name", "Walk-in")),
+        items=list(payload.get("items", [])),
+        notes=str(payload.get("notes", "")),
+        invoice_no=str(payload.get("invoice_no", "")),
+        total_rupees=float(payload.get("total_rupees", 0.0)),
+    )
+    return HTMLResponse(content=html_out)
 
 
 @app.get("/api/asistent/mode")

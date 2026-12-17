@@ -34,7 +34,7 @@ def client(tmp_path, monkeypatch):
         "2026-10-03,Anita Verma,Tata Salt 1kg,1,25,25\n",
         encoding="utf-8",
     )
-    with TestClient(backend_main.app) as c:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as c:
         c.post("/api/ingest", json={"file_path": str(csv_path), "table_name": "shop"})
         yield c
 

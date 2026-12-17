@@ -1,7 +1,20 @@
 {
-  "generated_at": "2026-12-17T12:06:29.619431+00:00",
-  "commit": "ce101ac3482d381b8414a5dd57376b12b60aa83e",
+  "generated_at": "2026-12-17T12:13:21.681802+00:00",
+  "commit": "520a4d9485038e18326e89e83135205da1e9947e",
   "results": {
+    "electron_security_audit": {
+      "all_passed": true,
+      "checks": {
+        "contextIsolation_true": true,
+        "nodeIntegration_false": true,
+        "sandbox_true": true,
+        "csp_configured": true,
+        "window_open_denied": true,
+        "navigation_restricted": true,
+        "openExternal_wa_me_only": true,
+        "launch_token_propagated": true
+      }
+    },
     "forecast_backtest": {
       "dataset": "supermart_2yr_sales.csv",
       "rows": 2635,

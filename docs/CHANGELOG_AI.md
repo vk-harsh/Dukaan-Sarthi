@@ -115,3 +115,18 @@
   - `A3` Ollama hybrid accuracy/latency (Ollama service not running locally).
   - `A5` Public real-data sanity backtest (P1 deferred per Rule R8 until all P0 phases finish).
   - `base` Whisper model latency (not cached locally; offline download skipped).
+
+## Phase 10 — Security Hardening (`feat/p10-security`, P0 items B1–B8)
+- **Changed:**
+  - **B1:** Locked DuckDB `enable_external_access=false`, `allow_unsigned_extensions=false`, `memory_limit`, `threads`, and `lock_configuration=true` at startup; added `execute_restricted_query()` with isolated cursor & `interrupt()` timer (`backend/bi_engine/ingestion.py`). Documented architecture & trade-offs in `docs/SECURITY.md`.
+  - **B2:** Hardened `check_sql` with NFKC Unicode normalization, homoglyph & comment rejection, expanded table-function/path/URL blacklists, and schema table/column allowlist (`backend/bi_engine/nl_to_sql.py`). Added 111-case `backend/tests/security/attack_corpus.jsonl` (66 attacks + 45 legitimate queries).
+  - **B3:** Enforced loopback `Host`/`Origin` + per-launch `X-Dukaan-Token` across HTTP routes and `/ws` in `backend/main.py`; hardened Electron (`desktop/electron/main.ts`, `preload.ts`, `desktop/src/hooks/useApi.ts`) with CSP, `setWindowOpenHandler` deny, external `will-navigate` block, and `https://wa.me/`-only `openExternal`. Added `scripts/check_electron_security.py`. Added `X-Dukaan-Token` header on `TestClient` setup in existing test fixtures (keeping assertions untouched under Rule R2).
+  - **B4:** Replaced plaintext PIN state with `SessionAuthManager` (salted `hashlib.scrypt`, constant-time compare, 5-failure lockout/backoff), server-side sessions, and recursive cost/profit/margin redaction across all query/ML/insight/explain endpoints (`backend/bi_engine/security.py`).
+  - **B5:** Removed sample row values from `_build_schema_context` so prompts include schema only.
+  - **B6:** Enforced Auto mode default-OFF (`auto_mode_enabled=False`), rejected voice-only enablement (`403`), and required both `process_name` and `window_title` allowlist match (`backend/asistent/router.py`).
+  - **B7 & B8:** Added `PIIRedactingFilter` + `RotatingFileHandler`, plus strict `escape_html_text` / `render_bill_html` (`/api/bill/preview-html`).
+- **Verified:**
+  - `scripts/check_electron_security.py` -> all 8 checks passed (`results/electron_security_audit.json`).
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `85 passed` (including `test_security_phase10.py` & `attack_corpus.jsonl`).
+  - `desktop\npm run type-check` -> exited 0.
+- **Not verified:** Live Electron packaged `.exe` CSP/IPC runtime outside TypeScript/static audit.

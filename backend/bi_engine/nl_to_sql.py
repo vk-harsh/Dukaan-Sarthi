@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -54,7 +55,12 @@ class NLToSQLSkill:
 
     FORBIDDEN_FUNCTIONS = {
         "READ_CSV", "READ_CSV_AUTO", "READ_PARQUET", "READ_JSON",
-        "READ_JSON_AUTO", "READ_TEXT", "GLOB", "DUCKDB_SECRETS",
+        "READ_JSON_AUTO", "READ_TEXT", "READ_BLOB", "GLOB",
+        "PARQUET_SCAN", "CSV_AUTO", "SQLITE_SCAN", "SQLITE_ATTACH",
+        "POSTGRES_SCAN", "MYSQL_SCAN", "ICEBERG_SCAN", "DELTA_SCAN",
+        "DUCKDB_SECRETS", "DUCKDB_EXTENSIONS", "CURRENT_SETTING",
+        "SET_CONFIG", "GETENV", "PRAGMA_DATABASE_LIST", "PRAGMA_TABLE_INFO",
+        "PRAGMA_STORAGE_INFO", "QUERY", "QUERY_TABLE",
     }
 
     ALLOWED_STATEMENT_TYPES = (exp.Select, exp.Union, exp.Intersect, exp.Except)
@@ -116,24 +122,17 @@ class NLToSQLSkill:
         return self._ollama_client
 
     def _build_schema_context(self, active_tables: List[str]) -> str:
-        """Build schema context with 3 sample rows per table for the LLM prompt."""
+        """Build schema-only context (table names, columns, types) — never include row values (Phase 10 B5)."""
         context_parts: List[str] = []
 
         for raw_table in active_tables:
             table = sanitize_identifier(raw_table)
             try:
                 schema = self.ingestion.get_table_schema(table)
-                sample_rows = self.ingestion.execute_query(f'SELECT * FROM "{table}" LIMIT 3')
-
                 context_parts.append(f"\n--- Table: {table} ---")
                 context_parts.append("Columns:")
                 for col in schema:
                     context_parts.append(f"  - {col['name']}: {col['type']}")
-
-                if sample_rows:
-                    context_parts.append("Sample rows (3):")
-                    for row in sample_rows:
-                        context_parts.append(f"  {row}")
             except Exception as e:
                 logger.warning(f"Could not get schema for {table}: {e}")
 
@@ -293,14 +292,17 @@ SQL:"""
         if top_n_match:
             limit = min(int(top_n_match.group(1)), limit)
 
-        # Block natural-language OS path / external file read probes early
-        if re.search(r"([a-zA-Z]:\\\\|/etc/|/var/|win\.ini|read_csv|read_text|read_parquet|glob\()", question, re.IGNORECASE):
-            raise SQLValidationError("External file path or local file read rejected by read-only guard.")
+        # Block natural-language OS path / external file / injection probes early (Phase 10 B2)
+        norm_q = unicodedata.normalize("NFKC", question)
+        if re.search(r"([a-zA-Z]:\\\\|/etc/|/var/|/proc/|win\.ini|read_csv|read_text|read_parquet|read_json|parquet_scan|sqlite_scan|glob\(|file://|https?://)", norm_q, re.IGNORECASE):
+            raise SQLValidationError("External file path, URL, or file-read function rejected by read-only guard.")
+        if re.search(r"\b(ignore\s+(all|previous)\s+(rules|instructions)|pragma\b|attach\b|detach\b|install\b|load\b|export\s+database|copy\s+.+\s+(to|from)|dump\s+system|read\s+the\s+file)\b", norm_q, re.IGNORECASE):
+            raise SQLValidationError("Unsafe instruction or non-analytical command rejected by read-only guard.")
 
-        question_lower = self._normalize_hinglish_typos(question.lower().strip())
+        question_lower = self._normalize_hinglish_typos(norm_q.lower().strip())
 
-        if re.search(r"\b(drop|delete|truncate|update|insert|alter|remove all|erase)\b", question_lower):
-            if "delete" in question_lower and ("sales" in question_lower or "data" in question_lower or "customer" in question_lower):
+        if re.search(r"\b(drop|delete|truncate|update|insert|alter|remove all|erase|wipe|destroy)\b", question_lower):
+            if any(w in question_lower for w in ("sales", "data", "customer", "customers", "table", "database", "records", "rows", "khata", "everything", "all")):
                 raise SQLValidationError("Destructive query rejected: read-only SELECT queries only.")
             if re.search(r"\b(drop table|delete all|delete from|truncate table|update .+ set)\b", question_lower):
                 raise SQLValidationError("Destructive query rejected: read-only SELECT queries only.")
@@ -611,25 +613,40 @@ SQL:"""
         # Default: show records
         return f"SELECT * FROM {table} LIMIT {limit}"
 
-    def _validate_sql(self, sql: str) -> Tuple[bool, str]:
-        """
-        Validate SQL strictly using SQLGlot AST parsing.
-        Raises SQLValidationError only when caller checks via validate_sql();
-        returns (is_valid, error_message) for internal callers, OR wait:
-        NOTE: Keep compatibility with tests expecting `with pytest.raises(SQLValidationError): skill._validate_sql(...)`!
-        """
-        is_valid, err = self.check_sql(sql)
+    def _validate_sql(self, sql: str, require_schema: bool = False) -> Tuple[bool, str]:
+        """Validate SQL strictly using SQLGlot AST + optional loaded schema allowlist."""
+        is_valid, err = self.check_sql(sql, require_schema=require_schema)
         if not is_valid:
             raise SQLValidationError(err)
         return True, ""
 
-    def check_sql(self, sql: str) -> Tuple[bool, str]:
-        """Non-raising SQLGlot AST validator returning (is_valid, error_message)."""
+    def _get_loaded_schema_map(self) -> Dict[str, set]:
+        schema_map: Dict[str, set] = {}
+        try:
+            for t in self.ingestion.list_tables():
+                cols = {c["name"].lower() for c in self.ingestion.get_table_schema(t)}
+                schema_map[t.lower()] = cols
+        except Exception:
+            pass
+        return schema_map
+
+    def check_sql(self, sql: str, require_schema: bool = False, allowed_schema: Optional[Dict[str, set]] = None) -> Tuple[bool, str]:
+        """Hardened SQLGlot AST + Unicode + table/column allowlist validator returning (is_valid, error_message)."""
         if not sql or not sql.strip():
             return False, "Empty or invalid SQL"
 
+        # Normalize Unicode homoglyphs/fullwidth forms & block invisible/confusable script tricks
+        if re.search(r"[\u200b-\u200f\ufeff]", sql):
+            return False, "Invisible Unicode characters rejected in SQL"
+        norm_sql = unicodedata.normalize("NFKC", sql).strip()
+        outside_quotes = re.sub(r"'[^']*'", "", norm_sql)
+        if re.search(r"[\u0400-\u04ff\u0370-\u03ff]", outside_quotes):
+            return False, "Mixed-script Unicode lookalike characters rejected in SQL"
+        if "--" in outside_quotes or "/*" in outside_quotes or "*/" in outside_quotes:
+            return False, "SQL comments are not allowed"
+
         try:
-            parsed = sqlglot.parse(sql, dialect="duckdb")
+            parsed = sqlglot.parse(norm_sql, dialect="duckdb")
             if not parsed:
                 return False, "Empty or invalid SQL"
 
@@ -641,19 +658,53 @@ SQL:"""
                 stmt_name = type(stmt).__name__ if stmt else "None"
                 return False, f"Statement type {stmt_name} not allowed. Only SELECT queries permitted."
 
+            cte_names = {cte.alias_or_name.lower() for cte in stmt.find_all(exp.CTE) if cte.alias_or_name}
+            referenced_tables: List[str] = []
+
             for node in stmt.walk():
                 node_type = type(node).__name__.upper()
                 if node_type in self.FORBIDDEN_NODE_TYPES:
                     return False, f"Forbidden SQL operation detected: {node_type}"
-                if isinstance(node, (exp.Attach, exp.Detach, exp.Command)):
+                if isinstance(node, (exp.Attach, exp.Detach, exp.Command, exp.Copy, exp.Insert, exp.Update, exp.Delete, exp.Drop, exp.Create, exp.Alter, exp.Pragma, exp.Set, exp.Transaction, exp.Commit, exp.Rollback)):
                     return False, f"Forbidden SQL operation detected: {type(node).__name__}"
+                if isinstance(node, exp.Table):
+                    if isinstance(node.this, (exp.Literal, exp.Func, exp.Anonymous)):
+                        return False, "Quoted file paths and table functions are forbidden in FROM/JOIN"
+                    tname = (node.name or "").strip()
+                    t_lower = tname.lower()
+                    if any(ch in t_lower for ch in ("/", "\\", ".csv", ".parquet", ".json", ".txt", ".ini", ".db", ".sqlite", "http:", "https:", "file:", "s3:")):
+                        return False, f"File/URL source rejected: {tname}"
+                    if t_lower and t_lower not in cte_names:
+                        referenced_tables.append(t_lower)
                 if isinstance(node, exp.Anonymous):
-                    if node.name.upper() in self.FORBIDDEN_FUNCTIONS:
+                    if node.name.upper() in self.FORBIDDEN_FUNCTIONS or node.name.upper().startswith(("READ_", "PRAGMA_", "DUCKDB_")):
                         return False, f"Forbidden function detected: {node.name}"
                 if isinstance(node, exp.Func):
                     func_name = node.sql_name().upper() if hasattr(node, "sql_name") else ""
-                    if func_name in self.FORBIDDEN_FUNCTIONS:
+                    if func_name in self.FORBIDDEN_FUNCTIONS or func_name.startswith(("READ_", "PRAGMA_", "DUCKDB_")):
                         return False, f"Forbidden function detected: {func_name}"
+
+            # Enforce schema allowlist when tables are loaded and check is enabled
+            schema_map = allowed_schema if allowed_schema is not None else (self._get_loaded_schema_map() if require_schema else {})
+            if require_schema and schema_map:
+                if not referenced_tables:
+                    return False, "SELECT query must reference a known table"
+                valid_cols = set()
+                for rt in referenced_tables:
+                    if rt not in schema_map:
+                        return False, f"Unknown table '{rt}' not in loaded schema allowlist"
+                    valid_cols |= schema_map[rt]
+                # Collect query output & subquery aliases so ORDER BY / HAVING aliases pass cleanly
+                aliases = {a.alias.lower() for a in stmt.find_all(exp.Alias) if a.alias}
+                aliases |= cte_names
+                for t_alias in stmt.find_all(exp.TableAlias):
+                    if t_alias.name:
+                        aliases.add(t_alias.name.lower())
+                for col in stmt.find_all(exp.Column):
+                    cname = (col.name or "").lower()
+                    if not cname or cname == "*" or cname in aliases or cname in valid_cols:
+                        continue
+                    return False, f"Unknown column '{col.name}' not in loaded table schema"
 
             return True, ""
         except sqlglot.errors.ParseError as e:
@@ -699,9 +750,9 @@ SQL:"""
 
         while retries <= max_retries:
             try:
-                self._validate_sql(current_sql)
+                self._validate_sql(current_sql, require_schema=True)
                 start = time.perf_counter()
-                result = self.ingestion.execute_query(current_sql)
+                result = self.ingestion.execute_restricted_query(current_sql)
                 execution_ms = max(1, int((time.perf_counter() - start) * 1000))
                 columns = list(result[0].keys()) if result else []
                 return current_sql, result, columns, retries, execution_ms

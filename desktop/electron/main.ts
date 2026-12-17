@@ -7,14 +7,17 @@
  *   4) Global Esc-Esc & >6px Mouse-Move Kill Switch
  */
 
-import { app, BrowserWindow, dialog, ipcMain, screen, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
 import { ChildProcess, spawn } from 'child_process';
+import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { InputTakeoverWatcher, TakeoverReason } from './input-hooks';
 
 const BACKEND_PORT = Number(process.env.DUKAAN_BACKEND_PORT || 8000);
+const LAUNCH_TOKEN = process.env.DUKAAN_LAUNCH_TOKEN || crypto.randomBytes(32).toString('hex');
+process.env.DUKAAN_LAUNCH_TOKEN = LAUNCH_TOKEN;
 const isDev = !app.isPackaged;
 
 let mainWindow: BrowserWindow | null = null;
@@ -24,9 +27,17 @@ let takeoverWatcher: InputTakeoverWatcher | null = null;
 
 function isBackendHealthy(): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${BACKEND_PORT}/health`, (res) => {
-      resolve(res.statusCode === 200);
-    });
+    const req = http.get(
+      {
+        hostname: '127.0.0.1',
+        port: BACKEND_PORT,
+        path: '/health',
+        headers: { 'X-Dukaan-Token': LAUNCH_TOKEN },
+      },
+      (res) => {
+        resolve(res.statusCode === 200);
+      }
+    );
     req.on('error', () => resolve(false));
     req.setTimeout(1000, () => {
       req.destroy();
@@ -47,6 +58,7 @@ async function startEmbeddedBackend(): Promise<void> {
     ...process.env,
     DUKAAN_BACKEND_PORT: String(BACKEND_PORT),
     DUKAAN_DATA_DIR: dataDir,
+    DUKAAN_LAUNCH_TOKEN: LAUNCH_TOKEN,
   };
 
   if (app.isPackaged) {
@@ -79,13 +91,29 @@ function getAppUrl(query: string = ''): string {
   return path.join(__dirname, '..', 'dist', 'index.html');
 }
 
+function hardenWebContents(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, navigationUrl) => {
+    try {
+      const u = new URL(navigationUrl);
+      const isLocalDev = isDev && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+      const isLocalFile = u.protocol === 'file:';
+      if (!isLocalDev && !isLocalFile) {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+}
+
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1080,
     minHeight: 720,
-    title: 'Dukaan Sarthi + Asistent',
+    title: 'Dukaan Sarthi + Assistant',
     backgroundColor: '#09090b',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -94,6 +122,7 @@ function createMainWindow(): void {
       sandbox: true,
     },
   });
+  hardenWebContents(mainWindow);
 
   const target = getAppUrl();
   if (target.startsWith('http')) {
@@ -133,6 +162,7 @@ function createOverlayWindow(): void {
       sandbox: true,
     },
   });
+  hardenWebContents(overlayWindow);
 
   // Click-through by default so Skydive overlay never blocks normal desktop interaction
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -164,6 +194,7 @@ function broadcastTakeover(reason: TakeoverReason): void {
     port: BACKEND_PORT,
     path: `/api/asistent/takeover/trigger?reason=${encodeURIComponent(reason)}`,
     method: 'POST',
+    headers: { 'X-Dukaan-Token': LAUNCH_TOKEN },
   });
   req.on('error', () => {});
   req.end();
@@ -182,6 +213,19 @@ function registerIPC(): void {
 
   ipcMain.handle('backend:status', async () => {
     return { running: await isBackendHealthy(), port: BACKEND_PORT };
+  });
+
+  ipcMain.on('auth:launch-token-sync', (event) => {
+    event.returnValue = LAUNCH_TOKEN;
+  });
+
+  ipcMain.handle('app:open-external', async (_event, url: string) => {
+    // B3: restrict openExternal strictly to https://wa.me/ links triggered on user click
+    if (typeof url === 'string' && /^https:\/\/wa\.me\//i.test(url.trim())) {
+      await shell.openExternal(url.trim());
+      return true;
+    }
+    return false;
   });
 
   ipcMain.on('overlay:set-interactive', (_event, interactive: boolean) => {
@@ -208,6 +252,18 @@ function registerIPC(): void {
 }
 
 app.whenReady().then(async () => {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const csp = isDev
+      ? "default-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; object-src 'none'; base-uri 'self'";
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     callback(permission === 'media' || permission === 'mediaKeySystem');
   });

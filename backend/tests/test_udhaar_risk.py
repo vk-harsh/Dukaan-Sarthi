@@ -19,7 +19,7 @@ def test_udhaar_risk_buckets_and_three_tone_whatsapp(tmp_path, monkeypatch):
     import main as backend_main
     monkeypatch.setattr(backend_main, "RUNTIME_DIR", tmp_path)
 
-    with TestClient(backend_main.app) as c:
+    with TestClient(backend_main.app, headers={"X-Dukaan-Token": backend_main.LAUNCH_TOKEN}) as c:
         t = c.post("/api/sample-datasets/load", json={"filename": "supermart_2yr_sales.csv"}).json()["table_name"]
         r = c.get(f"/api/ml/udhaar/{t}")
         assert r.status_code == 200
