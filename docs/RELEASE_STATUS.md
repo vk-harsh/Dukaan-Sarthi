@@ -6,7 +6,7 @@
 | Item | Phase | Priority | Status | Evidence |
 |---|---|---|---|---|
 | Step0 | Step 0 | P0 | PASS | `git tag pre-final-hardening`; `pytest` 74 passed; `docs/AUDIT.md` |
-| A1 | Phase 9 | P0 | NOT STARTED | Pending held-out run on frozen parser |
+| A1 | Phase 9 | P0 | PASS | Held-out baseline (15/31 = 48.4%) on frozen commit `789abde` saved in `results/nl2sql_heldout.json` & `docs/EVAL.md`. |
 | A2 | Phase 9 | P0 | NOT STARTED | Pending |
 | A3 | Phase 9 | P0 | NOT STARTED | Pending |
 | A4 | Phase 9 | P0 | NOT STARTED | Pending |
