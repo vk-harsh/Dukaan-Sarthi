@@ -86,3 +86,15 @@
 - **Verified:**
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `74 passed, 12 warnings in 29.83s`.
 - **Not verified:** Live OS-level `pynput` key-release on physical Windows keyboard outside test harness.
+
+## Phase 8 — Docs, Evaluation Tables, and PDF Report (`feat/p8-docs-report`)
+- **Changed:**
+  - Updated `docs/EVAL.md` with post-Phase-3 latency benchmarks (`8.80 ms` median `/api/nl2sql`).
+  - Updated `README.md` with evaluation script commands and demo instructions.
+  - Updated `Dukaan_Sarthi_Project_Dossier.md` with corrected naming (`Assistant`), measured metrics, and an explicit **Limitations** section.
+  - Created `scripts/render_dossier_pdf.py` (using existing `fpdf2`, zero new dependencies) preserving inline code in table cells and preventing orphan headings; generated `docs/Dukaan_Sarthi_Project_Dossier.pdf` (5,994 bytes).
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `74 passed, 12 warnings in 31.00s`.
+  - `npm run type-check`, `npm run build:web`, `npm run build:electron` -> exited with code `0`.
+  - `.\backend\.venv\Scripts\python.exe scripts\render_dossier_pdf.py` -> exited with code `0` (`5994 bytes`).
+- **Not verified:** Visual PDF inspection via browser/image renderer (excluded to avoid high-token visual tools); Ollama hybrid mode (Ollama service not running).

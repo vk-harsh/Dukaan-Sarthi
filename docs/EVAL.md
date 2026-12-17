@@ -28,3 +28,13 @@
 | `seasonal_naive` | 71.04% | 1894.0 |
 | `moving_avg_3m` | 121.89% | 3249.7 |
 | `blended_seasonal` | 80.63% | 2149.6 |
+
+## 3. Measured Endpoint Latency (`scripts/bench_latency.py`, 30 runs on `supermart_2yr_sales`, 2,635 rows)
+
+| Endpoint | Median (ms) | p95 (ms) | Min (ms) | Max (ms) |
+|---|---:|---:|---:|---:|
+| `POST /api/nl2sql (top selling)` | 8.80 | 10.16 | 7.44 | 10.57 |
+| `POST /api/nl2sql (pichle mahine)` | 12.50 | 15.70 | 10.66 | 15.86 |
+| `POST /api/ml/forecast` | 214.36 | 244.76 | 187.41 | 315.62 |
+| `GET /api/ml/alerts` | 50.86 | 62.19 | 48.78 | 85.56 |
+| `GET /api/ml/pricing` | 81.41 | 95.17 | 76.06 | 96.63 |
