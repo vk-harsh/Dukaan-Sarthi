@@ -15,7 +15,7 @@ Items marked `BLOCKED-ON-HUMAN` cannot be fabricated in code or mocked tests and
 ## Devices, Printers & Voice (`Phase 14–16`)
 4. **Real 58 mm / 80 mm Thermal & A4 Printers (`F4`):** Print sample Devanagari & English invoices and verify character crispness and paper cut margins.
 5. **Real Microphone Voice Recordings (`H1`):** Record the 30 Hindi/Hinglish/English clips listed in `docs/VOICE_RECORDING_GUIDE.md` in quiet & noisy kirana environments.
-6. **Held-Out Human Evaluation (`A1`, `F0`):** Author 20 natural shopkeeper NL questions (`tests/human_questions.txt`) and 20 mixed READ/WRITE/CONTROL intent utterances (`tests/human_intents.txt`).
+6. **Held-Out Human Evaluation (`A1`, `F0`, `BLOCKED-ON-HUMAN`):** Collect 20 natural shopkeeper NL questions (`backend/tests/human_questions.txt`) and 20 mixed READ/WRITE/CONTROL intent utterances (`backend/tests/human_intents.txt`), then grade interactively using `scripts/human_review.py` & `scripts/human_review_intents.py` following `docs/HUMAN_GRADING_GUIDE.md`.
 7. **Real Android & iPhone Phone-Mic Testing (`G4`):** Test pairing QR workflow over phone hotspot & Windows mobile hotspot on physical Android Chrome and iPhone Safari.
 
 ## Legal, Tax, Commercial & Distribution (`E4`, `F4`, `J6`, `K6`)

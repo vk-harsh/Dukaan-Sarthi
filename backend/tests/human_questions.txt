@@ -1,0 +1,13 @@
+# Dukaan Sarthi + Assistant — Human NL-to-SQL Questions (Held-Out Independent Pack)
+# Instructions:
+# 1. Collect 20+ natural questions from shopkeepers/friends BEFORE touching any code.
+# 2. Add ONE question per line below (plain Hinglish, Hindi, or English; typos welcome).
+# 3. Lines starting with '#' or 'EXAMPLE:' are skipped automatically by scripts/human_review.py.
+# 4. Run: .\backend\.venv\Scripts\python.exe .\scripts\human_review.py
+# 5. NEVER edit parser, aliases, or normalization code until grading finishes!
+
+EXAMPLE: pichle mahine sabse zyada munafa kis item mein hua?
+EXAMPLE: Ramesh ji ka kitna udhaar 15 din se zyada purana hai?
+EXAMPLE: aaj kitna maal kam bacha hai jaldi mangwana padega?
+EXAMPLE: festival se pehle kaunsa tel aur atta zyada stock rakhein?
+EXAMPLE: mere sabse achhe 3 grahak kaun hain?

@@ -1,0 +1,12 @@
+# Dukaan Sarthi + Assistant — Human Intent Utterances (Held-Out Independent Pack)
+# Instructions:
+# 1. Collect 20+ natural spoken/typed shopkeeper commands covering READ, WRITE, CONTROL & chatter.
+# 2. Add ONE utterance per line below. Lines starting with '#' or 'EXAMPLE:' are skipped automatically.
+# 3. Run: .\backend\.venv\Scripts\python.exe .\scripts\human_review_intents.py
+# 4. Confirm READ/WRITE boundary safety (e.g. "udhaar kitna hai" = READ vs "500 udhaar likho" = WRITE).
+
+EXAMPLE: Sharma ji ka pura hisaab kitna baaki hai dikhao
+EXAMPLE: Gupta ji ke naam 250 rupaye 2 kilo cheeni udhaar likh do
+EXAMPLE: aaj dukan ke 300 rupaye bijli bill ke kharche mein likho
+EXAMPLE: pichli entry galti se ho gayi wapas lo
+EXAMPLE: aaj mausam kaisa hai chai pila do

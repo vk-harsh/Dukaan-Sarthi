@@ -257,3 +257,11 @@
   - Standardized NL-to-SQL headline (`48.4%` on 31 unseen questions; `96.8%` post-fix NOT a fair test), labeled `64/64` intent & `H2/H3` voice suites *"self-written test set, not independent"*, marked Ollama hybrid `NOT VERIFIED`, renamed `"ML ..."` SQL labels in `desktop/src/App.tsx` and `"all AI runs offline"` in `semanticIds.ts`, and refreshed `docs/LIMITATIONS.md`, `docs/DEMO_SCRIPT.md`, `docs/FUTURE_SCOPE.md`, `README.md`, `scripts/sync_eval.py`, and `scripts/render_dossier_pdf.py`.
   - Created `scripts/bench_full_app.py` (`results/full_app_benchmark.json`) measuring full running process trees on this 16 GB Windows SSD host: Uvicorn startup **2,500.9 ms** (**144.0 MiB** idle), **Electron + Backend = 591.4 MiB** idle (**604.6 MiB** after 100k ingest in `304.6 ms`; **613.2 MiB** after 100k forecast in `375.6 ms`), and fresh-profile **Edge `--app` + Backend = 954.6 MiB** (`0 MB` extra disk). Relabeled `62.1 ms / 18.0 MiB` strictly as bare backend-only Python import overhead.
 - **Verified:** `scripts/sync_eval.py`, `scripts/render_dossier_pdf.py`, `desktop\npm run lint && build:web`, and full `pytest`.
+
+## Phase 20 Step 4 — Human Independent Grading Tools (`feat/p20-final-hardening`)
+- **Changed:**
+  - Created `scripts/human_review.py` + `backend/tests/human_questions.txt` (skips `#` and `EXAMPLE:`, prints SQL, result preview, and deterministic `Samjhao`, prompts `correct/wrong/partly/refused-correctly`, writes `results/human_review.json` + updates `docs/EVAL.json` with commit hash).
+  - Created `scripts/human_review_intents.py` + `backend/tests/human_intents.txt` (prints routed READ/WRITE/CONTROL/UNKNOWN intent & confirmation requirement, saves `results/human_intents_review.json`).
+  - Authored `docs/HUMAN_GRADING_GUIDE.md`, updated `docs/HUMAN_TODO.md`, and added structural tests in `backend/tests/test_human_grading_tools_step4.py`.
+- **Blocked-on-Human:** Did NOT interactively grade `human_questions.txt` or `human_intents.txt`; marked `BLOCKED-ON-HUMAN` for owner grading on return.
+- **Verified:** Full `pytest backend/tests/` suite.
