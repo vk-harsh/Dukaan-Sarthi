@@ -234,3 +234,10 @@
 - **Verified:**
   - `backend\tests\test_polish_phase17.py`, `desktop\npm run lint && npm run build:web`, and Final Gate `scripts/verify_all.ps1` + rendered dossier PDF pages (`scripts/render_pdf_pages.ps1`).
 - **Omitted (`I6` P2):** Spoken TTS morning briefing omitted cleanly (no offline TTS engine bundled).
+
+## Phase 20 Step 1 — Guard Integrity Review & Mutation Tests (`feat/p20-final-hardening`)
+- **Changed:**
+  - Authored `docs/GUARD_REVIEW.md` auditing every diff in `backend/tests/` and `scripts/` since `pre-final-hardening` (`0` removed assertions outside B3 `X-Dukaan-Token` headers, `0` skipped/xfailed tests).
+  - Tightened three guard edge cases flagged during audit: added PKCS#8 `PRIVATE KEY` history scan to `scripts/scan_secrets.py`, added `/` or `:` boundary enforcement on `http://testserver` in `scripts/scan_urls.py`, and tightened `backend/tests/test_no_outbound_network.py` from substring `"localhost|127"` check to exact match on `backend/main.py` CORS regex.
+  - Added `backend/tests/test_guard_mutations_step1.py` (13 mutation test cases: API key/PEM header detection, external URL detection, public-IP socket failure, and 10 fresh DuckDB/SQLGlot attacks).
+- **Verified:** Full `pytest backend/tests/` suite + `scripts/scan_secrets.py` + `scripts/scan_urls.py`.

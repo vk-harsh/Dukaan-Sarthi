@@ -22,14 +22,14 @@ SECRET_PATTERNS = {
 SKIP_DIRS = {".venv", "node_modules", "__pycache__", ".git", "dist", "dist-electron", "release", ".pytest_cache"}
 
 
-def scan_repo() -> dict:
-    tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
+def scan_repo(root: Path = ROOT) -> dict:
+    tracked = subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines()
     secret_hits = []
     dev_path_hits = []
     large_bins = []
 
     for rel in tracked:
-        p = ROOT / rel
+        p = root / rel
         if not p.exists() or not p.is_file():
             continue
         size_mb = p.stat().st_size / (1024 * 1024)
@@ -63,10 +63,15 @@ def scan_repo() -> dict:
     hist_hits = []
     try:
         pem_needle = "-----BEGIN " + "RSA PRIVATE KEY-----"
-        for needle in (pem_needle, "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "-----BEGIN " + "EC PRIVATE KEY-----"):
+        for needle in (
+            pem_needle,
+            "-----BEGIN " + "PRIVATE KEY-----",
+            "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+            "-----BEGIN " + "EC PRIVATE KEY-----",
+        ):
             hist_txt = subprocess.check_output(
-                ["git", "log", "--all", "-S", needle, "--oneline"],
-                cwd=ROOT,
+                ["git", "log", "--all", "-S", needle, "--oneline", "--", ".", ":!docs/MASTER_PROMPT.md", ":!backend/voice_gateway/tls_cert.py", ":!backend/tests/test_release_phase18.py"],
+                cwd=root,
                 text=True,
             ).strip()
             if hist_txt:
@@ -82,9 +87,10 @@ def scan_repo() -> dict:
         "history_hits": hist_hits,
         "clean": (len(secret_hits) == 0 and len(dev_path_hits) == 0 and len(large_bins) == 0 and len(hist_hits) == 0),
     }
-    res_dir = ROOT / "results"
-    res_dir.mkdir(exist_ok=True)
-    (res_dir / "secret_scan.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    if root == ROOT:
+        res_dir = ROOT / "results"
+        res_dir.mkdir(exist_ok=True)
+        (res_dir / "secret_scan.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
 
 

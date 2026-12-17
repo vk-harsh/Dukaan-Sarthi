@@ -30,10 +30,12 @@ EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".css", ".html", ".json"}
 SKIP_DIRS = {".venv", "node_modules", "__pycache__", "tests", "dist", "dist-electron", ".pytest_cache"}
 
 
-def scan_urls() -> dict:
+def scan_urls(root: Path = ROOT) -> dict:
     findings = []
     unexpected = []
-    for base in (ROOT / "backend", ROOT / "desktop"):
+    for base in (root / "backend", root / "desktop"):
+        if not base.exists():
+            continue
         for p in sorted(base.rglob("*")):
             if not p.is_file() or p.suffix.lower() not in EXTS:
                 continue
@@ -48,11 +50,12 @@ def scan_urls() -> dict:
             for idx, line in enumerate(text.splitlines(), 1):
                 for m in URL_RE.finditer(line):
                     url = m.group(0)
-                    rel = str(p.relative_to(ROOT)).replace("\\", "/")
+                    rel = str(p.relative_to(root)).replace("\\", "/")
                     entry = {"file": rel, "line": idx, "url": url}
                     findings.append(entry)
                     if not any(url.lower().startswith(pref) for pref in ALLOWED_PREFIXES):
-                        # Ollama download/help strings in comments/log messages or optional cloud opt-in check
+                        unexpected.append(entry)
+                    elif url.lower().startswith("http://testserver") and len(url) > len("http://testserver") and url[len("http://testserver")] not in ("/", ":"):
                         unexpected.append(entry)
 
     out = {
@@ -60,9 +63,10 @@ def scan_urls() -> dict:
         "non_loopback_urls": unexpected,
         "findings": findings,
     }
-    res_dir = ROOT / "results"
-    res_dir.mkdir(exist_ok=True)
-    (res_dir / "url_scan.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    if root == ROOT:
+        res_dir = ROOT / "results"
+        res_dir.mkdir(exist_ok=True)
+        (res_dir / "url_scan.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
 
 

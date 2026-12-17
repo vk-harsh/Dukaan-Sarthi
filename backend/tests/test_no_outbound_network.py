@@ -90,10 +90,10 @@ def test_d2_static_url_scan_zero_cdns():
     sys.path.insert(0, str(ROOT / "scripts"))
     from scan_urls import scan_urls
     res = scan_urls()
-    # Only loopback host/regex patterns allowed in app source code
+    # Only documented loopback/LAN-template regex in backend/main.py CORSMiddleware allowed
     bad = [
         item for item in res["non_loopback_urls"]
-        if "localhost|127" not in item["url"]
+        if not (item["file"] == "backend/main.py" and item["url"] == r"http://(localhost|127\.0\.0\.1")
     ]
     assert bad == [], f"Unexpected external/CDN URLs in codebase: {bad}"
 
