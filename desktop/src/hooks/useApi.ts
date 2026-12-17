@@ -5,7 +5,19 @@
 import { useState, useCallback } from 'react';
 import axios from 'axios';
 
-export const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
+function resolveApiBase(): string {
+  try {
+    const qp = new URLSearchParams(window.location.search).get('api_base');
+    if (qp && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(qp)) {
+      return qp;
+    }
+  } catch {
+    // ignore outside browser
+  }
+  return import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000';
+}
+
+export const API_BASE = resolveApiBase();
 
 function getLaunchToken(): string {
   try {

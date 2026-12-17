@@ -74,6 +74,7 @@ export interface DashboardProps {
   onRunClearance?: () => Promise<void>;
   onRunGST?: () => Promise<void>;
   onRunUdhaar?: () => Promise<void>;
+  isStaff?: boolean;
 }
 
 const SAMPLE_LABELS: Record<string, string> = {
@@ -132,6 +133,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onRunClearance,
   onRunGST,
   onRunUdhaar,
+  isStaff = false,
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [chartOverride, setChartOverride] = useState<'auto' | 'bar' | 'line' | 'pie'>('auto');
@@ -189,7 +191,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const hasQueryResult = Boolean(sql);
   const displayRows = hasQueryResult ? queryRows : sampleRows;
-  const displayCols = displayRows.length > 0 ? Object.keys(displayRows[0]) : tableSchema.map((c) => c.name);
+  const rawDisplayCols = displayRows.length > 0 ? Object.keys(displayRows[0]) : tableSchema.map((c) => c.name);
+  const displayCols = isStaff ? rawDisplayCols.filter((c) => !/cost|profit|margin/i.test(c)) : rawDisplayCols;
 
   return (
     <div className="space-y-6">
@@ -540,7 +543,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </form>
 
           <div className="flex flex-wrap items-center gap-2" data-agent-id="nl-query-examples">
-            {EXAMPLE_QUESTIONS.map((ex) => (
+            {EXAMPLE_QUESTIONS.filter((ex) => !isStaff || !/margin|profit|cost/i.test(ex)).map((ex) => (
               <button
                 key={ex}
                 type="button"
@@ -581,7 +584,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </button>
               </>
             )}
-            {onRunPricing && (
+            {onRunPricing && !isStaff && (
               <button
                 type="button"
                 disabled={loading || !selectedTable}

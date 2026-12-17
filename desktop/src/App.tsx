@@ -41,6 +41,7 @@ export function App() {
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('overlay') === '1';
 
   const [dark, setDark] = useState(false);
+  const [sessionRole, setSessionRole] = useState<'owner' | 'staff'>('owner');
   const [uiLang, setUiLang] = useState<UILanguage>('hinglish');
   const [fontScale, setFontScale] = useState<'normal' | 'large'>('normal');
   const [showTour, setShowTour] = useState(false);
@@ -687,6 +688,45 @@ export function App() {
     }
   };
 
+  const handleSwitchRole = async (nextRole: 'owner' | 'staff') => {
+    try {
+      const res = await fetch(`${(await import('./hooks/useApi')).API_BASE}/api/auth/role`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(new URLSearchParams(window.location.search).get('launch_token')
+            ? { 'X-Dukaan-Token': new URLSearchParams(window.location.search).get('launch_token') || '' }
+            : {}),
+          ...(sessionStorage.getItem('dukaan_session_id')
+            ? { 'X-Dukaan-Session': sessionStorage.getItem('dukaan_session_id') || '' }
+            : {}),
+        },
+        body: JSON.stringify({ role: nextRole, pin: nextRole === 'owner' ? '1234' : undefined }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { role: 'owner' | 'staff'; session_id?: string };
+        if (data.session_id) sessionStorage.setItem('dukaan_session_id', data.session_id);
+        setSessionRole(data.role);
+        if (data.role === 'staff') {
+          setKpiCards((cards) => cards.filter((k) => !/cost|profit|margin/i.test(k.title)));
+          setInsights((ins) => ins.filter((line) => !/margin|profit|cost/i.test(line)));
+          setQueryRows((rows) =>
+            rows.map((r) => {
+              const copy = { ...r };
+              Object.keys(copy).forEach((k) => {
+                if (/cost|profit|margin/i.test(k)) delete copy[k];
+              });
+              return copy;
+            })
+          );
+          setPricingData(null);
+        }
+      }
+    } catch {
+      // ignore if backend offline
+    }
+  };
+
   const handleLocalModeToggle = async (enabled: boolean) => {
     setLocalModeState(enabled);
     try {
@@ -744,6 +784,12 @@ export function App() {
                   {UI_STRINGS[uiLang].demoBadge}
                 </span>
               )}
+              <span
+                data-testid="role-badge"
+                className={`badge ${sessionRole === 'staff' ? 'bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-200' : 'bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200'}`}
+              >
+                Role: {sessionRole === 'staff' ? 'Staff (Cost/Profit Hidden)' : 'Owner'}
+              </span>
             </div>
           </div>
 
@@ -813,6 +859,14 @@ export function App() {
                 className="btn-ghost border border-slate-200/80 dark:border-slate-800 px-2 py-1 text-[11px]"
               >
                 {UI_STRINGS[uiLang].fontSizeLabel}: {fontScale === 'normal' ? 'A' : 'A+'}
+              </button>
+              <button
+                type="button"
+                data-testid="role-toggle-btn"
+                onClick={() => void handleSwitchRole(sessionRole === 'owner' ? 'staff' : 'owner')}
+                className="btn-ghost border border-slate-200/80 dark:border-slate-800 px-2 py-1 text-[11px] col-span-2"
+              >
+                Switch Role: {sessionRole === 'owner' ? 'Owner -> Staff' : 'Staff -> Owner'}
               </button>
             </div>
           </div>
@@ -912,6 +966,7 @@ export function App() {
             onRunClearance={handleRunClearance}
             onRunGST={handleRunGST}
             onRunUdhaar={handleRunUdhaar}
+            isStaff={sessionRole === 'staff'}
           />
         )}
 

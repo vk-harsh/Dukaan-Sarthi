@@ -73,3 +73,13 @@ def test_j7_upgrade_path_preserves_data_with_backup(tmp_path):
     backups_dir = tmp_path / "migration_backups"
     assert backups_dir.exists() and len(list(backups_dir.glob("*.sqlite"))) >= 1
     s2.close()
+
+
+def test_step6_playwright_dev_dependency_only_never_ships():
+    import json as _json
+    pkg = _json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))
+    deps = pkg.get("dependencies", {})
+    dev_deps = pkg.get("devDependencies", {})
+    assert "@playwright/test" in dev_deps
+    assert "@playwright/test" not in deps and "playwright" not in deps
+    assert not (ROOT / "desktop" / "dist" / "playwright").exists()
