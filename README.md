@@ -45,14 +45,20 @@ npm run build:electron
 
 ### 1. Run Evaluation & Benchmark Scripts
 ```powershell
-# NL-to-SQL 100-question accuracy & attack-block evaluation (writes docs/EVAL.md)
+# NL-to-SQL self-written dev benchmark (rule-based offline parser; not independent held-out)
 .\backend\.venv\Scripts\python.exe scripts\eval_nl2sql.py
 
-# Walk-forward statistical forecast backtest (appends WAPE table to docs/EVAL.md)
+# Held-out 31-question NL-to-SQL evaluation vs independent oracle
+.\backend\.venv\Scripts\python.exe scripts\eval_heldout.py
+
+# Rolling-origin 3-fold statistical forecast backtest + interval calibration
 .\backend\.venv\Scripts\python.exe scripts\eval_forecast.py
 
-# Latency benchmark (30 runs per endpoint)
-.\backend\.venv\Scripts\python.exe scripts\bench_latency.py
+# Full-app process-tree startup & RAM benchmark (Electron, Edge --app, Uvicorn)
+.\backend\.venv\Scripts\python.exe scripts\bench_full_app.py
+
+# Run complete release verification gate (builds + pytest + all scripts -> docs/EVAL.json)
+powershell -ExecutionPolicy Bypass -File scripts\verify_all.ps1
 ```
 
 ### 2. Run the Demo

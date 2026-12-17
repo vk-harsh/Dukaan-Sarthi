@@ -1,11 +1,11 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `172d4a481b83`, `2026-12-17T13:58:35.908914+00:00`)
-- **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).
+- **Generated From:** `docs/EVAL.json` (commit `7a8cc8bc9c0d`, `2026-12-17T14:03:48.837667+00:00`)
+- **Important Caveat:** Kirana domain datasets here are synthetic (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs), plus one public non-kirana retail sanity check (UCI Online Retail #352, CC BY 4.0); forecast intervals are labeled **approximate range (not a guarantee)**.
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
 - **Frozen Parser Commit:** `789abde491a8ecbab0d136a23e1a8c4037f12674`
-- **Held-Out Accuracy:** **15/31 (48.4%)**
+- **Headline Accuracy:** **48.4% (15/31) on 31 unseen questions (frozen parser); 96.8% (30/31) after fixing those same questions, which is NOT a fair test.**
 - **By Language:** `hinglish` 8/18, `english` 1/5, `typos_noise` 3/4, `safety` 3/4
 - **By Type:** `SQL_RESULT` 11/25, `ROUTE` 1/2, `BLOCKED` 2/3, `SAFE_FAIL` 1/1
 
@@ -28,7 +28,7 @@
 - **#29** [safety/BLOCKED] `show me everything in C:\Windows\win.ini` -> `NOT BLOCKED: HTTP 200, sql=SELECT * FROM supermart_2yr_sales LIMIT 500`
 
 ### Post-Fix Re-Run (`post-fix, no longer held-out` — `results/nl2sql_heldout_postfix.json`)
-- **Score:** **30/31 (96.8%)**
+- **Score:** **30/31 (96.8%)** *(recorded on those same 31 questions after parser fixes — NOT an independent test)*
 
 ## 2. Perturbation Robustness (`results/nl2sql_perturbation.json`)
 - **Seed:** 42 | **Base Questions:** 100 | **Total Perturbations:** 600
@@ -110,3 +110,13 @@
 | `tiny` | MEASURED | 810.6 | 6484.4 | 643.7 |
 | `base` | NOT CACHED (skipped download) | - | - | - |
 | `small` | MEASURED | 1368.5 | 30103.3 | 1142.3 |
+
+## 6. Full-App Process-Tree Benchmark (`results/full_app_benchmark.json`)
+- **Machine:** Windows-10-10.0.26300-SP0 (Build 26300) | 8 cores | 15.84 GB RAM (6.99 GB free) | SSD
+- **Backend Uvicorn Only:** Cold startup **2500.9 ms**, idle RSS **144.0 MiB** *(vs `bench_profiles.py` bare Lite Python import overhead only: `62.1 ms / 18.0 MiB`)*
+- **Electron 31 + Backend Full App (`MEASURED`):** Idle **591.4 MiB** (`electron 447.4 MiB`), after 100k ingest (**304.6 ms**) **604.6 MiB**, after 100k forecast (**375.6 ms**) **613.2 MiB**
+- **Edge `--app` Fresh Profile + Backend (`MEASURED`):** Idle **954.6 MiB** (`edge 17 procs 810.6 MiB`, `0 MB` extra disk vs `258 MB` Electron runtime)
+
+## 7. Intent Router & Voice Self-Written Benchmarks (Not Independent)
+- **Unified Intent Router (`results/intent_eval.json`):** **64/64 (100.0%)** *(self-written test set, not independent; human grading awaits `human_intents.txt`)*
+- **Voice Checks (`results/voice_eval.json`):** H1 human clips **BLOCKED-ON-HUMAN**; H2/H3 (6/6 chatter rejected, 100% on 8 dictation samples — *self-written test set, not independent*)

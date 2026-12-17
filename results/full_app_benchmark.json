@@ -1,0 +1,36 @@
+{
+  "machine": {
+    "os": "Windows-10-10.0.26300-SP0 (Build 26300)",
+    "cpu_model": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+    "cpu_cores": 8,
+    "installed_ram_gb": 15.84,
+    "available_ram_gb": 6.99,
+    "disk_type": "SSD"
+  },
+  "backend_uvicorn": {
+    "healthy": true,
+    "cold_startup_ms": 2500.9,
+    "idle_rss_mb": 144.0,
+    "process_count": 2
+  },
+  "edge_app_shell": {
+    "status": "MEASURED",
+    "shell_startup_wait_ms": 2516.6,
+    "edge_tree_rss_mb": 810.6,
+    "edge_process_count": 17,
+    "combined_lite_plus_backend_idle_mb": 954.6
+  },
+  "electron_full_app": {
+    "status": "MEASURED",
+    "electron_startup_wait_ms": 3027.2,
+    "electron_idle_tree_rss_mb": 447.4,
+    "electron_process_count": 4,
+    "combined_electron_plus_backend_idle_mb": 591.4,
+    "ingest_100k_ms": 304.6,
+    "backend_after_100k_ingest_mb": 157.3,
+    "combined_after_100k_ingest_mb": 604.6,
+    "forecast_100k_ms": 375.6,
+    "backend_after_forecast_mb": 165.4,
+    "combined_after_forecast_mb": 613.2
+  }
+}

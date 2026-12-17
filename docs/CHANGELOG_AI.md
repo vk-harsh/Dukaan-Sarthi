@@ -250,3 +250,10 @@
 - **Verified (Changed Result vs Earlier 38.2%):**
   - Synthetic (`supermart_2yr_sales.csv`, 96 later-fold obs): 50% -> **66.7%** (`A: 63.2%, B: 60.0%, C: 78.6%`), 80% -> **84.4%** (`A: 86.8%, B: 76.7%, C: 89.3%`), 90% -> **95.8%** (`A: 94.7%, B: 93.3%, C: 100.0%`). Because 50% (`+16.7 pts`) missed ±10 pts, relabeled `"approximate range (not a guarantee)"`.
   - Real Retail (`UCI Online Retail`, 200 later-fold obs): 50% -> **35.5%** (`A: 36.9%, B: 39.6%, C: 23.3%`), 80% -> **69.0%** (`A: 69.7%, B: 77.1%, C: 53.3%`), 90% -> **80.0%** (`A: 75.4%, B: 89.6%, C: 83.3%`), relabeled `"approximate range (not a guarantee)"`.
+
+## Phase 20 Step 3 — Claims Audit & Full-App Process-Tree Benchmark (`feat/p20-final-hardening`)
+- **Changed:**
+  - Created `docs/CLAIMS_TABLE.md` auditing every %, ms, MB, 100%, hybrid, AI/ML, offline, security, and accuracy claim across `README.md`, `docs/*.md`, and `desktop/src/*`.
+  - Standardized NL-to-SQL headline (`48.4%` on 31 unseen questions; `96.8%` post-fix NOT a fair test), labeled `64/64` intent & `H2/H3` voice suites *"self-written test set, not independent"*, marked Ollama hybrid `NOT VERIFIED`, renamed `"ML ..."` SQL labels in `desktop/src/App.tsx` and `"all AI runs offline"` in `semanticIds.ts`, and refreshed `docs/LIMITATIONS.md`, `docs/DEMO_SCRIPT.md`, `docs/FUTURE_SCOPE.md`, `README.md`, `scripts/sync_eval.py`, and `scripts/render_dossier_pdf.py`.
+  - Created `scripts/bench_full_app.py` (`results/full_app_benchmark.json`) measuring full running process trees on this 16 GB Windows SSD host: Uvicorn startup **2,500.9 ms** (**144.0 MiB** idle), **Electron + Backend = 591.4 MiB** idle (**604.6 MiB** after 100k ingest in `304.6 ms`; **613.2 MiB** after 100k forecast in `375.6 ms`), and fresh-profile **Edge `--app` + Backend = 954.6 MiB** (`0 MB` extra disk). Relabeled `62.1 ms / 18.0 MiB` strictly as bare backend-only Python import overhead.
+- **Verified:** `scripts/sync_eval.py`, `scripts/render_dossier_pdf.py`, `desktop\npm run lint && build:web`, and full `pytest`.

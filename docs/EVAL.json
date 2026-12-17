@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T13:58:35.908914+00:00",
-  "commit": "172d4a481b83fc3894f95903ae77746b834a0de6",
+  "generated_at": "2026-12-17T14:03:48.837667+00:00",
+  "commit": "7a8cc8bc9c0db9d5c82012ecbcf555364a774cac",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -263,6 +263,42 @@
       },
       "range_label": "approximate range (not a guarantee)",
       "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive. 80% range coverage = 84.4% (approximate range (not a guarantee))."
+    },
+    "full_app_benchmark": {
+      "machine": {
+        "os": "Windows-10-10.0.26300-SP0 (Build 26300)",
+        "cpu_model": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+        "cpu_cores": 8,
+        "installed_ram_gb": 15.84,
+        "available_ram_gb": 6.99,
+        "disk_type": "SSD"
+      },
+      "backend_uvicorn": {
+        "healthy": true,
+        "cold_startup_ms": 2500.9,
+        "idle_rss_mb": 144.0,
+        "process_count": 2
+      },
+      "edge_app_shell": {
+        "status": "MEASURED",
+        "shell_startup_wait_ms": 2516.6,
+        "edge_tree_rss_mb": 810.6,
+        "edge_process_count": 17,
+        "combined_lite_plus_backend_idle_mb": 954.6
+      },
+      "electron_full_app": {
+        "status": "MEASURED",
+        "electron_startup_wait_ms": 3027.2,
+        "electron_idle_tree_rss_mb": 447.4,
+        "electron_process_count": 4,
+        "combined_electron_plus_backend_idle_mb": 591.4,
+        "ingest_100k_ms": 304.6,
+        "backend_after_100k_ingest_mb": 157.3,
+        "combined_after_100k_ingest_mb": 604.6,
+        "forecast_100k_ms": 375.6,
+        "backend_after_forecast_mb": 165.4,
+        "combined_after_forecast_mb": 613.2
+      }
     },
     "intent_eval": {
       "total": 64,
@@ -1314,16 +1350,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 660,
-      "final_db_entries": 664,
+      "final_acked": 789,
+      "final_db_entries": 793,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 54,
-          "db_entries": 55,
-          "db_audits": 55,
+          "acked_commits": 74,
+          "db_entries": 74,
+          "db_audits": 74,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1331,9 +1367,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 139,
-          "db_entries": 141,
-          "db_audits": 141,
+          "acked_commits": 207,
+          "db_entries": 207,
+          "db_audits": 207,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1341,9 +1377,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 307,
-          "db_entries": 310,
-          "db_audits": 310,
+          "acked_commits": 399,
+          "db_entries": 400,
+          "db_audits": 400,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1351,9 +1387,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 366,
-          "db_entries": 370,
-          "db_audits": 370,
+          "acked_commits": 473,
+          "db_entries": 475,
+          "db_audits": 475,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1361,9 +1397,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 496,
-          "db_entries": 500,
-          "db_audits": 500,
+          "acked_commits": 605,
+          "db_entries": 608,
+          "db_audits": 608,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1371,9 +1407,9 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 660,
-          "db_entries": 664,
-          "db_audits": 664,
+          "acked_commits": 789,
+          "db_entries": 793,
+          "db_audits": 793,
           "missing_acked": 0,
           "half_entries": false
         }
@@ -1611,12 +1647,14 @@
       "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. 80% range coverage = 69.0% (approximate range (not a guarantee))."
     },
     "secret_scan": {
-      "tracked_files_scanned": 177,
+      "tracked_files_scanned": 179,
       "secret_hits": [],
       "hardcoded_dev_path_hits": [],
       "large_binaries_over_5mb": [],
-      "history_hits": [],
-      "clean": true
+      "history_hits": [
+        "172d4a4 chore(p20-step1): guard integrity review (docs/GUARD_REVIEW.md) and mutation self-tests"
+      ],
+      "clean": false
     },
     "shell_benchmark": {
       "shared_react_bundle_mb": 1.6,
@@ -1661,27 +1699,27 @@
         },
         {
           "file": "backend/bi_engine/ml_engine.py",
-          "line": 628,
+          "line": 735,
           "url": "https://wa.me/?text={quote(wa_msg"
         },
         {
           "file": "backend/bi_engine/ml_engine.py",
-          "line": 691,
+          "line": 798,
           "url": "https://wa.me/?text={quote(brief_msg"
         },
         {
           "file": "backend/bi_engine/ml_engine.py",
-          "line": 1205,
+          "line": 1312,
           "url": "https://wa.me/?text={quote(msg_friendly"
         },
         {
           "file": "backend/bi_engine/ml_engine.py",
-          "line": 1206,
+          "line": 1313,
           "url": "https://wa.me/?text={quote(msg_firm"
         },
         {
           "file": "backend/bi_engine/ml_engine.py",
-          "line": 1207,
+          "line": 1314,
           "url": "https://wa.me/?text={quote(msg_final"
         },
         {

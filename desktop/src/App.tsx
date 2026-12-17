@@ -399,7 +399,7 @@ export function App() {
       const res = await mlApi.forecast(selectedTable, targetMonth, question || undefined, 10);
       const rows = res.predictions as unknown as Record<string, unknown>[];
       setPricingData(null);
-      setSql(`-- ML Seasonal Demand Forecast (${res.target_month_name}, ${res.months_analyzed} months analyzed)`);
+      setSql(`-- Statistical Seasonal Demand Forecast (${res.target_month_name}, ${res.months_analyzed} months analyzed)`);
       setExecutionMs(5);
       setQueryRows(rows);
       const qLabel = `Forecast for ${res.target_month_name}`;
@@ -424,7 +424,7 @@ export function App() {
       const res = await mlApi.getPricing(selectedTable);
       setPricingData(res);
       const rows = res.suggestions as unknown as Record<string, unknown>[];
-      setSql('-- ML Supply-Demand Dynamic Pricing Optimizer');
+      setSql('-- Statistical Supply-Demand Dynamic Pricing Optimizer');
       setExecutionMs(5);
       setQueryRows(rows);
       setQuestion('Supply-demand price optimization');
@@ -447,7 +447,7 @@ export function App() {
     try {
       const res = await mlApi.getSegments(selectedTable);
       setPricingData(null);
-      setSql('-- ML ABC-XYZ Inventory Segmentation');
+      setSql('-- Statistical ABC-XYZ Inventory Segmentation');
       setExecutionMs(4);
       setQueryRows(res.segments);
       setQuestion('ABC-XYZ inventory segmentation');
@@ -470,7 +470,7 @@ export function App() {
     try {
       const res = await mlApi.getBasket(selectedTable);
       setPricingData(null);
-      setSql('-- ML Market Basket Combo Pairs');
+      setSql('-- Statistical Market Basket Combo Pairs');
       setExecutionMs(4);
       setQueryRows(res.pairs);
       setQuestion('Frequently bought together bundles');
@@ -493,7 +493,7 @@ export function App() {
     try {
       const res = await mlApi.getFestivals(selectedTable);
       setPricingData(null);
-      setSql(`-- ML Indian Festival Demand Planner (${res.festival})`);
+      setSql(`-- Statistical Indian Festival Demand Planner (${res.festival})`);
       setExecutionMs(5);
       setQueryRows(res.plans);
       const qLabel = `Festival demand plan: ${res.festival}`;
@@ -517,7 +517,7 @@ export function App() {
     try {
       const res = await mlApi.getClearance(selectedTable);
       setPricingData(null);
-      setSql('-- ML Dead-Stock Clearance Combos');
+      setSql('-- Statistical Dead-Stock Clearance Combos');
       setExecutionMs(5);
       setQueryRows(res.combos);
       setQuestion('Dead-stock clearance combos');

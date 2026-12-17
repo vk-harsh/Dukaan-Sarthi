@@ -68,6 +68,15 @@ def build_dossier_markdown(eval_data: dict) -> str:
     rr_blend = rr.get("methods", {}).get("blended_seasonal", {}).get("wape_pct", "N/A")
     rr_auto = rr.get("methods", {}).get("auto_select", {}).get("wape_pct", "N/A")
     rr_seas = rr.get("methods", {}).get("seasonal_naive", {}).get("wape_pct", "N/A")
+    fa = r.get("full_app_benchmark", {})
+    fa_bu = fa.get("backend_uvicorn", {})
+    fa_el = fa.get("electron_full_app", {})
+    fa_ed = fa.get("edge_app_shell", {})
+    fc_cbl = fc.get("calibration_by_level", {})
+    cov50 = fc_cbl.get("50", {}).get("overall_pct", "N/A")
+    cov80 = fc_cbl.get("80", {}).get("overall_pct", fc.get("interval_80_calibration_pct", "N/A"))
+    cov90 = fc_cbl.get("90", {}).get("overall_pct", "N/A")
+    rr_cov80 = rr.get("interval_80_calibration_pct", "N/A")
 
     b10 = next((b for b in ps.get("benchmarks", []) if b.get("rows") == 10000), {})
     b100 = next((b for b in ps.get("benchmarks", []) if b.get("rows") == 100000), {})
@@ -113,18 +122,18 @@ def build_dossier_markdown(eval_data: dict) -> str:
 
 | Evaluation Item | Measured Result | Scope & Honest Notes |
 |---|---|---|
-| Held-Out NL-to-SQL (`A1`, frozen) | `{ho.get('passed', 0)}/{ho.get('total', 0)} ({ho.get('accuracy_pct', 0)}%)` | Independent pandas oracle before parser edits; post-fix `{hop.get('passed', 0)}/{hop.get('total', 0)} ({hop.get('accuracy_pct', 0)}%)` (no longer held-out) |
-| Perturbation Robustness (`A2`) | `{pt.get('identical_answers', 0)}/{pt.get('total_perturbations', 0)} ({pt.get('identical_pct', 0)}%)` | 600 seeded casing/spacing/filler/typo/roman perturbations |
-| Ollama Hybrid SQL (`A3`) | `{ol.get('status', 'NOT VERIFIED')}` | Ollama service absent locally; rule-based offline parser active |
-| Statistical Forecast (`A4`, 3-fold) | `seasonal_naive {seas_wape}%` vs `auto_select {auto_wape}%` | `blended {blend_wape}%`, `croston_sba {crost_wape}%`, `ma3 {ma3_wape}%`; default set to `seasonal_naive` |
-| Public Real Retail (`A5`, UCI #352) | `blended_seasonal {rr_blend}%` vs `auto_select {rr_auto}%` | `58,849` cleaned top-50 SKU rows (CC BY 4.0); `seasonal_naive {rr_seas}%` (UK online transactions, not kirana POS) |
-| Voice Silence/Chatter & Dictation (`H1-H3`) | `H1 BLOCKED-ON-HUMAN`; `H2` {ve_h2.get('chatter_and_hallucination_rejected', 'N/A')} chatter rejected | Silence RMS gate + spoken Hinglish number/mobile dictation `100%` across 8 test cases; awaits 30 human clips |
-| Unified Intent Router (`F0`) | `{it.get('passed', 0)}/{it.get('total', 0)} ({it.get('accuracy_pct', 0)}%)` | `0` READ/WRITE confusions across 64 Hinglish/English cases |
-| Security Attack Corpus (`B2`) | `0` false negatives | 66 SQL/NL injection probes + 45 legitimate analytical queries |
+| Held-Out NL-to-SQL (`A1`) | `{ho.get('accuracy_pct', 0)}% ({ho.get('passed', 0)}/{ho.get('total', 0)})` unseen | `48.4%` on 31 unseen questions (frozen parser); `96.8%` ({hop.get('passed', 0)}/{hop.get('total', 0)}) after fixing those same questions, which is NOT a fair test |
+| Perturbation Robustness (`A2`) | `{pt.get('identical_answers', 0)}/{pt.get('total_perturbations', 0)} ({pt.get('identical_pct', 0)}%)` | Self-written 100 dev queries x 6 perturbations (not independent) |
+| Ollama Hybrid SQL (`A3`) | `NOT VERIFIED` | Ollama daemon absent locally; rule-based offline parser active |
+| Statistical Forecast (`A4`, 3-fold) | `seasonal_naive {seas_wape}%` vs `auto_select {auto_wape}%` | Split-conformal coverage (50/80/90%): `{cov50}%` / `{cov80}%` / `{cov90}%`; labeled `{fc.get('range_label', 'approximate range (not a guarantee)')}` |
+| Public Real Retail (`A5`, UCI #352) | `blended_seasonal {rr_blend}%` vs `auto_select {rr_auto}%` | `58,849` cleaned top-50 SKU rows (CC BY 4.0); `seasonal_naive {rr_seas}%`, 80% coverage `{rr_cov80}%` (`approximate range`) |
+| Voice Silence/Chatter & Dictation (`H1-H3`) | `H1 BLOCKED-ON-HUMAN`; `H2` {ve_h2.get('chatter_and_hallucination_rejected', 'N/A')} chatter rejected | H2/H3 are **self-written test sets, not independent**; awaits 30 human clips |
+| Unified Intent Router (`F0`) | `{it.get('passed', 0)}/{it.get('total', 0)} ({it.get('accuracy_pct', 0)}%)` | **Self-written test set, not independent**; `0` READ/WRITE confusions on dev suite |
+| Security Attack Corpus (`B2`) | `0` false negatives | 66 SQL/NL + 10 mutation attacks + 45 legitimate analytical queries |
 | Power-Cut Recovery (`C4`) | `{pc.get('final_acked', 0)}` acked, `{pc.get('cycles', 0)}` kills, `0` lost | `PRAGMA integrity_check = ok`, `0` half entries in SQLite WAL |
 | 10k / 100k / 500k Scale (`A8`) | NL2SQL `{b10.get('nl2sql_median_ms')}` / `{b100.get('nl2sql_median_ms')}` / `{b500.get('nl2sql_median_ms')} ms` | Peak RSS `168.6` / `258.2` / `643.7 MiB`; alerts `{b500.get('alerts_ms')} ms` @ 500k |
-| Offline Whisper (`A8`, 5s WAV) | `tiny {wt_tiny.get('transcribe_5s_ms', 'N/A')} ms` / `small {wt_small.get('transcribe_5s_ms', 'N/A')} ms` | CPU `int8` `local_files_only=True`; `base` not cached locally |
-| Lite Resource Governor (`E6`) | Startup `{pb.get('lite_startup_ms')} ms`, Idle CPU `{pb.get('idle_cpu_pct_3s')}%` | `17.9 MiB` RSS, `0` heavy speech/torch imports in fresh Lite process |
+| Offline Whisper (`A8`, 5s WAV) | `tiny {wt_tiny.get('transcribe_5s_ms', 'N/A')} ms` / `small {wt_small.get('transcribe_5s_ms', 'N/A')} ms` | CPU `int8` `local_files_only=True`; synthesized 5s clip |
+| Full App Startup & RAM (`bench_full_app`) | Uvicorn `{fa_bu.get('cold_startup_ms')} ms` / `{fa_bu.get('idle_rss_mb')} MiB`; Electron+BE `{fa_el.get('combined_electron_plus_backend_idle_mb')} MiB` | `100k forecast` peak `{fa_el.get('combined_after_forecast_mb')} MiB`; Edge `--app` `{fa_ed.get('combined_lite_plus_backend_idle_mb')} MiB`; backend-only Lite import overhead `{pb.get('lite_startup_ms')} ms / {pb.get('lite_peak_rss_mb')} MiB` |
 
 ## 4. Explicit Limitations & Safety Boundaries
 

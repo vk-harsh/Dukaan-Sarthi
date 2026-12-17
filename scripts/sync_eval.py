@@ -63,16 +63,18 @@ def main() -> None:
         "# Evaluation Results (`docs/EVAL.md`)",
         "",
         f"- **Generated From:** `docs/EVAL.json` (commit `{commit[:12]}`, `{merged['generated_at']}`)",
-        "- **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).",
+        "- **Important Caveat:** Kirana domain datasets here are synthetic (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs), plus one public non-kirana retail sanity check (UCI Online Retail #352, CC BY 4.0); forecast intervals are labeled **approximate range (not a guarantee)**.",
         "",
     ]
 
     ho = r.get("nl2sql_heldout")
+    hop = r.get("nl2sql_heldout_postfix")
     if ho:
+        post_str = f"; {hop['accuracy_pct']}% ({hop['passed']}/{hop['total']}) after fixing those same questions, which is NOT a fair test" if hop else ""
         lines += [
             "## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)",
             f"- **Frozen Parser Commit:** `{ho['parser_commit']}`",
-            f"- **Held-Out Accuracy:** **{ho['passed']}/{ho['total']} ({ho['accuracy_pct']}%)**",
+            f"- **Headline Accuracy:** **{ho['accuracy_pct']}% ({ho['passed']}/{ho['total']}) on {ho['total']} unseen questions (frozen parser){post_str}.**",
             f"- **By Language:** " + ", ".join(f"`{k}` {v['pass']}/{v['total']}" for k, v in ho["by_language"].items()),
             f"- **By Type:** " + ", ".join(f"`{k}` {v['pass']}/{v['total']}" for k, v in ho["by_type"].items()),
             "",
@@ -83,11 +85,10 @@ def main() -> None:
                 lines.append(f"- **#{f['id']}** [{f['language']}/{f['type']}] `{f['question']}` -> `{f['output'][:140]}`")
             lines.append("")
 
-    hop = r.get("nl2sql_heldout_postfix")
     if hop:
         lines += [
-            f"### Post-Fix Re-Run (`{hop.get('label', 'post-fix, no longer held-out')}` — `results/nl2sql_heldout_postfix.json`)",
-            f"- **Score:** **{hop['passed']}/{hop['total']} ({hop['accuracy_pct']}%)**",
+            f"### Post-Fix Re-Run (`{hop.get('label', 'post-fix, no longer held-out — NOT a fair test')}` — `results/nl2sql_heldout_postfix.json`)",
+            f"- **Score:** **{hop['passed']}/{hop['total']} ({hop['accuracy_pct']}%)** *(recorded on those same 31 questions after parser fixes — NOT an independent test)*",
             "",
         ]
 
@@ -215,6 +216,32 @@ def main() -> None:
                 lines.append(
                     f"| `{mname}` | {info.get('status')} | {info.get('load_ms', '-')} | {info.get('transcribe_5s_ms', '-')} | {info.get('rss_after_mb', '-')} |"
                 )
+        lines.append("")
+
+    fa = r.get("full_app_benchmark")
+    if fa:
+        bu = fa.get("backend_uvicorn", {})
+        el = fa.get("electron_full_app", {})
+        ed = fa.get("edge_app_shell", {})
+        fm = fa.get("machine", {})
+        lines += [
+            "## 6. Full-App Process-Tree Benchmark (`results/full_app_benchmark.json`)",
+            f"- **Machine:** {fm.get('os')} | {fm.get('cpu_cores')} cores | {fm.get('installed_ram_gb')} GB RAM ({fm.get('available_ram_gb')} GB free) | {fm.get('disk_type')}",
+            f"- **Backend Uvicorn Only:** Cold startup **{bu.get('cold_startup_ms')} ms**, idle RSS **{bu.get('idle_rss_mb')} MiB** *(vs `bench_profiles.py` bare Lite Python import overhead only: `62.1 ms / 18.0 MiB`)*",
+            f"- **Electron 31 + Backend Full App (`{el.get('status')}`):** Idle **{el.get('combined_electron_plus_backend_idle_mb')} MiB** (`electron {el.get('electron_idle_tree_rss_mb')} MiB`), after 100k ingest (**{el.get('ingest_100k_ms')} ms**) **{el.get('combined_after_100k_ingest_mb')} MiB**, after 100k forecast (**{el.get('forecast_100k_ms')} ms**) **{el.get('combined_after_forecast_mb')} MiB**",
+            f"- **Edge `--app` Fresh Profile + Backend (`{ed.get('status')}`):** Idle **{ed.get('combined_lite_plus_backend_idle_mb')} MiB** (`edge 17 procs {ed.get('edge_tree_rss_mb')} MiB`, `0 MB` extra disk vs `258 MB` Electron runtime)",
+            "",
+        ]
+
+    it = r.get("intent_eval")
+    ve = r.get("voice_eval")
+    if it or ve:
+        lines += ["## 7. Intent Router & Voice Self-Written Benchmarks (Not Independent)"]
+        if it:
+            lines.append(f"- **Unified Intent Router (`results/intent_eval.json`):** **{it.get('passed')}/{it.get('total')} ({it.get('accuracy_pct')}%)** *(self-written test set, not independent; human grading awaits `human_intents.txt`)*")
+        if ve:
+            h2 = ve.get("h2_hallucination_and_phonetic", {})
+            lines.append(f"- **Voice Checks (`results/voice_eval.json`):** H1 human clips **{ve.get('h1_human_clips', {}).get('status', 'BLOCKED-ON-HUMAN')}**; H2/H3 ({h2.get('chatter_and_hallucination_rejected')} chatter rejected, 100% on 8 dictation samples — *self-written test set, not independent*)")
         lines.append("")
 
     (ROOT / "docs" / "EVAL.md").write_text("\n".join(lines), encoding="utf-8")

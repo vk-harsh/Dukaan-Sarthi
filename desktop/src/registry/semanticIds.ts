@@ -221,7 +221,7 @@ export const AGENT_ID_TOOLTIPS: Record<AgentId, string> = {
   'voice-orb': 'Click to start voice command',
 
   // Settings
-  'settings-local-mode': 'Enable Local Mode - all AI runs offline',
+  'settings-local-mode': 'Enable Local Mode - statistical BI and local voice run offline',
   'settings-api-key': 'Configure cloud API keys (disabled in Local Mode)',
   'settings-theme': 'Choose light or dark theme',
   'settings-language': 'Set interface language',
