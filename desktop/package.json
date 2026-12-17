@@ -1,7 +1,7 @@
 {
   "name": "dukaan-sarthi-desktop",
   "version": "1.0.0",
-  "description": "Dukaan Sarthi + Asistent - Windows Desktop BI & Copilot",
+  "description": "Dukaan Sarthi + Assistant - Windows Desktop BI & Assistant",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -15,30 +15,30 @@
     "lint": "eslint src --ext ts,tsx"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "axios": "^1.7.2",
+    "clsx": "^2.1.1",
     "echarts": "^5.5.1",
     "echarts-for-react": "^3.0.2",
-    "axios": "^1.7.2",
-    "zustand": "^4.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "react-icons": "^5.2.1",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^2.3.0"
+    "tailwind-merge": "^2.3.0",
+    "zustand": "^4.5.4"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "typescript": "^5.5.2",
-    "vite": "^5.3.1",
-    "electron": "^31.0.2",
-    "electron-builder": "^24.13.3",
-    "tailwindcss": "^3.4.4",
-    "postcss": "^8.4.38",
-    "autoprefixer": "^10.4.19",
-    "eslint": "^8.57.0",
     "@typescript-eslint/eslint-plugin": "^7.13.1",
     "@typescript-eslint/parser": "^7.13.1",
-    "eslint-plugin-react-hooks": "^4.6.2"
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.19",
+    "electron": "^45.8.1",
+    "electron-builder": "^24.13.3",
+    "eslint": "^8.57.0",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "postcss": "^8.4.38",
+    "tailwindcss": "^3.4.4",
+    "typescript": "^5.5.2",
+    "vite": "^5.3.1"
   }
 }

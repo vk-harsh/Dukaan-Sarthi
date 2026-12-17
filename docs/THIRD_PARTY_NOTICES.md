@@ -18,7 +18,7 @@
 | `clsx` | `2.1.1` | MIT | Permissive / Compatible |
 | `echarts` | `5.6.0` | Apache-2.0 | Permissive / Compatible |
 | `echarts-for-react` | `3.1.0` | MIT | Permissive / Compatible |
-| `electron` | `31.7.7` | MIT | Permissive / Compatible |
+| `electron` | `45.8.1` | MIT | Permissive / Compatible |
 | `electron-builder` | `24.13.3` | MIT | Permissive / Compatible |
 | `eslint` | `8.57.1` | MIT | Permissive / Compatible |
 | `eslint-plugin-react-hooks` | `4.6.2` | MIT | Permissive / Compatible |
@@ -48,12 +48,18 @@
 | `anyio` | `4.16.0` | MIT | Permissive / Compatible |
 | `av` | `17.1.0` | BSD-3-Clause | Permissive / Compatible |
 | `backports.asyncio.runner` | `1.2.0` | PSF-2.0 | Permissive / Compatible |
+| `boolean.py` | `5.0` | BSD-2-Clause | Permissive / Compatible |
+| `CacheControl` | `0.15.0` | Apache-2.0 | Permissive / Compatible |
 | `certifi` | `2026.11.20` | MPL-2.0 | Permissive / Compatible |
+| `cffi` | `2.1.1` | MIT-0 | Permissive / Compatible |
+| `charset-normalizer` | `3.5.3` | MIT | Permissive / Compatible |
 | `click` | `8.5.1` | BSD-3-Clause | Permissive / Compatible |
 | `colorama` | `0.4.6` | BSD License | Permissive / Compatible |
 | `coloredlogs` | `15.0.1` | MIT | Permissive / Compatible |
 | `comtypes` | `1.5.0` | MIT | Permissive / Compatible |
+| `cryptography` | `51.0.1` | Apache-2.0 OR BSD-3-Clause | Permissive / Compatible |
 | `ctranslate2` | `4.9.3` | MIT | Permissive / Compatible |
+| `cyclonedx-python-lib` | `11.14.0` | Apache-2.0 | Permissive / Compatible |
 | `defusedxml` | `0.7.1` | PSFL | Permissive / Compatible |
 | `duckdb` | `1.5.6` | MIT License | Permissive / Compatible |
 | `et_xmlfile` | `2.0.0` | MIT | Permissive / Compatible |
@@ -76,20 +82,31 @@
 | `humanfriendly` | `10.1` | MIT | Permissive / Compatible |
 | `idna` | `3.22` | BSD-3-Clause | Permissive / Compatible |
 | `iniconfig` | `2.3.1` | MIT | Permissive / Compatible |
+| `license-expression` | `30.4.4` | Apache-2.0 | Permissive / Compatible |
+| `markdown-it-py` | `4.4.0` | MIT License | Permissive / Compatible |
+| `mdurl` | `0.1.2` | MIT License | Permissive / Compatible |
 | `mpmath` | `1.3.0` | BSD | Permissive / Compatible |
+| `msgpack` | `1.2.4` | Apache-2.0 | Permissive / Compatible |
 | `mss` | `10.2.0` | MIT License Copyright (c) 2013-2026, Mickaël 'Tiger-222' Sch | Permissive / Compatible |
 | `numpy` | `2.2.6` | Copyright (c) 2005-2024, NumPy Developers.  All rights reser | Permissive / Compatible |
 | `ollama` | `0.6.5` | MIT | Permissive / Compatible |
 | `onnxruntime` | `1.23.2` | MIT License | Permissive / Compatible |
 | `openpyxl` | `3.1.5` | MIT | Permissive / Compatible |
 | `opentelemetry-api` | `1.46.1` | Apache-2.0 | Permissive / Compatible |
+| `packageurl-python` | `0.17.6` | MIT | Permissive / Compatible |
 | `packaging` | `26.4` | Apache-2.0 OR BSD-2-Clause | Permissive / Compatible |
 | `pandas` | `2.3.3` | BSD 3-Clause License   Copyright (c) 2008-2011, AQR Capital  | Permissive / Compatible |
 | `pefile` | `2024.8.26` | MIT | Permissive / Compatible |
 | `pillow` | `12.3.0` | MIT-CMU | Permissive / Compatible |
 | `pip` | `26.3.1` | MIT | Permissive / Compatible |
+| `pip-requirements-parser` | `32.0.1` | MIT | Permissive / Compatible |
+| `pip_api` | `0.0.35` | Apache License                         Version 2.0, January  | Permissive / Compatible |
+| `pip_audit` | `2.10.1` | Apache Software License | Permissive / Compatible |
+| `platformdirs` | `4.12.4` | MIT | Permissive / Compatible |
 | `pluggy` | `1.7.0` | MIT | Permissive / Compatible |
 | `protobuf` | `7.37.0` | BSD-3-Clause | Permissive / Compatible |
+| `py-serializable` | `2.2.0` | Apache-2.0 | Permissive / Compatible |
+| `pycparser` | `3.11` | BSD-3-Clause | Permissive / Compatible |
 | `pydantic` | `2.14.4` | MIT | Permissive / Compatible |
 | `pydantic-settings` | `2.15.0` | MIT | Permissive / Compatible |
 | `pydantic_core` | `2.50.5` | MIT | Permissive / Compatible |
@@ -97,6 +114,7 @@
 | `pyinstaller` | `6.22.3` | GPLv2-or-later with a special exception which allows to use  | NOT VERIFIED (restrictive: GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones)) |
 | `pyinstaller-hooks-contrib` | `2026.11` | Apache Software License | Permissive / Compatible |
 | `pynput` | `1.8.2` | LGPLv3 | Permissive / Compatible |
+| `pyparsing` | `3.3.4` | MIT | Permissive / Compatible |
 | `pyreadline3` | `3.5.6` | BSD | Permissive / Compatible |
 | `pytest` | `9.2.0` | MIT | Permissive / Compatible |
 | `pytest-asyncio` | `1.5.0` | Apache-2.0 | Permissive / Compatible |
@@ -109,19 +127,24 @@
 | `pywin32-ctypes` | `0.2.3` | BSD-3-Clause | Permissive / Compatible |
 | `pywinauto` | `0.6.9` | BSD 3-clause | Permissive / Compatible |
 | `PyYAML` | `6.0.5` | MIT | Permissive / Compatible |
-| `setuptools` | `65.5.0` | MIT License | Permissive / Compatible |
+| `requests` | `2.34.2` | Apache-2.0 | Permissive / Compatible |
+| `rich` | `15.0.0` | MIT | Permissive / Compatible |
+| `setuptools` | `81.0.0` | MIT | Permissive / Compatible |
 | `six` | `1.17.0` | MIT | Permissive / Compatible |
+| `sortedcontainers` | `2.4.0` | Apache 2.0 | Permissive / Compatible |
 | `sqlglot` | `30.40.0` | MIT | Permissive / Compatible |
 | `starlette` | `1.7.0` | BSD-3-Clause | Permissive / Compatible |
 | `sympy` | `1.14.0` | BSD | Permissive / Compatible |
 | `tokenizers` | `0.23.3` | Apache Software License | Permissive / Compatible |
 | `tomli` | `2.5.0` | MIT | Permissive / Compatible |
+| `tomli_w` | `1.2.0` | MIT License | Permissive / Compatible |
 | `tqdm` | `4.70.2` | MPL-2.0 AND MIT | Permissive / Compatible |
 | `truststore` | `0.10.5` | MIT | Permissive / Compatible |
 | `typing-inspection` | `0.4.5` | MIT | Permissive / Compatible |
 | `typing_extensions` | `4.16.0` | PSF-2.0 | Permissive / Compatible |
 | `tzdata` | `2026.6` | Apache-2.0 | Permissive / Compatible |
 | `uiautomation` | `2.0.29` | Apache 2.0 | Permissive / Compatible |
+| `urllib3` | `2.8.1` | MIT | Permissive / Compatible |
 | `uvicorn` | `0.54.0` | BSD-3-Clause | Permissive / Compatible |
 | `watchfiles` | `1.3.0` | MIT | Permissive / Compatible |
 | `websockets` | `16.1.1` | BSD-3-Clause | Permissive / Compatible |

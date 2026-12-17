@@ -1,6 +1,7 @@
 """
-Seller Offline Licence Generator (Phase 13 E4).
-Signs a JSON payload with the vendor's Ed25519 private key for activation on a shop PC without internet.
+Seller Offline Licence Generator (Phase 13 E4 / Phase 20 Step 5).
+Signs a canonical JSON payload with the vendor's Ed25519 private key via `cryptography`
+(with `ed25519_pure` fallback) for activation on a shop PC without internet.
 """
 
 import argparse
@@ -13,13 +14,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from capabilities.ed25519_pure import sign
+from capabilities.ed25519_pure import sign as _pure_sign
+
+try:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+except ImportError:
+    Ed25519PrivateKey = None
 
 
 def sign_license_payload(private_seed_hex: str, payload: dict) -> dict:
     sk = bytes.fromhex(private_seed_hex.strip())
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    sig_b64 = base64.b64encode(sign(sk, canonical)).decode("ascii")
+    if Ed25519PrivateKey is not None:
+        sig = Ed25519PrivateKey.from_private_bytes(sk).sign(canonical)
+    else:
+        sig = _pure_sign(sk, canonical)
+    sig_b64 = base64.b64encode(sig).decode("ascii")
     return {"payload": payload, "signature": sig_b64}
 
 

@@ -2,18 +2,180 @@
   "pip_check_ok": true,
   "pip_check_output": "No broken requirements found.",
   "pip_audit": {
-    "status": "NOT VERIFIED",
-    "reason": "pip-audit package not installed in venv"
+    "status": "CHECKED",
+    "vulnerable_packages_count": 3,
+    "vulnerable_packages": [
+      {
+        "name": "filelock",
+        "version": "4.1.0",
+        "vuln_count": 44,
+        "fix_versions": [
+          "4.2.1",
+          "4.2.12",
+          "4.3.0"
+        ]
+      },
+      {
+        "name": "pillow",
+        "version": "12.3.0",
+        "vuln_count": 42,
+        "fix_versions": [
+          "13.0.0"
+        ]
+      },
+      {
+        "name": "setuptools",
+        "version": "81.0.0",
+        "vuln_count": 3,
+        "fix_versions": [
+          "83.0.0",
+          "84.1.0"
+        ]
+      }
+    ]
   },
-  "npm_audit": {
+  "npm_audit_prod_only": {
+    "status": "CHECKED",
+    "metadata": {
+      "info": 0,
+      "low": 0,
+      "moderate": 1,
+      "high": 0,
+      "critical": 0,
+      "total": 1
+    },
+    "key_advisories": {
+      "echarts": {
+        "severity": "moderate",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "echarts",
+          "version": "6.1.0",
+          "isSemVerMajor": true
+        }
+      }
+    }
+  },
+  "npm_audit_full_with_dev": {
     "status": "CHECKED",
     "metadata": {
       "info": 0,
       "low": 0,
       "moderate": 19,
-      "high": 9,
+      "high": 7,
       "critical": 2,
-      "total": 30
+      "total": 28
+    },
+    "key_advisories": {
+      "@typescript-eslint/eslint-plugin": {
+        "severity": "moderate",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "@typescript-eslint/eslint-plugin",
+          "version": "8.76.0",
+          "isSemVerMajor": true
+        }
+      },
+      "@typescript-eslint/parser": {
+        "severity": "moderate",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "@typescript-eslint/parser",
+          "version": "8.76.0",
+          "isSemVerMajor": true
+        }
+      },
+      "app-builder-lib": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "builder-util": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "builder-util-runtime": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "dmg-builder": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "echarts": {
+        "severity": "moderate",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "echarts",
+          "version": "6.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "electron-builder": {
+        "severity": "high",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "electron-builder-squirrel-windows": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": true
+      },
+      "electron-publish": {
+        "severity": "high",
+        "isDirect": false,
+        "fixAvailable": true
+      },
+      "eslint": {
+        "severity": "moderate",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "eslint",
+          "version": "10.17.0",
+          "isSemVerMajor": true
+        }
+      },
+      "tar": {
+        "severity": "critical",
+        "isDirect": false,
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "26.18.0",
+          "isSemVerMajor": true
+        }
+      },
+      "vite": {
+        "severity": "critical",
+        "isDirect": true,
+        "fixAvailable": {
+          "name": "vite",
+          "version": "8.4.4",
+          "isSemVerMajor": true
+        }
+      }
     }
   }
 }

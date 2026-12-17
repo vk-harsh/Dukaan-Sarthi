@@ -265,3 +265,10 @@
   - Authored `docs/HUMAN_GRADING_GUIDE.md`, updated `docs/HUMAN_TODO.md`, and added structural tests in `backend/tests/test_human_grading_tools_step4.py`.
 - **Blocked-on-Human:** Did NOT interactively grade `human_questions.txt` or `human_intents.txt`; marked `BLOCKED-ON-HUMAN` for owner grading on return.
 - **Verified:** Full `pytest backend/tests/` suite.
+
+## Phase 20 Step 5 — Dependency Security, Electron 45 Upgrade & Licence Crypto ADR (`feat/p20-final-hardening`)
+- **Changed:**
+  - Upgraded Electron in `desktop/package.json` from `^31.0.2` to **`^45.8.1`** (ran `npm audit fix`; classified remaining `1` ships-in-app moderate `echarts <6.1.0` advisory vs `27` dev-only build/linter advisories in `docs/SECURITY.md`).
+  - Installed `pip-audit` and `cryptography 51.0.1` (`Apache-2.0 OR BSD-3-Clause`), upgraded `setuptools` to `81.0.0`, updated `backend/requirements.txt` & `requirements.lock.txt`, and extended `scripts/audit_deps.py` to capture both `pip-audit` JSON and `npm audit --omit=dev` vs full `npm audit`. Documented Python 3.10 constraint preventing `filelock >=4.2.1` and `pillow >=13.0.0` upgrades cleanly in `docs/SECURITY.md`.
+  - Evaluated PyInstaller `--onedir` bundling with `cryptography` (`PYINSTALLER_CRYPTOGRAPHY_OK`), authored `docs/adr/0004-licence-crypto.md`, upgraded `capabilities/licensing.py` & `tools/licensing/{keygen,make_license}.py` to use `cryptography` Ed25519 primarily with `ed25519_pure` fallback, and added `backend/tests/test_crypto_rfc8032_step5.py` (all RFC 8032 §7.1 vectors + negative/non-canonical `S >= L` checks across both engines).
+- **Verified:** `npm run lint`, `type-check`, `build:web`, `build:electron`, `scripts/check_electron_security.py`, `scripts/bench_full_app.py` (Electron 45 idle tree `312.3 MiB`, combined `459.0 MiB`), `scripts/audit_deps.py`, `scripts/gen_third_party_notices.py`, and full `pytest`.

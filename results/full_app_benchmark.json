@@ -4,33 +4,33 @@
     "cpu_model": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
     "cpu_cores": 8,
     "installed_ram_gb": 15.84,
-    "available_ram_gb": 6.99,
+    "available_ram_gb": 6.98,
     "disk_type": "SSD"
   },
   "backend_uvicorn": {
     "healthy": true,
-    "cold_startup_ms": 2500.9,
-    "idle_rss_mb": 144.0,
+    "cold_startup_ms": 2507.1,
+    "idle_rss_mb": 146.7,
     "process_count": 2
   },
   "edge_app_shell": {
     "status": "MEASURED",
-    "shell_startup_wait_ms": 2516.6,
-    "edge_tree_rss_mb": 810.6,
-    "edge_process_count": 17,
-    "combined_lite_plus_backend_idle_mb": 954.6
+    "shell_startup_wait_ms": 2504.0,
+    "edge_tree_rss_mb": 792.1,
+    "edge_process_count": 16,
+    "combined_lite_plus_backend_idle_mb": 938.8
   },
   "electron_full_app": {
     "status": "MEASURED",
-    "electron_startup_wait_ms": 3027.2,
-    "electron_idle_tree_rss_mb": 447.4,
+    "electron_startup_wait_ms": 3032.3,
+    "electron_idle_tree_rss_mb": 312.3,
     "electron_process_count": 4,
-    "combined_electron_plus_backend_idle_mb": 591.4,
-    "ingest_100k_ms": 304.6,
-    "backend_after_100k_ingest_mb": 157.3,
-    "combined_after_100k_ingest_mb": 604.6,
-    "forecast_100k_ms": 375.6,
-    "backend_after_forecast_mb": 165.4,
-    "combined_after_forecast_mb": 613.2
+    "combined_electron_plus_backend_idle_mb": 459.0,
+    "ingest_100k_ms": 308.3,
+    "backend_after_100k_ingest_mb": 161.3,
+    "combined_after_100k_ingest_mb": 473.6,
+    "forecast_100k_ms": 391.0,
+    "backend_after_forecast_mb": 165.6,
+    "combined_after_forecast_mb": 478.0
   }
 }

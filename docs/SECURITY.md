@@ -39,3 +39,17 @@
 - **Pairing & Replay Defense:** Pairing URLs carry a high-entropy one-time token (`pair_ttl_s=180s`). Replay or expired tokens return HTTP `401`. Only **one** paired device is permitted (`409 Conflict` for any second device until revoked with *"Phone hatao"* or idle auto-off after `300s`). Failed auth attempts are rate-limited (`429` after 5 failures/minute).
 - **Media & Privacy Caps:** Audio uploads are capped at `1 MiB` (`413`) and `15s` (`400`), validated on container header before parsing, rate-limited at `20 req/min`, never written to disk unless `debug_store_audio=True`, and WRITE intents routed from phone voice never auto-commit without PC confirmation (`requires_pc_confirm=True`).
 - **Windows Firewall & Hotspot:** Private-network firewall rule only (never Public). Supports routerless Phone Hotspot or Windows Mobile Hotspot offline setups (documented in `docs/adr/0003-phone-mic.md`).
+
+## Dependency Vulnerability Audit & Release Classification (Step 5)
+Measured via `pip-audit`, `npm audit --omit=dev`, and full `npm audit` (`results/dependency_audit.json`):
+
+### Electron Shell Upgrade (`31.0.2` -> `45.8.1`)
+- Upgraded `desktop` Electron from `31.0.2` to **`45.8.1`**, resolving two historical high-severity advisories (ASAR integrity bypass / IPC spoofing) and reducing idle Electron 4-process RSS from `447.4 MiB` to `312.3 MiB`. Verified with `npm run lint`, `type-check`, `build:web`, `build:electron`, `scripts/check_electron_security.py` (8/8), and live launch smoke (`scripts/bench_full_app.py`).
+
+### Python Backend (`pip-audit`)
+- Installed `cryptography 51.0.1` (`Apache-2.0 OR BSD-3-Clause`, ADR `0004-licence-crypto.md`) and upgraded `setuptools` to `81.0.0`.
+- Remaining `pip-audit` items on Python 3.10.11 (`results/dependency_audit.json`): `filelock 4.1.0` (shipped transitive dep of `huggingface_hub` — fix `4.2.1+` requires Python `>=3.11`) and `pillow 12.3.0` (fix `13.0.0` requires Python `>=3.11`). Both are tracked for a Python 3.11/3.12 runtime upgrade on a supported interpreter.
+
+### Node / Electron (`npm audit --omit=dev` vs Full `npm audit`)
+- **Ships in App (`npm audit --omit=dev`):** **`1` moderate** advisory (`echarts < 6.1.0` DOM/tooltip XSS when rendering untrusted strings, mitigated offline by numeric datasets & strict React JSX escaping; breaking major `6.x` deferred to keep `echarts-for-react` peer compatibility).
+- **Dev-Only (`npm audit` devDependencies, never shipped in installers):** **`27` advisories** (`vite@5` / `esbuild` local dev server, `electron-builder@24` / `tar` / `glob` packaging tools, `eslint@8` / `@typescript-eslint@7` linters). None execute inside customer builds.

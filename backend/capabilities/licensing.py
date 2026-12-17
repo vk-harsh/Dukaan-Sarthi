@@ -17,7 +17,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from capabilities.ed25519_pure import verify as ed25519_verify
+from capabilities.ed25519_pure import L as _ED25519_L, verify as ed25519_pure_verify
+
+try:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey as _CryptoEd25519Pub
+except ImportError:
+    _CryptoEd25519Pub = None
+
+
+def verify_ed25519_signature(pk_bytes: bytes, msg_bytes: bytes, sig_bytes: bytes) -> bool:
+    """
+    Verify Ed25519 signature using vetted `cryptography` (OpenSSL/Rust) when available,
+    enforcing canonical scalar S < L and falling back to tested `ed25519_pure` if needed.
+    """
+    if len(pk_bytes) != 32 or len(sig_bytes) != 64:
+        return False
+    if int.from_bytes(sig_bytes[32:], "little") >= _ED25519_L:
+        return False
+    if _CryptoEd25519Pub is not None:
+        try:
+            _CryptoEd25519Pub.from_public_bytes(pk_bytes).verify(sig_bytes, msg_bytes)
+            return True
+        except Exception:
+            return False
+    return ed25519_pure_verify(pk_bytes, msg_bytes, sig_bytes)
 
 # Public verification key (hex) for vendor-issued offline licences; private key lives outside git.
 EMBEDDED_VENDOR_PUBLIC_KEY_HEX = "ada422067a99dff6aa71aa2c2486a2c795096ef336f504a6aaa5449bf04f8bd5"
@@ -90,7 +113,7 @@ def verify_offline_license(
         pk_bytes = bytes.fromhex((public_key_hex or EMBEDDED_VENDOR_PUBLIC_KEY_HEX).strip())
         sig_bytes = base64.b64decode(sig_b64.encode("ascii"))
         msg_bytes = _canonical_payload_bytes(payload)
-        if not ed25519_verify(pk_bytes, msg_bytes, sig_bytes):
+        if not verify_ed25519_signature(pk_bytes, msg_bytes, sig_bytes):
             return LicenseStatus(valid=False, plan="lite", reason="Licence signature invalid or file tampered; fallen back to Lite.")
     except Exception:
         return LicenseStatus(valid=False, plan="lite", reason="Corrupted licence signature encoding; using Lite.")
