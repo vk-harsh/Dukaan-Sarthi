@@ -55,3 +55,14 @@
   - `.\backend\.venv\Scripts\python.exe scripts\eval_forecast.py` -> 3-month holdout (`2026-10, 2026-11, 2026-12` on `supermart_2yr_sales.csv`): `seasonal_naive` WAPE `71.04%`, `blended_seasonal` `80.63%`, `moving_avg_3m` `121.89%`; appended to `docs/EVAL.md`.
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `69 passed, 2 warnings in 22.16s`.
 - **Not verified:** Evaluation on real non-synthetic kirana store multi-year data (only synthetic `supermart_2yr_sales.csv` tested).
+
+## Phase 5 — Udhaar Risk (`feat/p5-udhaar-risk`)
+- **Changed:**
+  - Added `udhaar_risk(table_name)` in `ml_engine.py` + `GET /api/ml/udhaar/{table_name}` in `main.py` with transparent `0-100` scoring (delay + frequency + amount), `"kyun"` explanations, overdue buckets (`0-15`, `15-30`, `30+` days), 30-day cash-in estimate, and 3-tone WhatsApp review templates (`friendly`, `firm`, `final`, never auto-sent).
+  - Updated `to_json_safe` in `ingestion.py` to preserve nested dicts/lists.
+  - Wired **Udhaar Risk** pill in `useApi.ts`, `App.tsx`, and `Dashboard.tsx`.
+  - Created `backend/tests/test_udhaar_risk.py`.
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `70 passed, 2 warnings in 24.26s`.
+  - `npm run type-check` -> exited with code `0`.
+- **Not verified:** Supervised default-prediction classifier (not trained because synthetic demo data has no real default labels, documented in `scoring_note`).

@@ -547,6 +547,29 @@ export function App() {
     }
   };
 
+  const handleRunUdhaar = async () => {
+    if (!selectedTable) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await mlApi.getUdhaar(selectedTable);
+      setPricingData(null);
+      setSql('-- Customer Udhaar Risk & 30-Day Cash-In Estimate');
+      setExecutionMs(5);
+      setQueryRows(res.customers);
+      setQuestion('Udhaar risk & overdue buckets');
+      setInterpretedAs('Transparent Udhaar risk score (0-100) + overdue buckets');
+      const ins = await insightsApi.generateInsights(res.customers, 'Udhaar risk score', 'INR', 'none');
+      setChartSpec(ins.chart_spec);
+      setKpiCards(ins.kpi_cards);
+      setInsights([res.summary, res.scoring_note, ...ins.insights]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Udhaar risk analysis failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const appendMessage = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
 
   const handleSendChat = async (message: string) => {
@@ -798,6 +821,7 @@ export function App() {
             onRunFestivals={handleRunFestivals}
             onRunClearance={handleRunClearance}
             onRunGST={handleRunGST}
+            onRunUdhaar={handleRunUdhaar}
           />
         )}
 

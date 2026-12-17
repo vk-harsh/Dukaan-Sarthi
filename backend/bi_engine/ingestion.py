@@ -54,6 +54,10 @@ def to_json_safe(value: Any) -> Any:
             return None
     except Exception:
         pass
+    if isinstance(value, dict):
+        return {str(k): to_json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [to_json_safe(v) for v in value]
     if hasattr(value, "item"):
         return to_json_safe(value.item())
     return str(value)

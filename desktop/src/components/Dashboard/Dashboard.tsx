@@ -73,6 +73,7 @@ export interface DashboardProps {
   onRunFestivals?: () => Promise<void>;
   onRunClearance?: () => Promise<void>;
   onRunGST?: () => Promise<void>;
+  onRunUdhaar?: () => Promise<void>;
 }
 
 const SAMPLE_LABELS: Record<string, string> = {
@@ -130,6 +131,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onRunFestivals,
   onRunClearance,
   onRunGST,
+  onRunUdhaar,
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [chartOverride, setChartOverride] = useState<'auto' | 'bar' | 'line' | 'pie'>('auto');
@@ -637,6 +639,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 className="rounded-full border border-brand-500/40 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-500/20 dark:text-brand-300 transition-colors disabled:opacity-50"
               >
                 GST Slab Report
+              </button>
+            )}
+            {onRunUdhaar && (
+              <button
+                type="button"
+                disabled={loading || !selectedTable}
+                onClick={() => void onRunUdhaar()}
+                className="rounded-full border border-brand-500/40 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-500/20 dark:text-brand-300 transition-colors disabled:opacity-50"
+              >
+                Udhaar Risk
               </button>
             )}
           </div>

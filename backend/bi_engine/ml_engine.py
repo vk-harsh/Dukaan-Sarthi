@@ -899,6 +899,118 @@ class LocalMLEngine:
             "summary": f"GST Report: ₹{total_gst:,.2f} total GST (CGST ₹{total_gst / 2:,.2f} + SGST ₹{total_gst / 2:,.2f}) across ₹{total_gross:,.2f} gross sales.",
         }
 
+    def udhaar_risk(self, table_name: str) -> Dict[str, Any]:
+        """
+        Transparent customer udhaar risk scoring, overdue buckets (0-15, 15-30, 30+ days),
+        30-day cash-in estimate, and 3-tone WhatsApp review templates (never auto-sends).
+        """
+        df, m = self._load_df(table_name)
+        if df.empty or not (m["due_days"] or m["due_amount"] or m["payment_status"]):
+            return {
+                "customers": [],
+                "buckets": {"0_15": {"count": 0, "amount": 0.0}, "15_30": {"count": 0, "amount": 0.0}, "30_plus": {"count": 0, "amount": 0.0}},
+                "estimated_30d_cash_in": 0.0,
+                "scoring_note": "No due/overdue columns found in this dataset.",
+                "summary": "Dataset does not contain udhaar/overdue columns.",
+            }
+
+        party_col = m["customer"] or m["product"]
+        buckets = {
+            "0_15": {"count": 0, "amount": 0.0},
+            "15_30": {"count": 0, "amount": 0.0},
+            "30_plus": {"count": 0, "amount": 0.0},
+        }
+
+        pending_mask = pd.Series(False, index=df.index)
+        if m["payment_status"]:
+            st = df[m["payment_status"]].astype(str).str.lower()
+            pending_mask = pending_mask | st.str.contains("pending|overdue|unpaid|due|credit", na=False)
+        if m["due_days"]:
+            pending_mask = pending_mask | (df[m["due_days"]].fillna(0) > 0)
+        if m["due_amount"]:
+            pending_mask = pending_mask | (df[m["due_amount"]].fillna(0) > 0)
+
+        due_df = df[pending_mask].copy()
+        for _, row in due_df.iterrows():
+            d = int(row[m["due_days"]]) if (m["due_days"] and pd.notna(row[m["due_days"]])) else 0
+            amt = float(row[m["due_amount"]]) if (m["due_amount"] and pd.notna(row[m["due_amount"]])) else (
+                float(row[m["amount"]]) if (m["amount"] and pd.notna(row[m["amount"]])) else 0.0
+            )
+            if d <= 15:
+                buckets["0_15"]["count"] += 1
+                buckets["0_15"]["amount"] = round(buckets["0_15"]["amount"] + amt, 2)
+            elif d <= 30:
+                buckets["15_30"]["count"] += 1
+                buckets["15_30"]["amount"] = round(buckets["15_30"]["amount"] + amt, 2)
+            else:
+                buckets["30_plus"]["count"] += 1
+                buckets["30_plus"]["amount"] = round(buckets["30_plus"]["amount"] + amt, 2)
+
+        est_30d = round(
+            0.85 * buckets["0_15"]["amount"] + 0.60 * buckets["15_30"]["amount"] + 0.30 * buckets["30_plus"]["amount"],
+            2,
+        )
+
+        customers: List[Dict[str, Any]] = []
+        if party_col:
+            for party, grp in df.groupby(party_col):
+                total_bills = int(len(grp))
+                p_due = grp.loc[grp.index.isin(due_df.index)]
+                if p_due.empty:
+                    continue
+                due_bills = int(len(p_due))
+                freq_pct = round(due_bills / max(1, total_bills) * 100.0, 1)
+                delays = p_due[m["due_days"]].fillna(0).astype(float) if m["due_days"] else pd.Series([0.0])
+                avg_delay = round(float(delays.mean()), 1)
+                max_delay = int(delays.max())
+                due_amt = float(p_due[m["due_amount"]].fillna(0).sum()) if m["due_amount"] else (
+                    float(p_due[m["amount"]].fillna(0).sum()) if m["amount"] else 0.0
+                )
+
+                # Transparent 0-100 risk score from delay, amount, and frequency
+                delay_pts = min(45.0, max_delay * 0.9)
+                freq_pts = min(30.0, freq_pct * 0.4)
+                amt_pts = min(25.0, due_amt / 400.0)
+                score = round(min(100.0, delay_pts + freq_pts + amt_pts), 1)
+                tier = "Critical" if score >= 75 else "High" if score >= 50 else "Medium" if score >= 25 else "Low"
+
+                inv_ref = str(p_due[m["invoice"]].iloc[0]) if (m["invoice"] and pd.notna(p_due[m["invoice"]].iloc[0])) else "Pending Bills"
+                msg_friendly = f"Namaste {party} ji, Dukaan Sarthi se gentle reminder: aapke {due_bills} bill ({inv_ref}) par ₹{due_amt:,.0f} ({max_delay} din) pending hai. Jab suvidha ho clear kar dein. Dhanyavaad!"
+                msg_firm = f"Namaste {party} ji, Dukaan Sarthi reminder: ₹{due_amt:,.0f} ({inv_ref}) {max_delay} din se overdue hai. Kripya is hafte payment clear karein."
+                msg_final = f"Urgent Notice — {party} ji: ₹{due_amt:,.0f} ({inv_ref}) {max_delay} din se pending hai. Aaj payment confirm karein, warna aage credit bill rokna padega."
+
+                customers.append({
+                    "party": str(party),
+                    "total_bills": total_bills,
+                    "overdue_bills": due_bills,
+                    "overdue_frequency_pct": freq_pct,
+                    "avg_delay_days": avg_delay,
+                    "max_days_overdue": max_delay,
+                    "total_due_amount": round(due_amt, 2),
+                    "risk_score": score,
+                    "risk_tier": tier,
+                    "kyun": (
+                        f"Score {score}/100 ({tier}): max overdue {max_delay} din (avg {avg_delay}d), "
+                        f"overdue frequency {freq_pct}% ({due_bills}/{total_bills} bills), total due ₹{due_amt:,.2f}."
+                    ),
+                    "whatsapp_templates": {
+                        "friendly": {"message": msg_friendly, "url": f"https://wa.me/?text={quote(msg_friendly)}"},
+                        "firm": {"message": msg_firm, "url": f"https://wa.me/?text={quote(msg_firm)}"},
+                        "final": {"message": msg_final, "url": f"https://wa.me/?text={quote(msg_final)}"},
+                    },
+                })
+            customers.sort(key=lambda c: (c["risk_score"], c["total_due_amount"]), reverse=True)
+
+        total_due = round(sum(b["amount"] for b in buckets.values()), 2)
+        return {
+            "customers": normalize_records(customers[:20]),
+            "buckets": buckets,
+            "total_overdue_amount": total_due,
+            "estimated_30d_cash_in": est_30d,
+            "scoring_note": "Transparent rule-based score (delay + frequency + amount). Synthetic demo data has no real default labels for supervised training.",
+            "summary": f"Udhaar Risk: ₹{total_due:,.2f} overdue across {sum(b['count'] for b in buckets.values())} bills; estimated 30-day cash-in ₹{est_30d:,.2f}.",
+        }
+
 
 def create_ml_engine(ingestion: DataIngestionSkill) -> LocalMLEngine:
     return LocalMLEngine(ingestion)

@@ -523,6 +523,14 @@ async def ml_gst(table_name: str):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/ml/udhaar/{table_name}")
+async def ml_udhaar(table_name: str):
+    try:
+        return {"success": True, **ml_engine.udhaar_risk(table_name)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.post("/api/insights", response_model=Dict[str, Any])
 async def generate_insights(request: InsightRequest):
     try:

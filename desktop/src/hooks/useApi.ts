@@ -476,5 +476,17 @@ export function useML() {
     );
   }, [request]);
 
-  return { getAlerts, forecast, getPricing, getSegments, getBasket, getFestivals, getClearance, getGST };
+  const getUdhaar = useCallback(async (tableName: string) => {
+    return request<{
+      success: boolean;
+      customers: Array<Record<string, unknown>>;
+      buckets: Record<string, { count: number; amount: number }>;
+      total_overdue_amount: number;
+      estimated_30d_cash_in: number;
+      scoring_note: string;
+      summary: string;
+    }>('get', `/api/ml/udhaar/${encodeURIComponent(tableName)}`);
+  }, [request]);
+
+  return { getAlerts, forecast, getPricing, getSegments, getBasket, getFestivals, getClearance, getGST, getUdhaar };
 }
