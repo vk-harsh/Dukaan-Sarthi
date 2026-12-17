@@ -59,6 +59,13 @@ export function App() {
   const [interpretedAs, setInterpretedAs] = useState<string | null>(null);
   const [dataPeriod, setDataPeriod] = useState<string | null>(null);
   const [healthReport, setHealthReport] = useState<ImportHealthReport | null>(null);
+  const [explainData, setExplainData] = useState<{
+    tables: string[];
+    steps: Array<{ step: string; hinglish: string; english: string }>;
+    line_explanations: Array<{ clause: string; sql_fragment: string; hinglish: string; english: string }>;
+    summary_hinglish: string;
+    summary_english: string;
+  } | null>(null);
 
   const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>('guide');
   const [localMode, setLocalModeState] = useState(true);
@@ -251,6 +258,7 @@ export function App() {
     setInterpretedAs(null);
     setDataPeriod(null);
     setPricingData(null);
+    setExplainData(null);
   };
 
   const runQuestion = async (overrideQuestion?: string) => {
@@ -269,6 +277,7 @@ export function App() {
       setQueryRows(res.rows);
       setInterpretedAs(res.interpreted_as ?? null);
       setDataPeriod(res.data_period ?? null);
+      setExplainData(null);
       const ins = await insightsApi.generateInsights(res.rows, q, 'INR', 'none');
       setChartSpec(ins.chart_spec);
       setKpiCards(ins.kpi_cards);
@@ -360,6 +369,16 @@ export function App() {
       setError(err instanceof Error ? err.message : 'Export failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSamjhao = async () => {
+    if (!sql || sql.trim().startsWith('--')) return;
+    try {
+      const res = await nlApi.explainSQL(sql);
+      setExplainData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Explain failed');
     }
   };
 
@@ -597,6 +616,7 @@ export function App() {
           else if (res.fast_path_action === 'export csv') await handleExport('csv');
           else if (res.fast_path_action === 'refresh') await refreshTables();
           else if (res.fast_path_action === 'home') setActiveView('dashboard');
+          else if (res.fast_path_action === 'samjhao') await handleSamjhao();
           appendMessage({
             id: `a-${Date.now()}`,
             sender: 'asistent',
@@ -769,6 +789,8 @@ export function App() {
             interpretedAs={interpretedAs}
             dataPeriod={dataPeriod}
             healthReport={healthReport}
+            explainData={explainData}
+            onSamjhao={handleSamjhao}
             onRunForecast={handleRunForecast}
             onRunPricing={handleRunPricing}
             onRunSegments={handleRunSegments}

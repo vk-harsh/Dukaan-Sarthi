@@ -58,6 +58,14 @@ export interface DashboardProps {
   interpretedAs?: string | null;
   dataPeriod?: string | null;
   healthReport?: ImportHealthReport | null;
+  explainData?: {
+    tables: string[];
+    steps: Array<{ step: string; hinglish: string; english: string }>;
+    line_explanations: Array<{ clause: string; sql_fragment: string; hinglish: string; english: string }>;
+    summary_hinglish: string;
+    summary_english: string;
+  } | null;
+  onSamjhao?: () => Promise<void>;
   onRunForecast?: (targetMonth?: number) => Promise<void>;
   onRunPricing?: () => Promise<void>;
   onRunSegments?: () => Promise<void>;
@@ -113,6 +121,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   interpretedAs,
   dataPeriod,
   healthReport,
+  explainData,
+  onSamjhao,
   onRunForecast,
   onRunPricing,
   onRunSegments,
@@ -356,6 +366,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <span className="uppercase text-[10px] opacity-80">{alert.severity}</span>
                     </div>
                     <p className="opacity-90 leading-relaxed">{alert.detail}</p>
+                    {alert.kyun && (
+                      <p className="text-[11px] opacity-80 italic">
+                        <span className="font-semibold not-italic">Kyun?</span> {alert.kyun}
+                      </p>
+                    )}
                   </div>
                 );
               })}
@@ -632,9 +647,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <button type="button" onClick={() => setShowSql((s) => !s)} className="hover:text-slate-800 dark:hover:text-surface-200 font-medium">
                   {showSql ? 'Hide Query Details' : 'View Query Details'}
                 </button>
-                {executionMs !== null && <span className="badge-success">Verified · {executionMs} ms</span>}
+                <div className="flex items-center gap-2">
+                  {onSamjhao && !sql.trim().startsWith('--') && (
+                    <button
+                      type="button"
+                      data-agent-id="samjhao-btn"
+                      onClick={() => void onSamjhao()}
+                      className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-500/20 dark:text-brand-300"
+                    >
+                      Samjhao (Why?)
+                    </button>
+                  )}
+                  {executionMs !== null && <span className="badge-success">Verified · {executionMs} ms</span>}
+                </div>
               </div>
               {showSql && <code className="block font-mono text-xs text-blue-700 dark:text-brand-400 break-all">{sql}</code>}
+              {explainData && (
+                <div data-agent-id="samjhao-panel" className="mt-2.5 rounded-lg border border-blue-200 bg-white/80 p-3 text-xs space-y-1.5 dark:border-blue-500/30 dark:bg-surface-900/80">
+                  <div className="font-semibold text-brand-700 dark:text-brand-300">
+                    Samjhao — Step-by-Step Explanation ({explainData.tables.join(', ')}):
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-700 dark:text-surface-300">
+                    {explainData.line_explanations.map((le, idx) => (
+                      <li key={idx}>
+                        <span className="font-mono font-semibold text-brand-600 dark:text-brand-400">{le.clause}:</span>{' '}
+                        {le.hinglish} <span className="opacity-75">({le.english})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
@@ -850,7 +892,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <td className="text-[11px] text-slate-600 dark:text-surface-400">{s.mrp_note || (s.mrp ? `MRP ₹${s.mrp}` : '—')}</td>
                     <td>{s.demand_growth_pct > 0 ? `+${s.demand_growth_pct}%` : `${s.demand_growth_pct}%`}</td>
                     <td>{s.days_of_supply !== null ? `${s.days_of_supply}d` : '—'}</td>
-                    <td className="max-w-xs">{s.reason}</td>
+                    <td className="max-w-xs">
+                      <div>{s.reason}</div>
+                      {s.kyun && <div className="text-[10px] text-brand-700 dark:text-brand-300 mt-0.5">Kyun? {s.kyun}</div>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

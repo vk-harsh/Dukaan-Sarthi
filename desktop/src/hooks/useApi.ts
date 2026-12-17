@@ -130,7 +130,18 @@ export function useNLToSQL() {
     return request<{ success: boolean; sql: string; rows: Record<string, unknown>[] }>('post', '/api/query', { sql });
   }, [request]);
 
-  return { generateSQL, executeQuery };
+  const explainSQL = useCallback(async (sql: string) => {
+    return request<{
+      success: boolean;
+      tables: string[];
+      steps: Array<{ step: string; hinglish: string; english: string }>;
+      line_explanations: Array<{ clause: string; sql_fragment: string; hinglish: string; english: string }>;
+      summary_hinglish: string;
+      summary_english: string;
+    }>('post', '/api/explain', { sql });
+  }, [request]);
+
+  return { generateSQL, executeQuery, explainSQL };
 }
 
 export function useInsights() {
@@ -317,6 +328,7 @@ export interface MLAlert {
   title: string;
   detail: string;
   product: string;
+  kyun?: string;
 }
 
 export interface MLReorderSuggestion {
@@ -392,6 +404,7 @@ export interface MLPricingSuggestion {
   days_of_supply: number | null;
   current_stock: number | null;
   reason: string;
+  kyun?: string;
 }
 
 export interface MLPricingResponse {

@@ -23,3 +23,14 @@
     - `GET /api/ml/alerts`: median `49.87 ms`, p95 `58.45 ms`.
     - `GET /api/ml/pricing`: median `81.48 ms`, p95 `90.60 ms`.
 - **Not verified:** Live `build:web` / Electron runtime visual check in this phase (deferred to final verification).
+
+## Phase 2 — Explainability (`Samjhao` & `Kyun?`) (`feat/p2-explainability`)
+- **Changed:**
+  - Added deterministic SQLGlot AST explainer `explain_sql(sql)` in `nl_to_sql.py` + `POST /api/explain` in `main.py` (returns tables, steps, and clause-by-clause Hinglish + English explanations with zero LLM invention).
+  - Added `samjhao` voice fast-path in `voice.py` and wired the **Samjhao (Why?)** button + explanation panel into `useApi.ts`, `App.tsx`, and `Dashboard.tsx`.
+  - Added `"kyun"` reasons using exact computed numbers on every alert, reorder suggestion, forecast prediction, and pricing suggestion in `ml_engine.py`, displayed in `Dashboard.tsx`.
+  - Created `backend/tests/test_explainability.py` covering 20 SQL queries, exact numeric `"kyun"` assertions, `/api/explain`, and voice fast-path.
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `67 passed, 2 warnings in 82.52s`.
+  - `npm run type-check` -> exited with code `0`.
+- **Not verified:** Live spoken voice `"Samjhao"` audio roundtrip in Electron UI (tested via `_match_fast_path` unit test).

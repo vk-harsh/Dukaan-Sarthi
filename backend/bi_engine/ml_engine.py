@@ -167,14 +167,24 @@ class LocalMLEngine:
                 pred_amt = max(1.0, recent_amt + 0.5 * slope_amt)
                 confidence = 0.60
 
+            pred_u = round(pred_qty, 1)
+            seas_u = round(seasonal_qty, 1)
+            rec_u = round(recent_qty, 1)
+            conf_pct = round(confidence * 100, 1)
+            kyun = (
+                f"Pichle saal isi mahine avg {seas_u} units bika, recent 3M avg {rec_u} units -> forecast {pred_u} units ({conf_pct}% confidence)."
+                if has_seasonality
+                else f"Recent 3M avg {rec_u} units aur trend ke hisaab se forecast {pred_u} units ({conf_pct}% confidence)."
+            )
             predictions.append({
                 "product_name": str(prod),
-                "predicted_units": round(pred_qty, 1),
+                "predicted_units": pred_u,
                 "predicted_sales": round(pred_amt, 2),
-                "seasonal_avg_units": round(seasonal_qty, 1),
-                "recent_3m_avg_units": round(recent_qty, 1),
-                "confidence_pct": round(confidence * 100, 1),
+                "seasonal_avg_units": seas_u,
+                "recent_3m_avg_units": rec_u,
+                "confidence_pct": conf_pct,
                 "used_prior_year_seasonality": has_seasonality,
+                "kyun": kyun,
             })
 
         predictions.sort(key=lambda r: (r["predicted_sales"], r["predicted_units"]), reverse=True)
@@ -227,12 +237,14 @@ class LocalMLEngine:
                 suggested_order = max(10, int(math.ceil(daily_vel * 21 - cur_stock)))  # 21-day cover
 
                 if cur_stock <= 0:
+                    kyun_stock = f"Stock 0 units bacha hai aur roz ~{daily_vel:.1f} units bikte hain, isliye {suggested_order} units reorder zaroori hai."
                     alerts.append({
                         "severity": "critical",
                         "category": "out_of_stock",
                         "title": f"Out of Stock: {prod}",
                         "detail": f"0 units left (sells ~{daily_vel:.1f}/day). Suggested reorder: {suggested_order} units.",
                         "product": str(prod),
+                        "kyun": kyun_stock,
                     })
                     reorder_suggestions.append({
                         "product_name": str(prod),
@@ -241,15 +253,18 @@ class LocalMLEngine:
                         "days_until_stockout": 0.0,
                         "recommended_reorder_qty": suggested_order,
                         "urgency": "critical",
+                        "kyun": kyun_stock,
                     })
                 elif cur_stock <= reorder_lvl or days_left <= 7.0:
                     sev = "high" if days_left <= 4.0 or cur_stock <= 5 else "medium"
+                    kyun_low = f"Stock {days_left} din ka bacha hai ({int(cur_stock)} units, ~{daily_vel:.1f}/day), isliye {suggested_order} units reorder karein."
                     alerts.append({
                         "severity": sev,
                         "category": "low_stock",
                         "title": f"Low Stock Warning: {prod}",
                         "detail": f"{int(cur_stock)} units left (~{days_left} days supply). Reorder {suggested_order} units.",
                         "product": str(prod),
+                        "kyun": kyun_low,
                     })
                     reorder_suggestions.append({
                         "product_name": str(prod),
@@ -258,6 +273,7 @@ class LocalMLEngine:
                         "days_until_stockout": days_left,
                         "recommended_reorder_qty": suggested_order,
                         "urgency": sev,
+                        "kyun": kyun_low,
                     })
 
         # B. Long-Overdue / Pending Payments
@@ -308,6 +324,7 @@ class LocalMLEngine:
                     "title": f"Overdue Payments ({len(overdue_payments)} bills, ₹{total_due:,.2f})",
                     "detail": f"Longest pending: {max_days} days ({top_party}). Follow up for collection.",
                     "product": top_party,
+                    "kyun": f"{len(overdue_payments)} bills par ₹{total_due:,.2f} pending hai; sabse purana {max_days} din ({top_party}) se ruka hai.",
                 })
 
         # C. Margin / Anomaly Alerts
@@ -323,6 +340,7 @@ class LocalMLEngine:
                         "title": f"Sales Spike Anomaly ({len(outliers)} transactions)",
                         "detail": f"Unusually high bills detected (>3σ above avg ₹{amt_s.mean():,.0f}). Verify pricing/quantities.",
                         "product": str(outliers.iloc[0][m["product"]]),
+                        "kyun": f"{len(outliers)} bills average ₹{amt_s.mean():,.0f} se 3x std-dev zyada hain.",
                     })
 
         sev_rank = {"critical": 0, "high": 1, "medium": 2}
@@ -508,6 +526,11 @@ class LocalMLEngine:
                 "days_of_supply": round(dos, 1) if p["current_stock"] is not None else None,
                 "current_stock": int(p["current_stock"]) if p["current_stock"] is not None else None,
                 "reason": reason,
+                "kyun": (
+                    f"Bikri {vel:.2f}/day ({growth:+.1f}% trend) aur stock ~{dos:.1f} din ka hai, isliye {action} ({pct:+.1f}%)."
+                    if p["current_stock"] is not None
+                    else f"Bikri {vel:.2f}/day ({growth:+.1f}% trend) ke hisaab se {action} ({pct:+.1f}%)."
+                ),
             })
 
         # Sort actionable recommendations (increase/decrease) before hold

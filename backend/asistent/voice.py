@@ -71,6 +71,7 @@ class VoiceCommandSkill:
         r"^(एक्सेल|एक्सेल सेव)$": "export excel",
         r"^(वापस|पीछे जाओ)$": "back",
         r"^(होम|डैशबोर्ड)$": "home",
+        r"^(samjhao|samjhao ye|explain|explain this|samjha do|समझाओ)$": "samjhao",
     }
 
     def __init__(

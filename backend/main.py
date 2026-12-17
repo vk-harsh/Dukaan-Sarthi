@@ -250,6 +250,10 @@ class LocalModeRequest(BaseModel):
     enabled: bool
 
 
+class ExplainRequest(BaseModel):
+    sql: str
+
+
 class ForecastRequest(BaseModel):
     table_name: str
     target_month: Optional[int] = None
@@ -378,6 +382,17 @@ async def get_table_schema(table_name: str):
         return {"schema": ingestion_skill.get_table_schema(table_name)}
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/api/explain", response_model=Dict[str, Any])
+async def explain_sql_endpoint(request: ExplainRequest):
+    try:
+        nl_to_sql_skill._validate_sql(request.sql)
+        return {"success": True, **nl_to_sql_skill.explain_sql(request.sql)}
+    except SQLValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/nl2sql", response_model=Dict[str, Any])

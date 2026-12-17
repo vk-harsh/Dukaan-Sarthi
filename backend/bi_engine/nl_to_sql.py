@@ -698,6 +698,133 @@ Corrected SQL:"""
             return "Last Month"
         return None
 
+    def explain_sql(self, sql: str) -> Dict[str, Any]:
+        """
+        Deterministically explain a verified DuckDB SELECT query in Hinglish & English
+        using SQLGlot AST inspection (zero LLM invention).
+        """
+        parsed = sqlglot.parse_one(sql, read="duckdb")
+        tables = [t.name for t in parsed.find_all(exp.Table) if t.name]
+        tables_str = ", ".join(dict.fromkeys(tables)) or "table"
+
+        steps: List[Dict[str, str]] = []
+        line_explanations: List[Dict[str, str]] = []
+
+        # 1. Source table
+        steps.append({
+            "step": "Source Table",
+            "hinglish": f"'{tables_str}' table se data liya gaya.",
+            "english": f"Read data from table '{tables_str}'.",
+        })
+        line_explanations.append({
+            "clause": "FROM",
+            "sql_fragment": f"FROM {tables_str}",
+            "hinglish": f"Data source: '{tables_str}'.",
+            "english": f"Reads rows from '{tables_str}'.",
+        })
+
+        # 2. Filter (WHERE)
+        where_node = parsed.args.get("where")
+        if where_node is not None:
+            w_sql = where_node.this.sql(dialect="duckdb")
+            steps.append({
+                "step": "Filter",
+                "hinglish": f"Sirf woh records rakhe gaye jahan {w_sql} match hota hai.",
+                "english": f"Filtered rows where {w_sql}.",
+            })
+            line_explanations.append({
+                "clause": "WHERE",
+                "sql_fragment": f"WHERE {w_sql}",
+                "hinglish": f"Condition lagayi: {w_sql}.",
+                "english": f"Keeps only rows matching {w_sql}.",
+            })
+
+        # 3. Group (GROUP BY)
+        group_node = parsed.args.get("group")
+        if group_node is not None:
+            g_cols = ", ".join(g.sql(dialect="duckdb") for g in group_node.expressions)
+            steps.append({
+                "step": "Group",
+                "hinglish": f"Records ko '{g_cols}' ke hisaab se group kiya gaya.",
+                "english": f"Grouped records by {g_cols}.",
+            })
+            line_explanations.append({
+                "clause": "GROUP BY",
+                "sql_fragment": f"GROUP BY {g_cols}",
+                "hinglish": f"Har unique '{g_cols}' ka alag group banaya.",
+                "english": f"Aggregates rows per {g_cols}.",
+            })
+
+        # 4. Select / Calculations
+        sel_exprs = [e.sql(dialect="duckdb") for e in parsed.expressions] if hasattr(parsed, "expressions") else []
+        agg_names = []
+        for expr in (parsed.expressions if hasattr(parsed, "expressions") else []):
+            for fn in expr.find_all((exp.Sum, exp.Avg, exp.Count, exp.Min, exp.Max)):
+                agg_names.append(fn.key.upper())
+        sel_preview = ", ".join(sel_exprs[:6])
+        if agg_names:
+            uniq_aggs = ", ".join(dict.fromkeys(agg_names))
+            steps.append({
+                "step": "Calculate",
+                "hinglish": f"Har group par {uniq_aggs} calculate kiya gaya ({sel_preview}).",
+                "english": f"Computed {uniq_aggs} ({sel_preview}).",
+            })
+        else:
+            steps.append({
+                "step": "Columns",
+                "hinglish": f"Columns dikhaye gaye: {sel_preview}.",
+                "english": f"Selected columns: {sel_preview}.",
+            })
+        line_explanations.append({
+            "clause": "SELECT",
+            "sql_fragment": f"SELECT {sel_preview}",
+            "hinglish": f"Output columns: {sel_preview}.",
+            "english": f"Outputs {sel_preview}.",
+        })
+
+        # 5. Sort (ORDER BY)
+        order_node = parsed.args.get("order")
+        if order_node is not None:
+            o_sql = ", ".join(o.sql(dialect="duckdb") for o in order_node.expressions)
+            desc = "DESC" in o_sql.upper()
+            steps.append({
+                "step": "Sort",
+                "hinglish": f"Results ko '{o_sql}' ke hisaab se {'bade se chhote' if desc else 'chhote se bade'} order mein lagaya.",
+                "english": f"Sorted results by {o_sql} ({'highest first' if desc else 'lowest first'}).",
+            })
+            line_explanations.append({
+                "clause": "ORDER BY",
+                "sql_fragment": f"ORDER BY {o_sql}",
+                "hinglish": f"{'Zyada se kam' if desc else 'Kam se zyada'} order mein sort kiya ({o_sql}).",
+                "english": f"Orders rows by {o_sql}.",
+            })
+
+        # 6. Limit (LIMIT)
+        limit_node = parsed.args.get("limit")
+        if limit_node is not None:
+            lim_val = limit_node.expression.sql(dialect="duckdb") if limit_node.expression else "500"
+            steps.append({
+                "step": "Limit",
+                "hinglish": f"Zyada se zyada {lim_val} rows dikhayi gayi.",
+                "english": f"Capped output to {lim_val} rows.",
+            })
+            line_explanations.append({
+                "clause": "LIMIT",
+                "sql_fragment": f"LIMIT {lim_val}",
+                "hinglish": f"Max {lim_val} records limit.",
+                "english": f"Returns at most {lim_val} rows.",
+            })
+
+        summary_hinglish = " -> ".join(s["hinglish"] for s in steps)
+        summary_english = " ".join(s["english"] for s in steps)
+        return {
+            "tables": list(dict.fromkeys(tables)),
+            "steps": steps,
+            "line_explanations": line_explanations,
+            "summary_hinglish": summary_hinglish,
+            "summary_english": summary_english,
+        }
+
     def generate_sql(
         self,
         question: str,
