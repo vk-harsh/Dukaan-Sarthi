@@ -78,6 +78,9 @@ def _resolve_runtime_dir() -> Path:
     env_dir = os.getenv("DUKAAN_DATA_DIR")
     if env_dir:
         return Path(env_dir)
+    if getattr(sys, "frozen", False):
+        appdata = os.getenv("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(appdata) / "DukaanSarthi"
     return BACKEND_DIR
 
 

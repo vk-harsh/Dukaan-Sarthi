@@ -12,13 +12,35 @@ import { ChildProcess, spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
+import net from 'net';
 import path from 'path';
 import { InputTakeoverWatcher, TakeoverReason } from './input-hooks';
 
-const BACKEND_PORT = Number(process.env.DUKAAN_BACKEND_PORT || 8000);
+let BACKEND_PORT = Number(process.env.DUKAAN_BACKEND_PORT || 8000);
 const LAUNCH_TOKEN = process.env.DUKAAN_LAUNCH_TOKEN || crypto.randomBytes(32).toString('hex');
 process.env.DUKAAN_LAUNCH_TOKEN = LAUNCH_TOKEN;
 const isDev = !app.isPackaged;
+let isQuitting = false;
+let crashRestarts = 0;
+
+function findFreePort(preferred: number): Promise<number> {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', () => {
+      const s2 = net.createServer();
+      s2.unref();
+      s2.listen(0, '127.0.0.1', () => {
+        const addr = s2.address();
+        const port = typeof addr === 'object' && addr ? addr.port : preferred;
+        s2.close(() => resolve(port));
+      });
+    });
+    srv.listen(preferred, '127.0.0.1', () => {
+      srv.close(() => resolve(preferred));
+    });
+  });
+}
 
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
@@ -51,7 +73,8 @@ async function startEmbeddedBackend(): Promise<void> {
     return;
   }
 
-  const dataDir = path.join(app.getPath('userData'), 'dukaan-data');
+  BACKEND_PORT = await findFreePort(BACKEND_PORT);
+  const dataDir = path.join(app.getPath('appData'), 'DukaanSarthi');
   fs.mkdirSync(dataDir, { recursive: true });
 
   const env = {
@@ -61,10 +84,23 @@ async function startEmbeddedBackend(): Promise<void> {
     DUKAAN_LAUNCH_TOKEN: LAUNCH_TOKEN,
   };
 
+  const attachCrashHandler = (proc: ChildProcess) => {
+    proc.on('exit', (code) => {
+      if (!isQuitting && code !== 0 && crashRestarts < 2) {
+        crashRestarts += 1;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('backend:crashed', { code, restarting: true, attempt: crashRestarts });
+        }
+        void startEmbeddedBackend();
+      }
+    });
+  };
+
   if (app.isPackaged) {
     const exePath = path.join(process.resourcesPath, 'backend', 'dukaan-backend.exe');
     if (fs.existsSync(exePath)) {
       backendProcess = spawn(exePath, [], { env, windowsHide: true, stdio: 'ignore' });
+      attachCrashHandler(backendProcess);
     }
     return;
   }
@@ -80,6 +116,7 @@ async function startEmbeddedBackend(): Promise<void> {
       windowsHide: true,
       stdio: 'ignore',
     });
+    attachCrashHandler(backendProcess);
   }
 }
 
@@ -251,6 +288,18 @@ function registerIPC(): void {
   });
 }
 
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 app.whenReady().then(async () => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const csp = isDev
@@ -285,6 +334,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('will-quit', () => {
+  isQuitting = true;
   takeoverWatcher?.stop();
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill();

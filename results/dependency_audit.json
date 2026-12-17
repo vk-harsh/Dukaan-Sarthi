@@ -1,0 +1,19 @@
+{
+  "pip_check_ok": true,
+  "pip_check_output": "No broken requirements found.",
+  "pip_audit": {
+    "status": "NOT VERIFIED",
+    "reason": "pip-audit package not installed in venv"
+  },
+  "npm_audit": {
+    "status": "CHECKED",
+    "metadata": {
+      "info": 0,
+      "low": 0,
+      "moderate": 19,
+      "high": 9,
+      "critical": 2,
+      "total": 30
+    }
+  }
+}

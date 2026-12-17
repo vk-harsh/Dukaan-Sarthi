@@ -180,3 +180,13 @@
   - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `101 passed in 43.83s`.
   - `desktop\npm run build:web` -> clean TS & Vite bundle.
 - **Not verified:** `F1` headless Chromium Playwright E2E (Playwright binary omitted per Rule R6; physical keyboard workflow verified manually in checklist); real 58mm/80mm/A4 printer output (`BLOCKED-ON-HUMAN`).
+
+## Phase 18 — Release Engineering (`feat/p18-release`, P0 items J1–J7)
+- **Changed:**
+  - **J1:** Added `scripts/verify_all.ps1` & `.sh` (ESLint, `tsc`, Vite web, Electron TS, seeded demo determinism, full `pytest`, 11 eval/security/budget/licence scripts, and `sync_eval.py` merging into `docs/EVAL.json` with machine/commit/tool versions/seed) and `scripts/generate_demo_data.py` (`seed=42`).
+  - **J2 & J3:** Generated `backend/requirements.lock.txt`, `scripts/audit_deps.py` (`results/dependency_audit.json`), and `scripts/gen_third_party_notices.py` -> `docs/THIRD_PARTY_NOTICES.md` (`23` JS + `83` Python packages).
+  - **J4:** Converted `packaging/pyinstaller.spec` to `--onedir` (for HDD perf), added single-source `lite`/`plus`/`pro` matrix flags in `packaging/build.ps1`, added `deleteAppDataOnUninstall: false` to `electron-builder.yml`, and hardened `desktop/electron/main.ts` + `backend/main.py` with `%APPDATA%` data dir, `requestSingleInstanceLock`, `findFreePort`, and backend crash auto-restart.
+  - **J5:** Hardened `.gitignore`, created `scripts/scan_secrets.py` (`results/secret_scan.json`), and added `backend/tests/test_release_phase18.py` (including **J7** v1->v2 upgrade data survival test).
+- **Verified:**
+  - `scripts/verify_all.ps1` -> **exited cleanly with code 0** (`105 passed` in `pytest`, ESLint 0 errors, Vite/Electron builds green, secret scan 0 hits).
+- **Not verified / Blocked-on-Human:** `pip-audit` (not installed offline), full live NSIS `.exe` silent install/clean-PC install (`J4` manual checklist), and commercial OV/EV Windows Code Signing (`J6` `BLOCKED-ON-HUMAN`).

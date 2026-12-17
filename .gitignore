@@ -6,12 +6,26 @@ __pycache__/
 backend/data/
 backend/models/
 backend/exports/
+backend/logs/
+backend/backups/
 
-# Node / Electron
+# Secrets & Private Keys (NEVER commit)
+vendor_private_key*
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+
+# Node / Electron / Packaging Artifacts
 node_modules/
 desktop/dist/
 desktop/dist-electron/
 desktop/release/
+release/
+packaging/dist/
+packaging/build/
 
 # OS / IDE
 .DS_Store

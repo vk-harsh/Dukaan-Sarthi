@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+# Phase 13 E6 / Phase 18 J4: ONEDIR build (avoids slow per-launch temp unpacking on weak HDD PCs)
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
@@ -7,6 +8,7 @@ BACKEND_ROOT = Path(SPECPATH).resolve().parent / "backend"
 
 datas = [
     (str(BACKEND_ROOT / "sample_data"), "sample_data"),
+    (str(BACKEND_ROOT / "config"), "config"),
 ]
 binaries = []
 hiddenimports = [
@@ -24,6 +26,20 @@ hiddenimports = [
     "bi_engine.ingestion",
     "bi_engine.nl_to_sql",
     "bi_engine.insights",
+    "bi_engine.ml_engine",
+    "bi_engine.money",
+    "bi_engine.op_store",
+    "bi_engine.khata",
+    "bi_engine.backup",
+    "bi_engine.security",
+    "bi_engine.intent_router",
+    "bi_engine.shop_ops",
+    "capabilities",
+    "capabilities.probe",
+    "capabilities.profiles",
+    "capabilities.licensing",
+    "capabilities.ed25519_pure",
+    "capabilities.governor",
     "asistent",
     "asistent.privacy_router",
     "asistent.router",
@@ -63,17 +79,24 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="dukaan-backend",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
-    upx_exclude=[],
-    runtime_tmpdir=None,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="dukaan-backend",
 )

@@ -4,6 +4,8 @@ and regenerate docs/EVAL.md deterministically from EVAL.json (Rule R9).
 """
 
 import json
+import os
+import platform
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,11 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _load(name: str):
-    p = ROOT / "results" / name
-    if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
-    return None
+def _cmd_ver(args):
+    try:
+        return subprocess.check_output(args, cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "unknown"
 
 
 def main() -> None:
@@ -24,10 +26,28 @@ def main() -> None:
     except Exception:
         commit = "unknown"
 
+    try:
+        import duckdb
+        duckdb_ver = duckdb.__version__
+    except Exception:
+        duckdb_ver = "unknown"
+
     results_dir = ROOT / "results"
     merged = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "commit": commit,
+        "seed": 42,
+        "machine": {
+            "os": platform.platform(),
+            "machine": platform.machine(),
+            "cpu_count": os.cpu_count(),
+        },
+        "tool_versions": {
+            "python": platform.python_version(),
+            "duckdb": duckdb_ver,
+            "node": _cmd_ver(["cmd", "/c", "node", "-v"]),
+            "npm": _cmd_ver(["cmd", "/c", "npm", "-v"]),
+        },
         "results": {},
     }
     if results_dir.exists():

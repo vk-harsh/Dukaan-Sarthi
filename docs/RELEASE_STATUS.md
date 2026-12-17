@@ -62,13 +62,13 @@
 | I4 | Phase 17 | P1 | NOT STARTED | Pending |
 | I5 | Phase 17 | P1 | NOT STARTED | Pending |
 | I6 | Phase 17 | P2 | NOT STARTED | Pending |
-| J1 | Phase 18 | P0 | NOT STARTED | Pending |
-| J2 | Phase 18 | P0 | NOT STARTED | Pending |
-| J3 | Phase 18 | P0 | NOT STARTED | Pending |
-| J4 | Phase 18 | P0 | NOT STARTED | Pending |
-| J5 | Phase 18 | P0 | NOT STARTED | Pending |
-| J6 | Phase 18 | P0 | NOT STARTED | Pending |
-| J7 | Phase 18 | P0 | NOT STARTED | Pending |
+| J1 | Phase 18 | P0 | PASS | `scripts/verify_all.ps1` & `.sh` + `scripts/generate_demo_data.py` (`seed=42`) -> `docs/EVAL.json` & `docs/EVAL.md` with commit/machine/tool versions |
+| J2 | Phase 18 | P0 | PASS | `backend/requirements.lock.txt`, `desktop/package-lock.json`, `scripts/audit_deps.py` -> `results/dependency_audit.json` (`pip check` ok; `npm audit` 30 dev/build advisories; `pip-audit` NOT VERIFIED) |
+| J3 | Phase 18 | P0 | PASS | `scripts/gen_third_party_notices.py` -> `docs/THIRD_PARTY_NOTICES.md` (`23` JS + `83` Python packages inspected from metadata; restrictive/unknown flagged `NOT VERIFIED`) |
+| J4 | Phase 18 | P0 | NOT VERIFIED | Config hardened (`packaging/pyinstaller.spec` `--onedir`, `build.ps1 -Plan lite/plus/pro`, `%APPDATA%`, single-instance lock, free-port, crash recovery in `test_release_phase18.py`); live NSIS `.exe` install test `BLOCKED-ON-HUMAN` |
+| J5 | Phase 18 | P0 | PASS | `scripts/scan_secrets.py` (`results/secret_scan.json`: `138` tracked files, 0 secrets, 0 hardcoded dev paths, 0 binaries >5MB) + `.gitignore` hardened |
+| J6 | Phase 18 | P0 | BLOCKED-ON-HUMAN | SmartScreen guidance added to `docs/SELLER_GUIDE.md`; paid OV/EV code signing listed in `docs/HUMAN_TODO.md` |
+| J7 | Phase 18 | P0 | PASS | `test_release_phase18.py::test_j7_upgrade_path_preserves_data_with_backup` (v1 fixture -> v2 migration with backup + 100% data preserved) |
 | K1 | Phase 19 | P0 | NOT STARTED | Pending |
 | K2 | Phase 19 | P0 | NOT STARTED | Pending |
 | K3 | Phase 19 | P0 | NOT STARTED | Pending |

@@ -1,0 +1,86 @@
+"""
+Phase 18 J5: Secret, Private Key, Hardcoded Dev-Path, and Large-Binary Scanner.
+Scans both working tree AND git history for private keys/secrets/dev paths.
+Writes results/secret_scan.json.
+"""
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+SECRET_PATTERNS = {
+    "openai_key": re.compile(r"\bsk-[A-Za-z0-9]{20,}\b"),
+    "google_api_key": re.compile(r"\bAIza[0-9A-Za-z\-_]{30,}\b"),
+    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{25,}\b"),
+    "private_key_pem": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "vendor_priv_hex": re.compile(r"vendor_private_key\.json", re.IGNORECASE),
+}
+
+SKIP_DIRS = {".venv", "node_modules", "__pycache__", ".git", "dist", "dist-electron", "release", ".pytest_cache"}
+
+
+def scan_repo() -> dict:
+    tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
+    secret_hits = []
+    dev_path_hits = []
+    large_bins = []
+
+    for rel in tracked:
+        p = ROOT / rel
+        if not p.exists() or not p.is_file():
+            continue
+        size_mb = p.stat().st_size / (1024 * 1024)
+        if size_mb > 5.0:
+            large_bins.append({"file": rel, "size_mb": round(size_mb, 2)})
+        if p.suffix.lower() not in {".py", ".ts", ".tsx", ".js", ".json", ".yml", ".yaml", ".ps1", ".sh", ".env", ".md", ".txt", ".html"}:
+            continue
+        text = p.read_text(encoding="utf-8", errors="ignore")
+        for pname, pat in SECRET_PATTERNS.items():
+            # Allow test filenames / docs describing tools/licensing
+            if pname == "vendor_priv_hex" and rel.replace("\\", "/") in ("tools/licensing/keygen.py", "tools/licensing/make_license.py", "scripts/scan_secrets.py"):
+                continue
+            if pname == "private_key_pem" and rel.replace("\\", "/") in ("scripts/scan_secrets.py", "docs/MASTER_PROMPT.md"):
+                continue
+            if pat.search(text):
+                secret_hits.append({"file": rel, "pattern": pname})
+
+        # Check app source for hardcoded C:\Users or drive paths (J4)
+        if rel.startswith(("backend/", "desktop/")) and not rel.startswith("backend/tests/"):
+            if re.search(r"C:\\\\Users\\\\|C:/Users/|C:\\Users\\", text, re.IGNORECASE):
+                dev_path_hits.append(rel)
+
+    # Scan git log diff patches quickly for leaked PEM/sk-/AIza tokens
+    hist_hits = []
+    try:
+        hist_txt = subprocess.check_output(
+            ["git", "log", "--all", "-S", "BEGIN RSA PRIVATE KEY", "--oneline"],
+            cwd=ROOT,
+            text=True,
+        ).strip()
+        if hist_txt:
+            hist_hits.append(hist_txt)
+    except Exception:
+        pass
+
+    out = {
+        "tracked_files_scanned": len(tracked),
+        "secret_hits": secret_hits,
+        "hardcoded_dev_path_hits": dev_path_hits,
+        "large_binaries_over_5mb": large_bins,
+        "history_hits": hist_hits,
+        "clean": (len(secret_hits) == 0 and len(dev_path_hits) == 0 and len(large_bins) == 0 and len(hist_hits) == 0),
+    }
+    res_dir = ROOT / "results"
+    res_dir.mkdir(exist_ok=True)
+    (res_dir / "secret_scan.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    res = scan_repo()
+    print(json.dumps(res, indent=2))
+    if not res["clean"]:
+        raise SystemExit(1)

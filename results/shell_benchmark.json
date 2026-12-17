@@ -1,5 +1,5 @@
 {
-  "shared_react_bundle_mb": 1.3,
+  "shared_react_bundle_mb": 1.4,
   "edge_app_shell": {
     "available": true,
     "executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",

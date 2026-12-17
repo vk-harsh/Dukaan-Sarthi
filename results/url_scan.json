@@ -3,7 +3,7 @@
   "non_loopback_urls": [
     {
       "file": "backend/main.py",
-      "line": 215,
+      "line": 218,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     }
   ],
@@ -55,37 +55,37 @@
     },
     {
       "file": "backend/main.py",
-      "line": 215,
+      "line": 218,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 87,
+      "line": 124,
       "url": "http://127.0.0.1:5173"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 223,
+      "line": 260,
       "url": "https://wa.me/"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 257,
+      "line": 306,
       "url": "http://127.0.0.1:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 257,
+      "line": 306,
       "url": "http://localhost:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 258,
+      "line": 307,
       "url": "http://127.0.0.1:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 258,
+      "line": 307,
       "url": "http://localhost:*"
     },
     {
