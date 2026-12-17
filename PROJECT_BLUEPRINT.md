@@ -1,6 +1,6 @@
 # Master Build Prompt & System Blueprint: Dukaan Sarthi + Assistant
 
-> **How to use this file:** Copy and paste this entire document into your AI coding assistant (e.g., Cursor, Windsurf, Claude Code, or Gemini) as the master system specification to scaffold and build **Dukaan Sarthi** step by step.
+> **Historical Blueprint Notice:** This document was the initial Phase 0 build prompt used to scaffold the repository. For the complete, up-to-date project specification covering the shipped **Prototype v1.0 (`submission` branch, `SUBMISSION_MODE=1`)**, dual DuckDB + SQLite WAL architecture, security boundaries, empirical benchmarks from `docs/EVAL.json`, and Next-Version gated features, see **[`PROJECT.md`](PROJECT.md)**.
 
 ---
 
