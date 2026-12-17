@@ -34,3 +34,14 @@
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `67 passed, 2 warnings in 82.52s`.
   - `npm run type-check` -> exited with code `0`.
 - **Not verified:** Live spoken voice `"Samjhao"` audio roundtrip in Electron UI (tested via `_match_fast_path` unit test).
+
+## Phase 3 — Better Question Understanding (Hybrid NL-to-SQL) (`feat/p3-hybrid-nl2sql`)
+- **Changed:**
+  - Flipped `NLToSQLSkill.generate_sql` to run the deterministic rule-based Hinglish parser first, calling local Ollama only when rule parsing falls back to generic preview, with SQLGlot AST + known-table verification.
+  - Added user-editable `backend/config/product_aliases.json` (`cheeni`/`chini`/`sugar`, `atta`, `namak`, `chai`, `doodh`, `tel`, `ghee`, `chawal`, etc.) + fuzzy customer/product lookup in `nl_to_sql.py`.
+  - Fixed word-boundary matching for `city`/`store` so `"capacity"` does not bypass the missing-column guard.
+  - Created `backend/tests/nl2sql_eval.jsonl` (100 questions across English, Hinglish/Hindi, typos, relative dates, aliases/guards, and 10 attack prompts) and `scripts/eval_nl2sql.py`.
+- **Verified:**
+  - `.\backend\.venv\Scripts\python.exe scripts\eval_nl2sql.py` -> **100/100 (100.0%)** rule-based accuracy, **10/10 (100.0%)** attack prompts blocked, saved to `docs/EVAL.md`.
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `67 passed, 2 warnings in 20.82s`.
+- **Not verified:** Hybrid Ollama mode (skipped in `eval_nl2sql.py` because Ollama service is not running locally).

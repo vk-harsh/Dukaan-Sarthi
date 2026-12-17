@@ -4,11 +4,13 @@ Uses SQLGlot for read-only AST validation, privacy routing, and up to 2 self-cor
 """
 
 import difflib
+import json
 import logging
 import os
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import sqlglot
@@ -377,7 +379,15 @@ SQL:"""
                     return f"SELECT {product_col}, MIN({target_price}) AS unit_price{extra} FROM {table} GROUP BY {product_col} ORDER BY unit_price ASC LIMIT {limit}"
                 return f"SELECT * FROM {table} ORDER BY {target_price} ASC LIMIT {limit}"
 
-        # 3. Least selling / worst selling / lowest quantity or revenue
+        # 3. Margin / profit (check before least-selling so "sabse kam munafa" hits margin)
+        if any(kw in question_lower for kw in ["margin", "profit", "profitable", "munafa", "मुनाफा", "लाभ"]):
+            if margin_col and product_col:
+                asc = any(k in question_lower for k in ["low", "least", "worst", "kam", "sabse kam", "कम"])
+                order_dir = "ASC" if asc else "DESC"
+                extra = f", SUM({amount_col}) AS total_sales" if amount_col else ""
+                return f"SELECT {product_col}, AVG({margin_col}) AS avg_margin{extra} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY avg_margin {order_dir} LIMIT {limit}"
+
+        # 3b. Least selling / worst selling / lowest quantity or revenue
         if any(kw in question_lower for kw in [
             "least selling", "lowest selling", "worst selling", "bottom selling",
             "least sold", "lowest sales", "slowest", "slow moving", "kam bik",
@@ -399,13 +409,7 @@ SQL:"""
                 extra += f", {category_col}" if category_col else ""
                 return f"SELECT {product_col}, {stock_col}{extra} FROM {table} WHERE {stock_col} <= {threshold_expr} ORDER BY {stock_col} ASC LIMIT {limit}"
 
-        # 5. Highest / lowest margin or profit
-        if any(kw in question_lower for kw in ["margin", "profit", "profitable", "munafa", "मुनाफा", "लाभ"]):
-            if margin_col and product_col:
-                asc = any(k in question_lower for k in ["low", "least", "worst", "kam", "कम"])
-                order_dir = "ASC" if asc else "DESC"
-                extra = f", SUM({amount_col}) AS total_sales" if amount_col else ""
-                return f"SELECT {product_col}, AVG({margin_col}) AS avg_margin{extra} FROM {table} GROUP BY {product_col} ORDER BY avg_margin {order_dir} LIMIT {limit}"
+        # 5. Low stock & reorder alerts (margin already handled above)
 
         # 5b. Overdue / pending payments / udhaar (must run BEFORE payment_mode breakdown)
         if any(kw in question_lower for kw in [
@@ -444,7 +448,7 @@ SQL:"""
             return f"SELECT {category_col}, SUM({amount_col}) AS total_sales{extra} FROM {table}{where_sql} GROUP BY {category_col} ORDER BY total_sales {order_dir} LIMIT {limit}"
 
         # 8. Group by store / location
-        if any(kw in question_lower for kw in ["store", "location", "branch", "city", "दुकान"]) and store_col and amount_col:
+        if re.search(r"\b(store|location|branch|city)\b|दुकान", question_lower) and store_col and amount_col:
             return f"SELECT {store_col}, SUM({amount_col}) AS total_sales FROM {table}{where_sql} GROUP BY {store_col} ORDER BY total_sales DESC LIMIT {limit}"
 
         # 9. Top selling / best selling / most popular
@@ -473,7 +477,28 @@ SQL:"""
                     return f"SELECT strftime(CAST({date_col} AS DATE), '%Y-%m') AS month, SUM({amount_col}) AS total_sales FROM {table}{where_sql} GROUP BY month ORDER BY month ASC LIMIT {limit}"
                 return f"SELECT {date_col}, SUM({amount_col}) AS total_sales FROM {table}{where_sql} GROUP BY {date_col} ORDER BY {date_col} ASC LIMIT {limit}"
 
-        # 11b. Specific Month / Year filter (e.g. "actual sales for January 2027" or "sales in 2025")
+        # 11b. Product alias & fuzzy entity lookup (before generic date_where / total_sales)
+        alias_path = Path(__file__).resolve().parent.parent / "config" / "product_aliases.json"
+        if alias_path.exists() and product_col:
+            try:
+                aliases = json.loads(alias_path.read_text(encoding="utf-8"))
+                for alias_kw, canonical in aliases.items():
+                    if re.search(rf"\b{re.escape(alias_kw.lower())}\b", question_lower):
+                        safe_like = canonical.lower().replace("'", "''")
+                        cond = f"LOWER(CAST({product_col} AS VARCHAR)) LIKE '%{safe_like}%'"
+                        if date_where:
+                            cond = f"{date_where} AND {cond}"
+                        if amount_col:
+                            return f"SELECT {_product_metrics_select()} FROM {table} WHERE {cond} GROUP BY {product_col} ORDER BY total_sales DESC LIMIT {limit}"
+                        return f"SELECT * FROM {table} WHERE {cond} LIMIT {limit}"
+            except Exception:
+                pass
+
+        # 11c. Count / how many (check before generic date_where)
+        if any(kw in question_lower for kw in ["count", "how many", "number of", "kitne", "कितने"]):
+            return f"SELECT COUNT(*) AS total_count FROM {table}{where_sql} LIMIT {limit}"
+
+        # 11d. Specific Month / Year filter (e.g. "actual sales for January 2027" or "sales in 2025")
         if date_where:
             if product_col and amount_col:
                 return f"SELECT {_product_metrics_select()} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY total_sales DESC LIMIT {limit}"
@@ -484,9 +509,21 @@ SQL:"""
             if amount_col:
                 return f"SELECT SUM({amount_col}) AS total_sales, AVG({amount_col}) AS avg_sale, COUNT(*) AS orders FROM {table}{where_sql} LIMIT {limit}"
 
-        # 13. Count / how many
-        if any(kw in question_lower for kw in ["count", "how many", "number of", "kitne", "कितने"]):
-            return f"SELECT COUNT(*) AS total_count FROM {table}{where_sql} LIMIT {limit}"
+        # Fuzzy customer or product name match against table values
+        if customer_col and any(k in question_lower for k in ("customer", "party", "udhaar", "bill", "ji", "sharma", "verma", "gupta", "patel", "singh")):
+            try:
+                cust_rows = self.ingestion.execute_query(f"SELECT DISTINCT CAST({customer_col} AS VARCHAR) AS c FROM {table} LIMIT 200")
+                cust_names = [str(r["c"]) for r in cust_rows if r.get("c")]
+                for cname in cust_names:
+                    first_tok = cname.lower().split()[0]
+                    if len(first_tok) >= 3 and re.search(rf"\b{re.escape(first_tok)}\b", question_lower):
+                        safe_c = cname.lower().replace("'", "''")
+                        cond = f"LOWER(CAST({customer_col} AS VARCHAR)) LIKE '%{safe_c}%'"
+                        if date_where:
+                            cond = f"{date_where} AND {cond}"
+                        return f"SELECT * FROM {table} WHERE {cond} LIMIT {limit}"
+            except Exception:
+                pass
 
         # 14. Explicit missing-column guard for out-of-domain concepts
         missing_concepts = ("salary", "payroll", "attendance", "employee", "expiry", "expire", "warehouse", "supplier phone")
@@ -844,29 +881,37 @@ Corrected SQL:"""
         ):
             raise SQLValidationError("Destructive operations are blocked by read-only SQL policy.")
 
-        sql: Optional[str] = None
-        used_fallback = False
+        # Step 1: Rule-based Hinglish/English parser first (instant, zero-LLM)
+        sql = self._local_fallback_parser(question, active_tables, effective_max_rows)
+        is_generic_preview = bool(re.match(r"^SELECT \* FROM [^\s]+ LIMIT \d+$", sql.strip(), re.I))
+        used_llm = False
 
-        try:
-            prompt = self._build_prompt(question, active_tables, effective_max_rows)
-            raw_sql = self._call_llm(prompt).strip()
-            raw_sql = re.sub(r"^```sql\s*", "", raw_sql, flags=re.IGNORECASE)
-            raw_sql = re.sub(r"\s*```$", "", raw_sql)
-            sql = self._enforce_limit(raw_sql, effective_max_rows)
-        except Exception as e:
-            logger.info(f"LLM unavailable, using local fallback: {e}")
-            sql = self._local_fallback_parser(question, active_tables, effective_max_rows)
-            used_fallback = True
+        # Step 2: Optional local Ollama hybrid fallback only if rule parser fell back to generic preview
+        if is_generic_preview and not any(w in q_lower for w in ("show all", "show records", "preview", "sample")):
+            try:
+                prompt = self._build_prompt(question, active_tables, effective_max_rows)
+                raw_sql = self._call_llm(prompt).strip()
+                raw_sql = re.sub(r"^```sql\s*", "", raw_sql, flags=re.IGNORECASE)
+                raw_sql = re.sub(r"\s*```$", "", raw_sql)
+                candidate_sql = self._enforce_limit(raw_sql, effective_max_rows)
+                ok, err = self.check_sql(candidate_sql)
+                if ok:
+                    parsed_tables = [t.name.lower() for t in sqlglot.parse_one(candidate_sql, read="duckdb").find_all(exp.Table) if t.name]
+                    allowed_tables = {t.lower() for t in active_tables}
+                    if not allowed_tables or all(pt in allowed_tables for pt in parsed_tables):
+                        sql = candidate_sql
+                        used_llm = True
+                    else:
+                        logger.warning(f"LLM referenced unknown table(s) {parsed_tables}; keeping rule fallback")
+                else:
+                    logger.warning(f"LLM SQL failed validation ({err}); keeping rule fallback")
+            except Exception as e:
+                logger.info(f"Ollama hybrid skipped ({e}); keeping deterministic rule result")
 
-        ok, error = self.check_sql(sql)
-        if not ok:
-            if used_fallback:
-                raise SQLValidationError(f"Local fallback SQL failed validation: {error}")
-            logger.warning(f"LLM SQL failed validation ({error}), using deterministic fallback")
-            sql = self._local_fallback_parser(question, active_tables, effective_max_rows)
-            self._validate_sql(sql)
+        self._validate_sql(sql)
 
         final_sql, rows, columns, retries, execution_ms = self._execute_with_retry(sql, active_tables)
+        _ = used_llm
 
         return NLToSQLResult(
             sql=final_sql,
