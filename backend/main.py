@@ -917,6 +917,100 @@ async def update_shop_profile(http_req: Request, payload: Dict[str, Any] = Body(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+_PHONE_GATEWAY: Any = None
+
+
+def _get_or_create_phone_gateway():
+    global _PHONE_GATEWAY
+    if _PHONE_GATEWAY is None:
+        from voice_gateway.gateway import PhoneMicGateway
+
+        def _handle_phone_audio(raw_bytes: bytes, fmt: str) -> str:
+            if fmt != "wav" or voice_cmd is None:
+                return ""
+            import wave
+            with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+                frames = wf.readframes(wf.getnframes())
+                pcm = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+                if wf.getnchannels() == 2:
+                    pcm = pcm.reshape(-1, 2).mean(axis=1)
+                rate = wf.getframerate()
+                if rate != 16000 and len(pcm) > 0:
+                    x_old = np.linspace(0, 1, len(pcm))
+                    x_new = np.linspace(0, 1, max(1, int(len(pcm) * 16000 / rate)))
+                    pcm = np.interp(x_new, x_old, pcm).astype(np.float32)
+            res = voice_cmd.transcribe_audio(pcm, language="auto")
+            return res.transcript if res else ""
+
+        def _handle_phone_transcript(text: str, source: str) -> Dict[str, Any]:
+            prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
+            routed = route_utterance(text, assistant_name=prof.get("assistant_name", "Sarthi"), voice_confirm_max_rupees=0.0)
+            routed["source"] = source
+            return routed
+
+        prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
+        _PHONE_GATEWAY = PhoneMicGateway(
+            cert_dir=RUNTIME_DIR / "phone_certs",
+            on_audio=_handle_phone_audio,
+            on_transcript=_handle_phone_transcript,
+            assistant_name=prof.get("assistant_name", "Sarthi"),
+        )
+    return _PHONE_GATEWAY
+
+
+@app.get("/api/phone-mic/status")
+async def phone_mic_status():
+    if _PHONE_GATEWAY is None:
+        return {"success": True, "enabled": False, "connected": False, "mic_active": False}
+    return {"success": True, **_PHONE_GATEWAY.status_snapshot()}
+
+
+@app.post("/api/phone-mic/start")
+async def phone_mic_start(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
+    bind_ip = str(payload.get("bind_ip") or "").strip()
+    port = int(payload.get("port", 8443))
+    text_fallback = bool(payload.get("text_fallback_enabled", False))
+    allow_loopback = bool(payload.get("allow_loopback", False))
+    try:
+        gw = _get_or_create_phone_gateway()
+        info = gw.start_server(
+            bind_ip=bind_ip,
+            port=port,
+            allow_loopback=allow_loopback,
+            text_fallback_enabled=text_fallback,
+            use_tls=bool(payload.get("use_tls", True)),
+        )
+        return {
+            "success": True,
+            **info,
+            "firewall_note": (
+                "Windows Firewall: Allow Python/Dukaan Sarthi on PRIVATE networks only (never Public). "
+                "No Wi-Fi router? Turn on Windows Mobile Hotspot or connect PC to your Phone Hotspot and choose that private IP."
+            ),
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not start Phone Mic Gateway: {e}")
+
+
+@app.post("/api/phone-mic/disconnect")
+async def phone_mic_disconnect(http_req: Request):
+    _require_owner(http_req)
+    if _PHONE_GATEWAY is None:
+        return {"success": True, "connected": False}
+    return {"success": True, **_PHONE_GATEWAY.disconnect_device()}
+
+
+@app.post("/api/phone-mic/stop")
+async def phone_mic_stop(http_req: Request):
+    _require_owner(http_req)
+    if _PHONE_GATEWAY is not None:
+        _PHONE_GATEWAY.stop_server()
+    return {"success": True, "enabled": False, "connected": False}
+
+
 @app.post("/api/customers/parse")
 async def customers_parse(payload: Dict[str, Any] = Body(...)):
     return {"success": True, **shop_ops.parse_customer_draft(str(payload.get("text", "")))}

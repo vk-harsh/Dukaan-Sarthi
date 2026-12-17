@@ -49,10 +49,10 @@
 | F4 | Phase 14 | P0 | PASS | `shop_ops.py` immutable FY bills, concurrency-safe sequence, Tax Invoice/Bill of Supply, 58/80/A4 print CSS & DUPLICATE reprint (CA review in `HUMAN_TODO.md`) |
 | F5 | Phase 14 | P0 | PASS | `validate_assistant_name` + Devanagari + blocklist + `"Raju,"` vs `"Raju ko"` collision test (`test_f5_assistant_name_validation_and_collision`) |
 | F6 | Phase 14 | P0 | PASS | `docs/PERMISSIONS.md` + `_require_owner` + endpoint tests across Owner vs Staff (`test_f2_f3_f4_f6_end_to_end_shop_ops_and_permissions_matrix`) |
-| G1 | Phase 15 | P1 | NOT STARTED | Pending |
-| G2 | Phase 15 | P1 | NOT STARTED | Pending |
-| G3 | Phase 15 | P1 | NOT STARTED | Pending |
-| G4 | Phase 15 | P1 | NOT STARTED | Pending |
+| G1 | Phase 15 | P1 | PASS | `docs/adr/0003-phone-mic.md` (Win32 .NET P-256 TLSv1.3 spike measured cleanly; Option A primary HTTPS QR, Option B rejected/future, Option C text-box OFF by default with cloud warning) |
+| G2 | Phase 15 | P1 | PASS | `backend/voice_gateway/` + `main.py` (`/api/phone-mic/*`): OFF by default, RFC1918 bind only, isolated routes, 1-time QR token/expiry/rate-limit/single device/auto-off/1MiB+15s cap + `docs/SECURITY.md` |
+| G3 | Phase 15 | P1 | PASS | Phone Push-to-Talk mobile UI (`gateway.py` wakeLock, pointerdown/up, Hinglish help) + PC Settings QR/Fingerprint/"Phone connected"/"Phone hatao" controls (`SetupAssistant.tsx`) |
+| G4 | Phase 15 | P1 | BLOCKED-ON-HUMAN | Loopback HTTPS/TLS/fuzz/replay/rate-limit suite passes (`test_phone_mic_phase15.py`, 5 passed); physical Android Chrome & iPhone Safari mic tests listed in `docs/HUMAN_TODO.md` |
 | H1 | Phase 16 | P1 | NOT STARTED | Pending |
 | H2 | Phase 16 | P1 | NOT STARTED | Pending |
 | H3 | Phase 16 | P1 | NOT STARTED | Pending |

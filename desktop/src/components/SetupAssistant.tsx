@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FiCpu, FiDownload, FiHardDrive, FiKey, FiMic, FiMicOff, FiRefreshCw, FiShield, FiX } from 'react-icons/fi';
+import { FiCpu, FiDownload, FiHardDrive, FiKey, FiMic, FiMicOff, FiRefreshCw, FiShield, FiSmartphone, FiX } from 'react-icons/fi';
 import { useApi } from '../hooks/useApi';
 
 export interface CapabilitiesSnapshot {
@@ -65,6 +65,17 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
   const [licenseInput, setLicenseInput] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedLanIp, setSelectedLanIp] = useState('');
+  const [phoneGateway, setPhoneGateway] = useState<{
+    enabled?: boolean;
+    connected?: boolean;
+    device_label?: string;
+    mic_active?: boolean;
+    pairing_url?: string;
+    cert_fingerprint?: string;
+    qr_svg?: string;
+    firewall_note?: string;
+  }>({});
 
   const loadCaps = async () => {
     setLoading(true);
@@ -72,6 +83,11 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
     try {
       const res = await request<CapabilitiesSnapshot & { success: boolean }>('get', '/api/system/capabilities');
       setSnap(res);
+      if (res.hardware?.private_ipv4_list?.length && !selectedLanIp) {
+        setSelectedLanIp(res.hardware.private_ipv4_list[0]);
+      }
+      const pm = await request<typeof phoneGateway & { success: boolean }>('get', '/api/phone-mic/status').catch(() => null);
+      if (pm) setPhoneGateway((prev) => ({ ...prev, ...pm }));
       setLanguage(res.setup_state?.language || 'hinglish');
       const curMode = res.setup_state?.mode_choice;
       if (curMode === 'keyboard' || curMode === 'voice' || curMode === 'all') {
@@ -154,6 +170,44 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
       setStatusMsg('Support report zip exported (customer PII excluded).');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Support report export failed');
+    }
+  };
+
+  const handleStartPhoneMic = async () => {
+    setErrorMsg(null);
+    if (!selectedLanIp) {
+      setErrorMsg('No private Wi-Fi / Hotspot IPv4 found. Turn on Mobile Hotspot first.');
+      return;
+    }
+    try {
+      const res = await request<typeof phoneGateway & { success: boolean }>('post', '/api/phone-mic/start', {
+        bind_ip: selectedLanIp,
+        port: 8443,
+      });
+      setPhoneGateway(res);
+      setStatusMsg(`Phone Mic Gateway started on https://${selectedLanIp}:8443`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to start Phone Mic Gateway');
+    }
+  };
+
+  const handleDisconnectPhone = async () => {
+    try {
+      await request('post', '/api/phone-mic/disconnect');
+      setPhoneGateway((prev) => ({ ...prev, connected: false, device_label: undefined }));
+      setStatusMsg('Phone disconnected (token revoked).');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to disconnect phone');
+    }
+  };
+
+  const handleStopPhoneMic = async () => {
+    try {
+      await request('post', '/api/phone-mic/stop');
+      setPhoneGateway({ enabled: false, connected: false, mic_active: false });
+      setStatusMsg('Phone Mic Gateway turned OFF.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to stop Phone Mic Gateway');
     }
   };
 
@@ -356,6 +410,86 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
 
           {statusMsg && <div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">{statusMsg}</div>}
           {errorMsg && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{errorMsg}</div>}
+
+          {/* Phase 15 G2/G3: Phone as Microphone (OFF by default, Plus/Pro) */}
+          <div className="rounded-xl border border-slate-200 bg-white/70 p-3 text-xs dark:border-slate-700 dark:bg-slate-900/60 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                <FiSmartphone className="h-4 w-4 text-blue-600" />
+                <span>Phone as Microphone (Wi-Fi / Hotspot, Default OFF)</span>
+                {phoneGateway.connected && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                    Phone connected ({phoneGateway.device_label || 'Mobile'})
+                  </span>
+                )}
+                {phoneGateway.mic_active && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                    MIC ACTIVE
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {snap.hardware.private_ipv4_list.length > 0 && (
+                  <select
+                    aria-label="Private LAN IP for Phone Mic"
+                    value={selectedLanIp}
+                    onChange={(e) => setSelectedLanIp(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  >
+                    {snap.hardware.private_ipv4_list.map((ip) => (
+                      <option key={ip} value={ip}>{ip}</option>
+                    ))}
+                  </select>
+                )}
+                {!phoneGateway.enabled ? (
+                  <button
+                    type="button"
+                    disabled={!snap.resolved.effective_features.phone_mic}
+                    onClick={handleStartPhoneMic}
+                    className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+                  >
+                    Enable Phone Mic
+                  </button>
+                ) : (
+                  <>
+                    {phoneGateway.connected && (
+                      <button
+                        type="button"
+                        onClick={handleDisconnectPhone}
+                        className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white"
+                      >
+                        Phone hatao
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleStopPhoneMic}
+                      className="rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white"
+                    >
+                      Turn OFF
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+            {!snap.resolved.effective_features.phone_mic && (
+              <p className="text-[11px] text-slate-500">Available on Plus / Pro plans with Voice enabled.</p>
+            )}
+            {phoneGateway.enabled && phoneGateway.qr_svg && (
+              <div className="flex flex-col sm:flex-row items-center gap-4 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <img
+                  src={`data:image/svg+xml;utf8,${encodeURIComponent(phoneGateway.qr_svg)}`}
+                  alt="Phone Mic Pairing QR Code"
+                  className="h-32 w-32 rounded-lg border border-slate-200 bg-white p-1"
+                />
+                <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  <div><strong>1.</strong> Phone browser se QR scan karein (`https` self-signed prompt par <em>Advanced -&gt; Proceed</em> dabayein).</div>
+                  <div><strong>2.</strong> Cert SHA-256 Fingerprint: <code className="break-all font-mono text-[10px]">{phoneGateway.cert_fingerprint}</code></div>
+                  <div><strong>3.</strong> No Wi-Fi router? Windows Mobile Hotspot ON karein ya Phone Hotspot se connect karke private IP chunein. Windows Firewall mein sirf Private networks allow karein.</div>
+                </div>
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>

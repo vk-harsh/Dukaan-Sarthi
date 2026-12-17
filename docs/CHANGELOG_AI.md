@@ -205,3 +205,13 @@
 - **Verified:**
   - `scripts/eval_real_retail.py` -> `blended_seasonal` achieved 41.03% WAPE (`bias -4.46%`), `auto_select` 42.36%, `moving_avg_3m` 45.04%, `seasonal_naive` 45.54%, `croston_sba` 48.9%.
 - **Not verified:** Indian kirana SKU-level real-shop POS data remains `BLOCKED-ON-HUMAN`.
+
+## Phase 15 — Phone as Microphone (`feat/p15-phone-mic`, P1 items G1–G4)
+- **Changed:**
+  - **G1:** Authored `docs/adr/0003-phone-mic.md` recording the `.NET` `ECDsaCng` + `CertificateRequest` P-256 TLSv1.3 spike and selecting Option A (self-signed HTTPS LAN QR) with Option C text-box disabled by default behind an explicit cloud warning.
+  - **G2 & G3:** Built `backend/voice_gateway/` (`gateway.py`, `tls_cert.py`, `qr_svg.py` pure-Python ISO QR SVG encoder — 0 new dependencies) + wired `/api/phone-mic/{start,status,disconnect,stop}` in `backend/main.py` and UI controls in `desktop/src/components/SetupAssistant.tsx`. Updated `docs/SECURITY.md`.
+  - **G4:** Added `backend/tests/test_phone_mic_phase15.py` testing RFC1918 bind guard, route isolation, one-time token replay/expiry, single active device (`409`), rate limit (`429`), Origin/Host checks, malformed/oversized audio fuzzing (`400`/`413`), idle auto-off (`503`), and live loopback HTTPS TLS handshake.
+- **Verified:**
+  - `test_phone_mic_phase15.py` -> `5 passed in 2.51s`.
+  - `desktop\npm run lint && npm run build:web` -> clean exit `0`.
+- **Blocked-on-Human (`G4`):** Real Android Chrome + iPhone Safari `getUserMedia` mic verification over mobile hotspot (`docs/HUMAN_TODO.md`).

@@ -10,6 +10,7 @@
 - Remaining URLs in app source are strictly:
   - `http://127.0.0.1:8000`, `http://127.0.0.1:5173`, `http://localhost:11434` (local API, Vite dev server, optional local Ollama)
   - `https://wa.me/?text=...` (opened externally ONLY on explicit shopkeeper click in Electron / browser)
+  - `https://{bind_ip}:8443` LAN Phone-as-Microphone pairing URL (strictly RFC1918 private LAN IP, OFF by default, Phase 15)
 
 ## D3. WhatsApp Review Templates & Privacy / DPDP Act 2023 Guidance
 - **No Auto-Send:** WhatsApp reminder buttons construct `https://wa.me/?text=...` preview links for manual shopkeeper review. Automated banned-phrase checks enforce polite Hindi/Hinglish wording with zero legal threats or coercive language.

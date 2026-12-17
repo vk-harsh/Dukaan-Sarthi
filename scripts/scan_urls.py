@@ -14,11 +14,16 @@ URL_RE = re.compile(r"https?://[^\s'\"`<>)]+", re.IGNORECASE)
 ALLOWED_PREFIXES = (
     "http://127.0.0.1",
     "http://localhost",
+    "http://testserver",
     "ws://127.0.0.1",
     "ws://localhost",
     "https://wa.me/",
     "http://www.w3.org/",
     "https://www.w3.org/",
+    # Phase 15 LAN pairing URL templates (RFC1918 bind IP validated at runtime)
+    "https://{st.bind_ip}",
+    "http://{st.bind_ip}",
+    "https://${selectedlanip}:8443",
 )
 
 EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".css", ".html", ".json"}

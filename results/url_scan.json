@@ -1,5 +1,5 @@
 {
-  "total_urls_found": 17,
+  "total_urls_found": 22,
   "non_loopback_urls": [
     {
       "file": "backend/main.py",
@@ -59,6 +59,26 @@
       "url": "http://(localhost|127\\.0\\.0\\.1"
     },
     {
+      "file": "backend/voice_gateway/gateway.py",
+      "line": 498,
+      "url": "https://{st.bind_ip}"
+    },
+    {
+      "file": "backend/voice_gateway/gateway.py",
+      "line": 498,
+      "url": "http://{st.bind_ip}"
+    },
+    {
+      "file": "backend/voice_gateway/gateway.py",
+      "line": 500,
+      "url": "http://testserver"
+    },
+    {
+      "file": "backend/voice_gateway/qr_svg.py",
+      "line": 208,
+      "url": "http://www.w3.org/2000/svg"
+    },
+    {
       "file": "desktop/electron/main.ts",
       "line": 124,
       "url": "http://127.0.0.1:5173"
@@ -87,6 +107,11 @@
       "file": "desktop/electron/main.ts",
       "line": 307,
       "url": "http://localhost:*"
+    },
+    {
+      "file": "desktop/src/components/SetupAssistant.tsx",
+      "line": 188,
+      "url": "https://${selectedLanIp}:8443"
     },
     {
       "file": "desktop/src/hooks/useApi.ts",
