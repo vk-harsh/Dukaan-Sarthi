@@ -57,6 +57,7 @@ def test_explain_sql_20_queries_deterministic(sql):
 
 
 def test_kyun_reasons_contain_exact_computed_numbers(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "exp.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")

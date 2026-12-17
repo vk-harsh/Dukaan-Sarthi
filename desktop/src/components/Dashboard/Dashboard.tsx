@@ -75,6 +75,7 @@ export interface DashboardProps {
   onRunGST?: () => Promise<void>;
   onRunUdhaar?: () => Promise<void>;
   isStaff?: boolean;
+  submissionMode?: boolean;
 }
 
 const SAMPLE_LABELS: Record<string, string> = {
@@ -134,6 +135,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onRunGST,
   onRunUdhaar,
   isStaff = false,
+  submissionMode = true,
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [chartOverride, setChartOverride] = useState<'auto' | 'bar' | 'line' | 'pie'>('auto');
@@ -584,7 +586,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </button>
               </>
             )}
-            {onRunPricing && !isStaff && (
+            {!submissionMode && onRunPricing && !isStaff && (
               <button
                 type="button"
                 disabled={loading || !selectedTable}
@@ -614,7 +616,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 Combo Bundles
               </button>
             )}
-            {onRunFestivals && (
+            {!submissionMode && onRunFestivals && (
               <button
                 type="button"
                 disabled={loading || !selectedTable}
@@ -624,7 +626,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 Festival Planner
               </button>
             )}
-            {onRunClearance && (
+            {!submissionMode && onRunClearance && (
               <button
                 type="button"
                 disabled={loading || !selectedTable}
@@ -848,7 +850,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {activeView !== 'data' && pricingData && pricingData.suggestions.length > 0 && (
+      {!submissionMode && activeView !== 'data' && pricingData && pricingData.suggestions.length > 0 && (
         <section className="glass-card rounded-2xl p-5 space-y-3" data-agent-id="pricing-optimizer-panel">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold flex items-center gap-2">

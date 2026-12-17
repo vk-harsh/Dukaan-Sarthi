@@ -54,6 +54,7 @@ def test_d1_strict_no_outbound_network_full_flows(tmp_path, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket, "create_connection", guarded_create_connection)
 
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "offline.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")

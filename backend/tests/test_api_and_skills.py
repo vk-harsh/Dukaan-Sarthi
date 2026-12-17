@@ -106,7 +106,8 @@ def test_multipart_upload(client):
     assert "kirana_test" in client.get("/api/tables").json()["tables"]
 
 
-def test_asistent_endpoints_and_websocket(client):
+def test_asistent_endpoints_and_websocket(client, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     assert client.get("/api/asistent/mode").json()["mode"] == "guide"
     assert client.post("/api/asistent/mode", json={"mode": "approve"}).status_code == 200
     assert client.get("/api/asistent/mode").json()["mode"] == "approve"

@@ -358,7 +358,7 @@ export function useHealth() {
   const { request } = useApi();
 
   const checkHealth = useCallback(async () => {
-    return request<{ status: string; version: string; local_mode: boolean; skills_count?: number }>('get', '/health');
+    return request<{ status: string; version: string; local_mode: boolean; submission_mode?: boolean; skills_count?: number }>('get', '/health');
   }, [request]);
 
   return { checkHealth };

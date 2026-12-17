@@ -261,6 +261,16 @@ def _require_owner(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Owner permission required (Staff restricted).")
 
 
+def is_submission_mode() -> bool:
+    """Default ON ('1') on `submission` branch; hides unverified prototype features with 404."""
+    return os.environ.get("SUBMISSION_MODE", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _require_not_submission(feature_name: str) -> None:
+    if is_submission_mode():
+        raise HTTPException(status_code=404, detail=f"{feature_name} is disabled in SUBMISSION_MODE.")
+
+
 # ===== Pydantic Models =====
 
 class IngestRequest(BaseModel):
@@ -545,7 +555,7 @@ async def nl_to_sql(request: NLToSQLRequest, http_req: Request):
         target_tbl = request.active_tables[0] if request.active_tables else ""
 
         if ml_engine and target_tbl:
-            if any(k in q_l for k in ("diwali", "holi", "festival", "rakhi", "navratri", "eid")):
+            if not is_submission_mode() and any(k in q_l for k in ("diwali", "holi", "festival", "rakhi", "navratri", "eid")):
                 t0 = time.perf_counter()
                 fp = ml_engine.festival_planner(target_tbl, target_month=ml_engine.parse_target_month(request.question) if any(m in q_l for m in ("holi", "diwali")) else None)
                 if "diwali" in q_l:
@@ -585,7 +595,7 @@ async def nl_to_sql(request: NLToSQLRequest, http_req: Request):
                     "data_period": f"Forecast for {fc['target_month_name']} ({fc.get('months_analyzed', 0)} months history)",
                 }, role)
 
-            if any(k in q_l for k in ("pricing", "increase price", "decrease price", "price suggestion", "reprice", "daam", "कीमत बढ़ा")):
+            if not is_submission_mode() and any(k in q_l for k in ("pricing", "increase price", "decrease price", "price suggestion", "reprice", "daam", "कीमत बढ़ा")):
                 t0 = time.perf_counter()
                 pr = ml_engine.suggest_pricing(target_tbl)
                 rows = pr["suggestions"]
@@ -647,6 +657,7 @@ async def ml_forecast(request: ForecastRequest, http_req: Request):
 
 @app.get("/api/ml/pricing/{table_name}")
 async def ml_pricing(table_name: str, http_req: Request):
+    _require_not_submission("Pricing Optimizer")
     try:
         role = _current_role(http_req)
         res = ml_engine.suggest_pricing(table_name)
@@ -673,6 +684,7 @@ async def ml_basket(table_name: str, http_req: Request):
 
 @app.get("/api/ml/festivals/{table_name}")
 async def ml_festivals(table_name: str, http_req: Request, target_month: Optional[int] = None):
+    _require_not_submission("Festival Planner")
     try:
         return redact_sensitive_fields({"success": True, **ml_engine.festival_planner(table_name, target_month=target_month)}, _current_role(http_req))
     except Exception as e:
@@ -681,6 +693,7 @@ async def ml_festivals(table_name: str, http_req: Request, target_month: Optiona
 
 @app.get("/api/ml/clearance/{table_name}")
 async def ml_clearance(table_name: str, http_req: Request):
+    _require_not_submission("Clearance Combos")
     try:
         return redact_sensitive_fields({"success": True, **ml_engine.clearance_combos(table_name)}, _current_role(http_req))
     except Exception as e:
@@ -835,6 +848,8 @@ def _build_capabilities_snapshot() -> Dict[str, Any]:
     setup_state = _read_app_meta_json("setup_state", {"completed": False, "language": "hinglish"})
     return {
         "success": True,
+        "submission_mode": is_submission_mode(),
+        "recommendation_only": is_submission_mode(),
         "hardware": hw.to_dict(),
         "license": lic_status.to_dict(),
         "resolved": resolved,
@@ -876,6 +891,7 @@ async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(..
 
 @app.post("/api/license/activate")
 async def activate_license(http_req: Request, license_doc: Dict[str, Any] = Body(...)):
+    _require_not_submission("Offline Licence Activation")
     _require_owner(http_req)
     data_dir = RUNTIME_DIR / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -988,6 +1004,7 @@ def _get_or_create_phone_gateway():
 
 @app.get("/api/phone-mic/status")
 async def phone_mic_status():
+    _require_not_submission("Phone Mic Gateway")
     if _PHONE_GATEWAY is None:
         return {"success": True, "enabled": False, "connected": False, "mic_active": False}
     return {"success": True, **_PHONE_GATEWAY.status_snapshot()}
@@ -995,6 +1012,7 @@ async def phone_mic_status():
 
 @app.post("/api/phone-mic/start")
 async def phone_mic_start(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_not_submission("Phone Mic Gateway")
     _require_owner(http_req)
     bind_ip = str(payload.get("bind_ip") or "").strip()
     port = int(payload.get("port", 8443))
@@ -1025,6 +1043,7 @@ async def phone_mic_start(http_req: Request, payload: Dict[str, Any] = Body(...)
 
 @app.post("/api/phone-mic/disconnect")
 async def phone_mic_disconnect(http_req: Request):
+    _require_not_submission("Phone Mic Gateway")
     _require_owner(http_req)
     if _PHONE_GATEWAY is None:
         return {"success": True, "connected": False}
@@ -1033,6 +1052,7 @@ async def phone_mic_disconnect(http_req: Request):
 
 @app.post("/api/phone-mic/stop")
 async def phone_mic_stop(http_req: Request):
+    _require_not_submission("Phone Mic Gateway")
     _require_owner(http_req)
     if _PHONE_GATEWAY is not None:
         _PHONE_GATEWAY.stop_server()
@@ -1159,9 +1179,12 @@ async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, An
 
 
 @app.get("/api/bills/{invoice_no}/print")
-async def bills_print(invoice_no: str, layout: str = "80mm"):
+async def bills_print(invoice_no: str, layout: Optional[str] = None):
+    effective_layout = layout or ("a4" if is_submission_mode() else "80mm")
+    if is_submission_mode() and effective_layout.lower() in ("58mm", "80mm"):
+        raise HTTPException(status_code=404, detail="Thermal 58/80 mm print layouts are disabled in SUBMISSION_MODE.")
     try:
-        html_out = shop_ops.render_bill_print(invoice_no, layout=layout)
+        html_out = shop_ops.render_bill_print(invoice_no, layout=effective_layout)
         return HTMLResponse(content=html_out)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -1169,6 +1192,7 @@ async def bills_print(invoice_no: str, layout: str = "80mm"):
 
 @app.post("/api/pricing/adjust")
 async def adjust_price(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_not_submission("Pricing Adjust")
     role = _current_role(http_req)
     old_p = float(payload.get("current_price", 0.0))
     new_p = float(payload.get("new_price", 0.0))
@@ -1180,6 +1204,7 @@ async def adjust_price(http_req: Request, payload: Dict[str, Any] = Body(...)):
 
 @app.get("/api/asistent/action-log")
 async def get_action_log():
+    _require_not_submission("Auto Mode Action Log")
     return {"success": True, "action_log": getattr(speed_router, "action_log", [])}
 
 
@@ -1303,6 +1328,7 @@ async def asistent_voice(request: VoiceRequest):
 
 @app.post("/api/asistent/uia", response_model=Dict[str, Any])
 async def asistent_uia(request: UIARequest):
+    _require_not_submission("Auto Mode UIA")
     try:
         route_result: RouteResult = speed_router.route_external_action(
             request.window_title_regex,
@@ -1327,11 +1353,13 @@ async def asistent_uia(request: UIARequest):
 
 @app.get("/api/asistent/uia/windows")
 async def list_uia_windows():
+    _require_not_submission("Auto Mode UIA Windows")
     return {"windows": uia_driver.list_windows()}
 
 
 @app.post("/api/asistent/vision", response_model=Dict[str, Any])
 async def asistent_vision(request: VisionRequest):
+    _require_not_submission("Auto Mode Vision")
     try:
         res = skill_registry.invoke(
             SkillName.VISION_SCREEN_INSPECT,
@@ -1347,6 +1375,8 @@ async def asistent_vision(request: VisionRequest):
 
 @app.post("/api/asistent/mode")
 async def set_mode(request: ModeRequest):
+    if is_submission_mode() and request.mode.strip().lower() in ("handsfree", "auto"):
+        raise HTTPException(status_code=404, detail="Auto mode is disabled in SUBMISSION_MODE.")
     try:
         speed_router.set_mode(request.mode, confirmed=request.confirmed, source=request.source)
         return {"success": True, "mode": request.mode, "auto_mode_enabled": speed_router.auto_mode_enabled}
@@ -1373,7 +1403,10 @@ async def bill_preview_html(payload: Dict[str, Any] = Body(...)):
 
 @app.get("/api/asistent/mode")
 async def get_mode():
-    return {"mode": speed_router.current_mode}
+    cur = speed_router.current_mode
+    if is_submission_mode() and cur == "handsfree":
+        cur = "guide"
+    return {"mode": cur}
 
 
 @app.post("/api/asistent/approval")
@@ -1393,6 +1426,7 @@ async def pending_approval():
 
 @app.get("/api/asistent/takeover/status")
 async def takeover_status():
+    _require_not_submission("Auto Mode Takeover")
     return {
         "triggered": human_takeover.is_triggered(),
         "reason": human_takeover.get_last_reason(),
@@ -1403,6 +1437,7 @@ async def takeover_status():
 @app.post("/api/asistent/takeover/trigger")
 async def takeover_trigger(reason: str = Query("double_esc")):
     """Allow Electron global OS hooks to notify backend takeover state."""
+    _require_not_submission("Auto Mode Takeover")
     if reason == "mouse_move":
         human_takeover.set_automating(True, initial_pos=(0, 0))
         human_takeover.handle_mouse_move(20, 20)
@@ -1415,6 +1450,7 @@ async def takeover_trigger(reason: str = Query("double_esc")):
 
 @app.post("/api/asistent/takeover/reset")
 async def takeover_reset():
+    _require_not_submission("Auto Mode Takeover")
     human_takeover.reset()
     return {"success": True}
 
@@ -1441,16 +1477,30 @@ async def list_skills():
 
 @app.get("/api/privacy/status")
 async def privacy_status():
-    return privacy_router.get_status()
+    st = privacy_router.get_status()
+    return {**st, "submission_mode": is_submission_mode()}
 
 
 @app.post("/api/privacy/local-mode")
 async def set_local_mode(request: Optional[LocalModeRequest] = Body(None), enabled: Optional[bool] = Query(None)):
+    _require_not_submission("Hybrid / Local-Mode Override")
     flag = request.enabled if request is not None else enabled
     if flag is None:
         raise HTTPException(status_code=400, detail="Missing 'enabled' boolean")
     privacy_router.set_local_mode(flag)
     return {"success": True, "local_mode": flag}
+
+
+@app.get("/api/ollama/status")
+async def ollama_status():
+    _require_not_submission("Ollama Hybrid")
+    return {"status": "optional", "local_host": "http://127.0.0.1:11434"}
+
+
+@app.post("/api/nl2sql/hybrid")
+async def nl2sql_hybrid_endpoint():
+    _require_not_submission("Ollama Hybrid NL-to-SQL")
+    return {"status": "optional"}
 
 
 # ===== Export Endpoints =====
@@ -1472,6 +1522,7 @@ async def health_check():
     return {
         "status": "healthy",
         "version": "1.0.0",
+        "submission_mode": is_submission_mode(),
         "local_mode": privacy_router.is_local_mode() if privacy_router else True,
         "skills_count": len(get_all_skill_definitions()),
     }

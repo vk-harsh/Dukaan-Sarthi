@@ -50,11 +50,12 @@ export interface CapabilitiesSnapshot {
 }
 
 interface SetupAssistantProps {
+  submissionMode?: boolean;
   onClose?: () => void;
   onCapabilitiesUpdated?: (snap: CapabilitiesSnapshot) => void;
 }
 
-export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapabilitiesUpdated }) => {
+export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode = true, onClose, onCapabilitiesUpdated }) => {
   const { request, client } = useApi();
   const [snap, setSnap] = useState<CapabilitiesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,13 +82,16 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await request<CapabilitiesSnapshot & { success: boolean }>('get', '/api/system/capabilities');
+      const res = await request<CapabilitiesSnapshot & { success: boolean; submission_mode?: boolean }>('get', '/api/system/capabilities');
       setSnap(res);
+      const effectiveSub = typeof res.submission_mode === 'boolean' ? res.submission_mode : submissionMode;
       if (res.hardware?.private_ipv4_list?.length && !selectedLanIp) {
         setSelectedLanIp(res.hardware.private_ipv4_list[0]);
       }
-      const pm = await request<typeof phoneGateway & { success: boolean }>('get', '/api/phone-mic/status').catch(() => null);
-      if (pm) setPhoneGateway((prev) => ({ ...prev, ...pm }));
+      if (!effectiveSub) {
+        const pm = await request<typeof phoneGateway & { success: boolean }>('get', '/api/phone-mic/status').catch(() => null);
+        if (pm) setPhoneGateway((prev) => ({ ...prev, ...pm }));
+      }
       setLanguage(res.setup_state?.language || 'hinglish');
       const curMode = res.setup_state?.mode_choice;
       if (curMode === 'keyboard' || curMode === 'voice' || curMode === 'all') {
@@ -219,7 +223,9 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
     <div className="space-y-4 rounded-2xl border border-blue-200/70 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-blue-900/60 dark:bg-slate-900/80">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Computer aur Plan Setup</h2>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            {submissionMode ? 'Computer Check & Setup (Recommendation Only)' : 'Computer aur Plan Setup'}
+          </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300">
             Apne PC ki speed ke hisaab se best offline mode chunein (100% local, no internet needed)
           </p>
@@ -257,11 +263,24 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
 
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                <FiShield className="h-4 w-4" /> Active Plan & Shell
+                <FiShield className="h-4 w-4" /> {submissionMode ? 'Hardware Recommendation' : 'Active Plan & Shell'}
               </div>
-              <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">{snap.resolved.plan_display_name}</div>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{snap.license.reason}</p>
-              <p className="mt-1 text-[11px] text-slate-500">Recommended: {snap.resolved.recommended_plan.toUpperCase()} ({snap.resolved.recommended_shell})</p>
+              {submissionMode ? (
+                <>
+                  <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                    Recommendation only: {snap.resolved.hardware_label} Profile
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Prototype v1.0 runs free locally; hardware check is recommendation only (no licence or plan selling).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">{snap.resolved.plan_display_name}</div>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{snap.license.reason}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Recommended: {snap.resolved.recommended_plan.toUpperCase()} ({snap.resolved.recommended_shell})</p>
+                </>
+              )}
             </div>
 
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
@@ -384,34 +403,37 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
                 <div>Disk: {snap.hardware.free_disk_gb} GB ({snap.hardware.disk_type})</div>
                 <div>Mic / Printers: {snap.hardware.audio_input_count} / {snap.hardware.installed_printers.length}</div>
               </div>
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
-                  <FiKey className="h-3.5 w-3.5" /> Offline Licence Activation (Paste `.lic` JSON)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={licenseInput}
-                    onChange={(e) => setLicenseInput(e.target.value)}
-                    placeholder='{"payload":{"plan":"pro",...},"signature":"..."}'
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleActivateLicense}
-                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-                  >
-                    Activate
-                  </button>
+              {!submissionMode && (
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
+                    <FiKey className="h-3.5 w-3.5" /> Offline Licence Activation (Paste `.lic` JSON)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={licenseInput}
+                      onChange={(e) => setLicenseInput(e.target.value)}
+                      placeholder='{"payload":{"plan":"pro",...},"signature":"..."}'
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleActivateLicense}
+                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                    >
+                      Activate
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
           {statusMsg && <div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">{statusMsg}</div>}
           {errorMsg && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{errorMsg}</div>}
 
-          {/* Phase 15 G2/G3: Phone as Microphone (OFF by default, Plus/Pro) */}
+          {/* Phase 15 G2/G3: Phone as Microphone (Hidden in SUBMISSION_MODE=1) */}
+          {!submissionMode && (
           <div className="rounded-xl border border-slate-200 bg-white/70 p-3 text-xs dark:border-slate-700 dark:bg-slate-900/60 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
@@ -490,6 +512,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapab
               </div>
             )}
           </div>
+          )}
         </>
       )}
     </div>

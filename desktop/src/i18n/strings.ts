@@ -52,7 +52,7 @@ export const UI_STRINGS: Record<UILanguage, UIMessages> = {
       },
       {
         title: '4. Offline Backup & Computer Check',
-        body: 'Computer & Plan tab mein apni PC speed (Dhimi/Theek/Tez), Phone Mic QR aur pen-drive backup manage karein.',
+        body: 'Computer Check tab mein apni PC speed (Dhimi/Theek/Tez — recommendation only) aur pen-drive backup manage karein.',
       },
     ],
     fontSizeLabel: 'Text Size',
@@ -65,7 +65,7 @@ export const UI_STRINGS: Record<UILanguage, UIMessages> = {
     navBilling: 'Billing & Khata',
     navData: 'Data Sources',
     navInsights: 'Insights & Charts',
-    navSetup: 'Computer & Plan',
+    navSetup: 'Computer Check',
     navHelp: 'Help & Shortcuts',
   },
   hi: {

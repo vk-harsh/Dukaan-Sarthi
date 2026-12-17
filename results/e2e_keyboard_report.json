@@ -7,6 +7,10 @@
       "passed": true
     },
     {
+      "step": "submission_mode_hidden_dashboard_and_auto_verified",
+      "passed": true
+    },
+    {
       "step": "keyboard_check_stock_dashboard",
       "passed": true
     },

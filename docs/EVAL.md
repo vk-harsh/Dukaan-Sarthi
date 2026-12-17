@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `18b5401b392d`, `2026-12-17T14:45:16.145321+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `c448f6d2690e`, `2026-12-17T19:10:50.583382+00:00`)
 - **Important Caveat:** Kirana domain datasets here are synthetic (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs), plus one public non-kirana retail sanity check (UCI Online Retail #352, CC BY 4.0); forecast intervals are labeled **approximate range (not a guarantee)**.
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)

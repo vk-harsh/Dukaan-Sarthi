@@ -65,6 +65,15 @@ async function run() {
     await page.waitForTimeout(900);
     results.push({ step: 'boot_demo_badge_and_load_via_keyboard', passed: true });
 
+    // Assert SUBMISSION_MODE=1 hidden Dashboard & Copilot UI elements do NOT render
+    const hiddenDashCount = await page.locator(
+      '[data-agent-id="asistent-mode-handsfree"], button:has-text("Supply-Demand Price Optimizer"), button:has-text("Festival Planner"), button:has-text("Dead-Stock Combos"), [data-agent-id="pricing-optimizer-panel"]'
+    ).count();
+    if (hiddenDashCount !== 0) {
+      throw new Error(`SUBMISSION_MODE=1 leaked ${hiddenDashCount} hidden Dashboard/Auto UI element(s)!`);
+    }
+    results.push({ step: 'submission_mode_hidden_dashboard_and_auto_verified', passed: true });
+
     // 1. Dashboard + Stock Check + Samjhao via keyboard ONLY
     const qInput = page.locator('input[placeholder*="total sales" i], input[type="text"]').first();
     await focusAndActivateByKeyboard(page, qInput);
@@ -99,6 +108,10 @@ async function run() {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03_shop_operations.png') });
     results.push({ step: 'keyboard_new_bill_committed', passed: true });
 
+    const thermalCount = await page.locator('option[value="58mm"], option[value="80mm"]').count();
+    if (thermalCount !== 0) {
+      throw new Error(`SUBMISSION_MODE=1 leaked ${thermalCount} thermal 58/80mm print option(s)!`);
+    }
     const previewBtn = page.getByRole('button', { name: /Print Preview/i });
     await tabFromTopAndActivate(page, previewBtn, 'Enter');
     await page.waitForSelector('iframe[title="Bill Preview"]', { timeout: 8000 });
@@ -132,7 +145,14 @@ async function run() {
     // 3. Setup Assistant screenshot via keyboard nav (wait for real probe completion!)
     const navSettings = page.locator('[data-agent-id="nav-settings"]');
     await tabFromTopAndActivate(page, navSettings, 'Enter');
+    await page.waitForSelector('text=/Recommendation only/i', { timeout: 10000 });
     await page.waitForSelector('text=/Machine Code:|Export Support Report/i', { timeout: 10000 });
+    const hiddenSettingsCount = await page.locator(
+      'text=/Phone as Microphone|Offline Licence Activation|Active Plan & Shell|Cloud API Key|Ollama/i'
+    ).count();
+    if (hiddenSettingsCount !== 0) {
+      throw new Error(`SUBMISSION_MODE=1 leaked ${hiddenSettingsCount} hidden Settings UI element(s)!`);
+    }
     await page.locator('text=/Machine Code:|Export Support Report/i').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05_setup_assistant.png') });

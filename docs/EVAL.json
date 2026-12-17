@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T14:45:16.145321+00:00",
-  "commit": "18b5401b392d5dff5d79b9bdd6b55f0352ea54a6",
+  "generated_at": "2026-12-17T19:10:50.583382+00:00",
+  "commit": "c448f6d2690e3d9ec10fe47867890000232abf3f",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -201,6 +201,10 @@
       "steps": [
         {
           "step": "boot_demo_badge_and_load_via_keyboard",
+          "passed": true
+        },
+        {
+          "step": "submission_mode_hidden_dashboard_and_auto_verified",
           "passed": true
         },
         {
@@ -1567,16 +1571,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 786,
-      "final_db_entries": 791,
+      "final_acked": 651,
+      "final_db_entries": 656,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 61,
-          "db_entries": 62,
-          "db_audits": 62,
+          "acked_commits": 57,
+          "db_entries": 58,
+          "db_audits": 58,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1584,9 +1588,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 200,
-          "db_entries": 202,
-          "db_audits": 202,
+          "acked_commits": 169,
+          "db_entries": 171,
+          "db_audits": 171,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1594,9 +1598,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 378,
-          "db_entries": 380,
-          "db_audits": 380,
+          "acked_commits": 325,
+          "db_entries": 328,
+          "db_audits": 328,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1604,9 +1608,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 450,
-          "db_entries": 453,
-          "db_audits": 453,
+          "acked_commits": 385,
+          "db_entries": 389,
+          "db_audits": 389,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1614,9 +1618,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 593,
-          "db_entries": 597,
-          "db_audits": 597,
+          "acked_commits": 487,
+          "db_entries": 492,
+          "db_audits": 492,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1624,9 +1628,9 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 786,
-          "db_entries": 791,
-          "db_audits": 791,
+          "acked_commits": 651,
+          "db_entries": 656,
+          "db_audits": 656,
           "missing_acked": 0,
           "half_entries": false
         }
@@ -1864,7 +1868,7 @@
       "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. 80% range coverage = 69.0% (approximate range (not a guarantee))."
     },
     "secret_scan": {
-      "tracked_files_scanned": 216,
+      "tracked_files_scanned": 220,
       "secret_hits": [],
       "hardcoded_dev_path_hits": [],
       "large_binaries_over_5mb": [],
@@ -1893,7 +1897,7 @@
       }
     },
     "url_scan": {
-      "total_urls_found": 22,
+      "total_urls_found": 23,
       "non_loopback_urls": [
         {
           "file": "backend/main.py",
@@ -1953,6 +1957,11 @@
           "url": "http://(localhost|127\\.0\\.0\\.1"
         },
         {
+          "file": "backend/main.py",
+          "line": 1497,
+          "url": "http://127.0.0.1:11434"
+        },
+        {
           "file": "backend/voice_gateway/gateway.py",
           "line": 498,
           "url": "https://{st.bind_ip}"
@@ -2004,7 +2013,7 @@
         },
         {
           "file": "desktop/src/components/SetupAssistant.tsx",
-          "line": 188,
+          "line": 192,
           "url": "https://${selectedLanIp}:8443"
         },
         {

@@ -68,6 +68,7 @@ def test_auto_mode_allowlist_max_steps_and_key_release():
 
 
 def test_duckdb_backup_restore_and_staff_pin(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "safe.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")

@@ -1,5 +1,5 @@
 {
-  "total_urls_found": 22,
+  "total_urls_found": 23,
   "non_loopback_urls": [
     {
       "file": "backend/main.py",
@@ -59,6 +59,11 @@
       "url": "http://(localhost|127\\.0\\.0\\.1"
     },
     {
+      "file": "backend/main.py",
+      "line": 1497,
+      "url": "http://127.0.0.1:11434"
+    },
+    {
       "file": "backend/voice_gateway/gateway.py",
       "line": 498,
       "url": "https://{st.bind_ip}"
@@ -110,7 +115,7 @@
     },
     {
       "file": "desktop/src/components/SetupAssistant.tsx",
-      "line": 188,
+      "line": 192,
       "url": "https://${selectedLanIp}:8443"
     },
     {

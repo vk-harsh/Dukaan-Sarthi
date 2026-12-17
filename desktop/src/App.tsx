@@ -78,6 +78,7 @@ export function App() {
   } | null>(null);
 
   const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>('guide');
+  const [submissionMode, setSubmissionMode] = useState<boolean>(import.meta.env.VITE_SUBMISSION_MODE !== '0');
   const [localMode, setLocalModeState] = useState(true);
   const [takeoverTriggered, setTakeoverTriggered] = useState(false);
   const [skillsInfo, setSkillsInfo] = useState<Array<{ name: string; description: string }>>([]);
@@ -129,6 +130,9 @@ export function App() {
         const h = await healthApi.checkHealth();
         setBackendOnline(h.status === 'healthy');
         setLocalModeState(h.local_mode);
+        if (typeof h.submission_mode === 'boolean') {
+          setSubmissionMode(h.submission_mode);
+        }
         const [samples, m, sk] = await Promise.all([
           ingestApi.listSampleDatasets(),
           asistentApi.getMode(),
@@ -959,20 +963,22 @@ export function App() {
             explainData={explainData}
             onSamjhao={handleSamjhao}
             onRunForecast={handleRunForecast}
-            onRunPricing={handleRunPricing}
+            onRunPricing={submissionMode ? undefined : handleRunPricing}
             onRunSegments={handleRunSegments}
             onRunBasket={handleRunBasket}
-            onRunFestivals={handleRunFestivals}
-            onRunClearance={handleRunClearance}
+            onRunFestivals={submissionMode ? undefined : handleRunFestivals}
+            onRunClearance={submissionMode ? undefined : handleRunClearance}
             onRunGST={handleRunGST}
             onRunUdhaar={handleRunUdhaar}
             isStaff={sessionRole === 'staff'}
+            submissionMode={submissionMode}
           />
         )}
 
         {activeView === 'shop' && (
           <ShopOperations
             activeTable={selectedTable}
+            submissionMode={submissionMode}
             onNavigateScreen={(scr) => {
               if (scr === 'dashboard' || scr === 'data' || scr === 'settings' || scr === 'insights') {
                 setActiveView(scr);
@@ -983,37 +989,45 @@ export function App() {
 
         {activeView === 'settings' && (
           <div className="space-y-6">
-            <SetupAssistant />
+            <SetupAssistant submissionMode={submissionMode} />
             <section className="glass-card rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-base font-semibold flex items-center gap-2">
                     <FiLock className="text-brand-400" />
-                    Privacy Router & Local Mode
+                    Offline Privacy Lock (Local Mode)
                   </h2>
                   <p className="text-xs text-surface-400 mt-1">
-                    When enabled (default), all outbound cloud calls are blocked — DuckDB, Ollama, and Faster-Whisper run locally.
+                    {submissionMode
+                      ? 'Prototype v1.0 runs 100% offline locally using DuckDB, SQLite WAL, and local Faster-Whisper. Cloud/hybrid LLM options are disabled.'
+                      : 'When enabled (default), all outbound cloud calls are blocked — DuckDB and Faster-Whisper run locally.'}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  data-agent-id="settings-local-mode"
-                  onClick={() => void handleLocalModeToggle(!localMode)}
-                  className={localMode ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
-                >
-                  {localMode ? 'Local Mode: ON' : 'Local Mode: OFF'}
-                </button>
+                {!submissionMode ? (
+                  <button
+                    type="button"
+                    data-agent-id="settings-local-mode"
+                    onClick={() => void handleLocalModeToggle(!localMode)}
+                    className={localMode ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
+                  >
+                    {localMode ? 'Local Mode: ON' : 'Local Mode: OFF'}
+                  </button>
+                ) : (
+                  <span className="badge-success text-xs px-3 py-1">100% Offline Active</span>
+                )}
               </div>
-              <div>
-                <label className="input-label">Optional Cloud API Key (Disabled in Local Mode)</label>
-                <input
-                  type="password"
-                  data-agent-id="settings-api-key"
-                  disabled={localMode}
-                  placeholder={localMode ? 'Blocked by Privacy Router (Local Mode active)' : 'Enter optional API key...'}
-                  className="input-field"
-                />
-              </div>
+              {!submissionMode && (
+                <div>
+                  <label className="input-label">Optional Cloud API Key (Disabled in Local Mode)</label>
+                  <input
+                    type="password"
+                    data-agent-id="settings-api-key"
+                    disabled={localMode}
+                    placeholder={localMode ? 'Blocked by Privacy Router (Local Mode active)' : 'Enter optional API key...'}
+                    className="input-field"
+                  />
+                </div>
+              )}
             </section>
 
             <section className="glass-card rounded-2xl p-6 space-y-3">
@@ -1036,7 +1050,7 @@ export function App() {
             <ul className="space-y-2 text-sm text-slate-700 dark:text-surface-300">
               <li><strong>Guide Mode (Default):</strong> Assistant circles buttons and guides you visually without clicking.</li>
               <li><strong>Approve Mode:</strong> Assistant pauses at the bottom confirmation bar before external actions.</li>
-              <li><strong>Hands-Free Mode:</strong> Runs workflows automatically with hardware takeover armed.</li>
+              {!submissionMode && <li><strong>Hands-Free Mode:</strong> Runs workflows automatically with hardware takeover armed.</li>}
               <li><strong>Emergency Stop:</strong> Press <kbd className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 dark:bg-surface-800 dark:text-surface-100">Esc</kbd> twice within 500ms or move your mouse &gt;6px to halt immediately.</li>
             </ul>
           </section>
@@ -1046,6 +1060,7 @@ export function App() {
       {/* Right Docked Asistent Panel */}
       <AsistentPanel
         mode={mode}
+        submissionMode={submissionMode}
         onModeChange={handleModeChange}
         localMode={localMode}
         takeoverTriggered={takeoverTriggered}

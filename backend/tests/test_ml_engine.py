@@ -16,6 +16,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "test_ml.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")

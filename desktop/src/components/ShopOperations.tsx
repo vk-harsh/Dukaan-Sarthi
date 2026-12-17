@@ -4,8 +4,9 @@ import { useApi } from '../hooks/useApi';
 
 type ShopTab = 'billing' | 'customers' | 'daybook';
 
-export const ShopOperations: React.FC<{ activeTable?: string; onNavigateScreen?: (s: string) => void }> = ({
+export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: boolean; onNavigateScreen?: (s: string) => void }> = ({
   activeTable,
+  submissionMode = true,
   onNavigateScreen,
 }) => {
   const { request } = useApi();
@@ -23,7 +24,7 @@ export const ShopOperations: React.FC<{ activeTable?: string; onNavigateScreen?:
   ]);
   const [lastInvoice, setLastInvoice] = useState<string | null>(null);
   const [printHtml, setPrintHtml] = useState<string | null>(null);
-  const [printLayout, setPrintLayout] = useState<'58mm' | '80mm' | 'a4'>('80mm');
+  const [printLayout, setPrintLayout] = useState<'58mm' | '80mm' | 'a4'>(submissionMode ? 'a4' : '80mm');
 
   // Customers state
   const [custText, setCustText] = useState('');
@@ -240,10 +241,10 @@ export const ShopOperations: React.FC<{ activeTable?: string; onNavigateScreen?:
             </button>
             {lastInvoice && (
               <>
-                <select value={printLayout} onChange={(e) => setPrintLayout(e.target.value as '58mm' | '80mm' | 'a4')} className="input-field w-28">
-                  <option value="58mm">58 mm</option>
-                  <option value="80mm">80 mm</option>
-                  <option value="a4">A4</option>
+                <select value={submissionMode ? 'a4' : printLayout} onChange={(e) => setPrintLayout(e.target.value as '58mm' | '80mm' | 'a4')} className="input-field w-28">
+                  {!submissionMode && <option value="58mm">58 mm</option>}
+                  {!submissionMode && <option value="80mm">80 mm</option>}
+                  <option value="a4">A4 (PDF)</option>
                 </select>
                 <button type="button" onClick={handlePrintPreview} className="btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs">
                   <FiPrinter /> Print Preview ({lastInvoice})

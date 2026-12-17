@@ -22,6 +22,7 @@ export interface ChatMessage {
 
 export interface AsistentPanelProps {
   mode: 'guide' | 'approve' | 'handsfree';
+  submissionMode?: boolean;
   onModeChange: (mode: 'guide' | 'approve' | 'handsfree') => Promise<void>;
   localMode: boolean;
   takeoverTriggered: boolean;
@@ -37,6 +38,7 @@ export interface AsistentPanelProps {
 
 export const AsistentPanel: React.FC<AsistentPanelProps> = ({
   mode,
+  submissionMode = true,
   onModeChange,
   localMode,
   takeoverTriggered,
@@ -149,12 +151,12 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
           </span>
         </div>
 
-        <div className="relative grid grid-cols-3 rounded-xl bg-blue-50/80 dark:bg-surface-900/80 border border-blue-100 dark:border-blue-500/20 p-1">
+        <div className={`relative grid ${submissionMode ? 'grid-cols-2' : 'grid-cols-3'} rounded-xl bg-blue-50/80 dark:bg-surface-900/80 border border-blue-100 dark:border-blue-500/20 p-1`}>
           <span
             aria-hidden="true"
-            className="absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-lg bg-brand-600 shadow-md shadow-brand-500/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className={`absolute top-1 bottom-1 left-1 ${submissionMode ? 'w-[calc((100%-8px)/2)]' : 'w-[calc((100%-8px)/3)]'} rounded-lg bg-brand-600 shadow-md shadow-brand-500/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
             style={{
-              transform: `translateX(${mode === 'guide' ? 0 : mode === 'approve' ? 100 : 200}%)`,
+              transform: `translateX(${mode === 'guide' ? 0 : mode === 'approve' ? 100 : submissionMode ? 0 : 200}%)`,
             }}
           />
           <button
@@ -179,17 +181,19 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
             <FiShield className="inline mr-1" />
             Approve
           </button>
-          <button
-            type="button"
-            data-agent-id="asistent-mode-handsfree"
-            onClick={() => void onModeChange('handsfree')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 ${
-              mode === 'handsfree' ? 'text-white' : 'text-slate-600 dark:text-surface-400 hover:text-slate-900 dark:hover:text-surface-100'
-            }`}
-          >
-            <FiZap className="inline mr-1" />
-            Auto
-          </button>
+          {!submissionMode && (
+            <button
+              type="button"
+              data-agent-id="asistent-mode-handsfree"
+              onClick={() => void onModeChange('handsfree')}
+              className={`relative z-10 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 ${
+                mode === 'handsfree' ? 'text-white' : 'text-slate-600 dark:text-surface-400 hover:text-slate-900 dark:hover:text-surface-100'
+              }`}
+            >
+              <FiZap className="inline mr-1" />
+              Auto
+            </button>
+          )}
         </div>
 
         {takeoverTriggered && (

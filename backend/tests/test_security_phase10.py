@@ -132,6 +132,7 @@ def test_b3_api_token_host_origin_and_electron_audit(tmp_path, monkeypatch):
 def test_b4_scrypt_pin_lockout_and_staff_redaction(tmp_path, monkeypatch):
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "b4.duckdb"))
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")
     monkeypatch.setenv("DUKAAN_OWNER_PIN", "9876")
     import main as backend_main
@@ -197,6 +198,7 @@ def test_b5_prompt_injection_schema_only_no_row_values(tmp_path):
 
 
 def test_b6_auto_mode_default_off_voice_refused_and_process_allowlist(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "b6.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")

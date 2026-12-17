@@ -126,6 +126,7 @@ def test_f5_assistant_name_validation_and_collision():
 
 
 def test_f2_f3_f4_f6_end_to_end_shop_ops_and_permissions_matrix(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     monkeypatch.setenv("DUKAAN_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "p14.duckdb"))
     monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")
