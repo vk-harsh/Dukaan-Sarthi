@@ -219,6 +219,40 @@ class SpeedRouter:
                 execution_ms=int((time.perf_counter() - start) * 1000),
             )
 
+        if not hasattr(self, "action_log"):
+            self.action_log: List[Dict[str, Any]] = []
+        if not hasattr(self, "_run_steps"):
+            self._run_steps = 0
+
+        # Target-app allowlist check for external actions
+        win_l = (window_title or "").lower()
+        if not any(allowed in win_l for allowed in ("excel", "tally", "notepad", "dukaan sarthi", "explorer")):
+            msg = f"Target app '{window_title}' is not in the allowed automation allowlist."
+            self.action_log.append({"ts": time.time(), "window": window_title, "action": action, "status": "blocked_allowlist", "detail": msg})
+            return RouteResult(
+                success=False,
+                tier_used=RouteTier.TIER_2_UIA,
+                result=None,
+                error=msg,
+                execution_ms=int((time.perf_counter() - start) * 1000),
+            )
+
+        # Max steps per run cap in Approve / Auto mode
+        if self.current_mode in ("approve", "handsfree") and action in ("click", "type"):
+            if self._run_steps >= 10:
+                msg = "Maximum automation steps per run (10) reached. Reset run to continue."
+                self.action_log.append({"ts": time.time(), "window": window_title, "action": action, "status": "blocked_max_steps", "detail": msg})
+                return RouteResult(
+                    success=False,
+                    tier_used=RouteTier.TIER_2_UIA,
+                    result=None,
+                    error=msg,
+                    execution_ms=int((time.perf_counter() - start) * 1000),
+                )
+            self._run_steps += 1
+
+        self.action_log.append({"ts": time.time(), "window": window_title, "action": action, "control": control_name, "mode": self.current_mode, "status": "started"})
+
         effective_action = action
         guide_only = False
 

@@ -39,6 +39,7 @@ from asistent.safety import (
 from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
 from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
+from bi_engine.backup import backup_duckdb, list_backups, restore_duckdb
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
 from bi_engine.khata import KhataSkill
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
@@ -73,6 +74,7 @@ nl_to_sql_skill: Optional[NLToSQLSkill] = None
 insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
+auth_state: Dict[str, Any] = {"role": "owner", "pin": os.getenv("DUKAAN_OWNER_PIN", "1234")}
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
 vision_driver: Optional[VisionDriver] = None
@@ -272,6 +274,15 @@ class KhataCommitRequest(BaseModel):
     confirmed: bool = False
 
 
+class RoleSwitchRequest(BaseModel):
+    role: str
+    pin: Optional[str] = None
+
+
+class RestoreRequest(BaseModel):
+    filename: str
+
+
 class ForecastRequest(BaseModel):
     table_name: str
     target_month: Optional[int] = None
@@ -464,6 +475,11 @@ async def nl_to_sql(request: NLToSQLRequest):
                 "max_rows": request.max_rows,
             },
         )
+        if auth_state.get("role") == "staff" and isinstance(res.get("rows"), list):
+            for r in res["rows"]:
+                for sensitive in ("cost_price", "cost", "margin_pct", "avg_margin", "profit"):
+                    if sensitive in r:
+                        r[sensitive] = "[HIDDEN_FOR_STAFF]"
         return {"success": True, **res}
     except SQLValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -496,7 +512,13 @@ async def ml_forecast(request: ForecastRequest):
 @app.get("/api/ml/pricing/{table_name}")
 async def ml_pricing(table_name: str):
     try:
-        return {"success": True, **ml_engine.suggest_pricing(table_name)}
+        res = ml_engine.suggest_pricing(table_name)
+        if auth_state.get("role") == "staff":
+            for s in res.get("suggestions", []):
+                s["cost_price"] = None
+                s["projected_profit_per_unit"] = None
+                s["projected_margin_pct"] = None
+        return {"success": True, **res}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -587,6 +609,49 @@ async def khata_undo():
 @app.get("/api/khata/entries")
 async def khata_entries():
     return {"success": True, **khata_skill.list_entries()}
+
+
+@app.post("/api/backup")
+async def create_backup():
+    try:
+        return {"success": True, **backup_duckdb(ingestion_skill, RUNTIME_DIR / "backups")}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/backups")
+async def get_backups():
+    return {"success": True, "backups": list_backups(RUNTIME_DIR / "backups")}
+
+
+@app.post("/api/restore")
+async def restore_backup(request: RestoreRequest):
+    try:
+        return {"success": True, **restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/asistent/action-log")
+async def get_action_log():
+    return {"success": True, "action_log": getattr(speed_router, "action_log", [])}
+
+
+@app.post("/api/auth/role")
+async def set_auth_role(request: RoleSwitchRequest):
+    role = request.role.lower().strip()
+    if role not in ("owner", "staff"):
+        raise HTTPException(status_code=400, detail="Role must be 'owner' or 'staff'")
+    expected_pin = os.getenv("DUKAAN_OWNER_PIN", auth_state["pin"])
+    if role == "owner" and request.pin != expected_pin:
+        raise HTTPException(status_code=403, detail="Invalid owner PIN")
+    auth_state["role"] = role
+    return {"success": True, "role": role}
+
+
+@app.get("/api/auth/role")
+async def get_auth_role():
+    return {"role": auth_state["role"]}
 
 
 @app.post("/api/insights", response_model=Dict[str, Any])

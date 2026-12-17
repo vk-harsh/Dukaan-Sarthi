@@ -75,3 +75,14 @@
 - **Verified:**
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `72 passed, 2 warnings in 24.24s`.
 - **Not verified:** Dedicated Voice Khata confirmation modal in React UI (backend API + tests verified; UI wiring deferred or kept minimal).
+
+## Phase 7 — Safety and Reliability Hardening (`feat/p7-safety-reliability`)
+- **Changed:**
+  - Hardened `SpeedRouter` (`router.py`): added `ALLOWED_TARGET_APPS` allowlist, `MAX_STEPS_PER_RUN = 10` cap, and visible `action_log` (`GET /api/asistent/action-log`).
+  - Hardened `HumanTakeover` (`safety.py`): added `register_held_key` and `release_held_keys` called on `Esc-Esc` or `mouse_move` takeover.
+  - Added `backend/bi_engine/backup.py` (`backup_duckdb`, `list_backups`, `restore_duckdb`) with safe Windows close->copy->restore and endpoints `/api/backup`, `/api/backups`, `/api/restore` in `main.py`.
+  - Added optional owner/staff role PIN (`POST /api/auth/role`, `GET /api/auth/role`) hiding cost/margin/profit from `staff`.
+  - Created `backend/tests/test_safety_hardening.py`.
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `74 passed, 12 warnings in 29.83s`.
+- **Not verified:** Live OS-level `pynput` key-release on physical Windows keyboard outside test harness.

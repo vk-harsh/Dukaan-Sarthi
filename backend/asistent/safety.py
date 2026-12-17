@@ -166,6 +166,8 @@ class HumanTakeover:
         self._anchor_mouse_pos: Tuple[int, int] = (0, 0)
         self._is_automating = False
         self._programmatic_move = False
+        self.held_keys: set = set()
+        self.keys_released_count: int = 0
         self._triggered = False
         self._last_reason: Optional[TakeoverReason] = None
         self._lock = threading.Lock()
@@ -276,6 +278,28 @@ class HumanTakeover:
     def _on_mouse_move(self, x: int, y: int) -> None:
         self.handle_mouse_move(x, y)
 
+    def register_held_key(self, key_name: str) -> None:
+        with self._lock:
+            self.held_keys.add(str(key_name))
+
+    def release_held_keys(self) -> int:
+        """Release any held modifier/automation keys safely."""
+        released = len(self.held_keys)
+        if released > 0 and PYNPUT_AVAILABLE:
+            try:
+                ctrl = keyboard.Controller()
+                for k_name in list(self.held_keys):
+                    key_obj = getattr(keyboard.Key, k_name, k_name)
+                    try:
+                        ctrl.release(key_obj)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        self.held_keys.clear()
+        self.keys_released_count += released
+        return released
+
     def _trigger_takeover(self, reason: TakeoverReason) -> None:
         """Must be called with self._lock held."""
         if self._triggered:
@@ -283,6 +307,7 @@ class HumanTakeover:
         self._triggered = True
         self._is_automating = False
         self._last_reason = reason
+        self.release_held_keys()
         event = TakeoverEvent(interrupted=True, reason=reason, timestamp=time.time())
         logger.warning(f"HUMAN TAKEOVER TRIGGERED: {reason.value}")
 
