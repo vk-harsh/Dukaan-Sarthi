@@ -45,3 +45,13 @@
   - `.\backend\.venv\Scripts\python.exe scripts\eval_nl2sql.py` -> **100/100 (100.0%)** rule-based accuracy, **10/10 (100.0%)** attack prompts blocked, saved to `docs/EVAL.md`.
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `67 passed, 2 warnings in 20.82s`.
 - **Not verified:** Hybrid Ollama mode (skipped in `eval_nl2sql.py` because Ollama service is not running locally).
+
+## Phase 4 — Forecast You Can Trust (`feat/p4-forecast-backtest`)
+- **Changed:**
+  - Added walk-forward `backtest_forecast` (zero future leakage, WAPE metric safe for zero-sale months) comparing `seasonal_naive`, `moving_avg_3m`, and `blended_seasonal`, and automatically selecting the lowest-WAPE method per product (`ml_engine.py`).
+  - Added residual quantile prediction intervals (`pred_low`, `pred_high`, `forecast_range`) and lead-time + safety-stock reorder calculation (`backend/config/lead_times.json`, `recommended_reorder_qty`).
+  - Created `scripts/eval_forecast.py` and `backend/tests/test_forecast_backtest.py`.
+- **Verified:**
+  - `.\backend\.venv\Scripts\python.exe scripts\eval_forecast.py` -> 3-month holdout (`2026-10, 2026-11, 2026-12` on `supermart_2yr_sales.csv`): `seasonal_naive` WAPE `71.04%`, `blended_seasonal` `80.63%`, `moving_avg_3m` `121.89%`; appended to `docs/EVAL.md`.
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `69 passed, 2 warnings in 22.16s`.
+- **Not verified:** Evaluation on real non-synthetic kirana store multi-year data (only synthetic `supermart_2yr_sales.csv` tested).

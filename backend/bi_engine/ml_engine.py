@@ -99,6 +99,119 @@ class LocalMLEngine:
             return (ref.month % 12) + 1
         return (ref.month % 12) + 1
 
+    def _load_lead_times(self) -> Tuple[int, Dict[str, int]]:
+        import json
+        from pathlib import Path
+        lt_path = Path(__file__).resolve().parent.parent / "config" / "lead_times.json"
+        default_days = 3
+        per_prod: Dict[str, int] = {}
+        if lt_path.exists():
+            try:
+                raw = json.loads(lt_path.read_text(encoding="utf-8"))
+                default_days = int(raw.get("_default_lead_time_days", 3))
+                for k, v in raw.items():
+                    if not k.startswith("_"):
+                        per_prod[str(k)] = max(1, int(v))
+            except Exception:
+                pass
+        return default_days, per_prod
+
+    @staticmethod
+    def _predict_from_history(hist_series: pd.Series, target_month: int, method: str) -> float:
+        """Predict next month units using strictly historical series (< target period) with zero leakage."""
+        if hist_series.empty:
+            return 0.0
+        vals = hist_series.values.astype(float)
+        ma3 = float(np.mean(vals[-3:]))
+        same_m = [float(v) for p, v in hist_series.items() if getattr(p, "month", None) == target_month]
+        seas = float(np.mean(same_m)) if same_m else float(np.mean(vals))
+        if method == "seasonal_naive":
+            return max(0.0, seas)
+        if method == "moving_avg_3m":
+            return max(0.0, ma3)
+        # blended_seasonal
+        slope = float(np.polyfit(np.arange(len(vals), dtype=float), vals, 1)[0]) if len(vals) >= 3 else 0.0
+        if same_m:
+            return max(0.0, 0.60 * seas + 0.40 * ma3 + 0.5 * slope)
+        return max(0.0, ma3 + 0.5 * slope)
+
+    def backtest_forecast(self, table_name: str, holdout_months: int = 3) -> Dict[str, Any]:
+        """
+        Walk-forward backtest on the last `holdout_months` months without future data leakage.
+        Compares seasonal_naive, moving_avg_3m, and blended_seasonal using WAPE.
+        """
+        df, m = self._load_df(table_name)
+        if df.empty or not m["product"] or not m["date"]:
+            return {"methods": {}, "per_product": {}, "summary": "Insufficient data for backtest."}
+
+        df = df.dropna(subset=[m["date"], m["product"]]).copy()
+        df["_ym"] = df[m["date"]].dt.to_period("M")
+        all_months = sorted(df["_ym"].unique())
+        if len(all_months) <= holdout_months:
+            return {"methods": {}, "per_product": {}, "summary": "Need more months than holdout_months for backtest."}
+
+        eval_months = all_months[-holdout_months:]
+        qty_col = m["qty"]
+        methods = ("seasonal_naive", "moving_avg_3m", "blended_seasonal")
+        agg_abs_err = {meth: 0.0 for meth in methods}
+        agg_actual = 0.0
+        per_product: Dict[str, Dict[str, Any]] = {}
+
+        for prod, grp in df.groupby(m["product"]):
+            raw_series = grp.groupby("_ym")[qty_col].sum() if qty_col else grp.groupby("_ym").size()
+            full_series = pd.Series(
+                [float(raw_series.get(ym, 0.0)) for ym in all_months],
+                index=pd.PeriodIndex(all_months, freq="M"),
+            )
+            prod_errs: Dict[str, List[float]] = {meth: [] for meth in methods}
+            prod_resids: Dict[str, List[float]] = {meth: [] for meth in methods}
+            prod_actuals: List[float] = []
+
+            for em in eval_months:
+                hist = full_series[full_series.index < em]
+                actual = float(full_series.loc[em])
+                prod_actuals.append(actual)
+                for meth in methods:
+                    pred = self._predict_from_history(hist, em.month, meth)
+                    prod_errs[meth].append(abs(actual - pred))
+                    prod_resids[meth].append(actual - pred)
+
+            denom = max(1e-9, sum(abs(a) for a in prod_actuals))
+            agg_actual += sum(abs(a) for a in prod_actuals)
+            prod_wapes = {}
+            for meth in methods:
+                s_err = sum(prod_errs[meth])
+                agg_abs_err[meth] += s_err
+                prod_wapes[meth] = round(s_err / denom * 100.0, 2)
+
+            best_meth = min(methods, key=lambda mname: prod_wapes[mname])
+            resids = np.array(prod_resids[best_meth], dtype=float)
+            q10 = float(np.percentile(resids, 10)) if len(resids) > 0 else 0.0
+            q90 = float(np.percentile(resids, 90)) if len(resids) > 0 else 0.0
+            per_product[str(prod)] = {
+                "best_method": best_meth,
+                "wapes": prod_wapes,
+                "best_wape_pct": prod_wapes[best_meth],
+                "resid_q10": round(q10, 1),
+                "resid_q90": round(q90, 1),
+            }
+
+        method_summary = {
+            meth: {
+                "wape_pct": round(agg_abs_err[meth] / max(1e-9, agg_actual) * 100.0, 2),
+                "total_abs_error": round(agg_abs_err[meth], 1),
+            }
+            for meth in methods
+        }
+        best_overall = min(methods, key=lambda mname: method_summary[mname]["wape_pct"])
+        return {
+            "holdout_months": [str(x) for x in eval_months],
+            "methods": method_summary,
+            "best_overall_method": best_overall,
+            "per_product": per_product,
+            "summary": f"Backtest ({len(eval_months)}M holdout): best overall = {best_overall} (WAPE {method_summary[best_overall]['wape_pct']}%).",
+        }
+
     def forecast_monthly_demand(
         self,
         table_name: str,
@@ -117,6 +230,7 @@ class LocalMLEngine:
         tgt_month = target_month or ((max_dt.month % 12) + 1)
         qty_col = m["qty"]
         amt_col = m["amount"] or m["price"]
+        stock_col = m["stock"]
 
         df["_ym"] = df[m["date"]].dt.to_period("M")
         df["_month_num"] = df[m["date"]].dt.month
@@ -124,65 +238,84 @@ class LocalMLEngine:
         all_months = sorted(df["_ym"].unique())
         recent_months = all_months[-3:]
         month_count = len(all_months)
+        bt = self.backtest_forecast(table_name, holdout_months=min(3, max(1, month_count // 4))) if month_count >= 6 else {"per_product": {}}
+        default_lt, lead_times = self._load_lead_times()
 
         predictions: List[Dict[str, Any]] = []
         for prod, grp in df.groupby(m["product"]):
             monthly_qty = grp.groupby("_ym")[qty_col].sum() if qty_col else grp.groupby("_ym").size()
             monthly_amt = grp.groupby("_ym")[amt_col].sum() if amt_col else monthly_qty
+            avg_unit_price = float(grp[m["price"]].dropna().mean()) if (m["price"] and grp[m["price"]].dropna().size > 0) else (
+                float(monthly_amt.sum() / max(1.0, monthly_qty.sum()))
+            )
+            cur_stock = int(grp[stock_col].dropna().iloc[-1]) if (stock_col and grp[stock_col].dropna().size > 0) else 0
 
             # Same-month-last-year seasonal average
             same_month_rows = grp[grp["_month_num"] == tgt_month]
             if not same_month_rows.empty:
                 same_ym_qty = same_month_rows.groupby("_ym")[qty_col].sum() if qty_col else same_month_rows.groupby("_ym").size()
-                same_ym_amt = same_month_rows.groupby("_ym")[amt_col].sum() if amt_col else same_ym_qty
                 seasonal_qty = float(same_ym_qty.mean())
-                seasonal_amt = float(same_ym_amt.mean())
                 has_seasonality = True
             else:
                 seasonal_qty = float(monthly_qty.mean())
-                seasonal_amt = float(monthly_amt.mean())
                 has_seasonality = False
 
-            # Recent 3-month momentum
             recent_qty_vals = [float(monthly_qty.get(ym, 0.0)) for ym in recent_months]
-            recent_amt_vals = [float(monthly_amt.get(ym, 0.0)) for ym in recent_months]
             recent_qty = float(np.mean(recent_qty_vals)) if recent_qty_vals else seasonal_qty
-            recent_amt = float(np.mean(recent_amt_vals)) if recent_amt_vals else seasonal_amt
 
-            # Linear trend slope over available months
-            if len(monthly_qty) >= 3:
-                x = np.arange(len(monthly_qty), dtype=float)
-                slope_qty = float(np.polyfit(x, monthly_qty.values.astype(float), 1)[0])
-                slope_amt = float(np.polyfit(x, monthly_amt.values.astype(float), 1)[0])
-            else:
-                slope_qty = 0.0
-                slope_amt = 0.0
+            bt_prod = bt.get("per_product", {}).get(str(prod), {})
+            best_meth = bt_prod.get("best_method", "blended_seasonal")
+            full_hist = pd.Series(
+                [float(monthly_qty.get(ym, 0.0)) for ym in all_months],
+                index=pd.PeriodIndex(all_months, freq="M"),
+            )
+            pred_qty = max(1.0, self._predict_from_history(full_hist, tgt_month, best_meth))
+            pred_amt = max(1.0, pred_qty * avg_unit_price)
 
-            if has_seasonality:
-                pred_qty = max(1.0, 0.60 * seasonal_qty + 0.40 * recent_qty + 0.5 * slope_qty)
-                pred_amt = max(1.0, 0.60 * seasonal_amt + 0.40 * recent_amt + 0.5 * slope_amt)
-                confidence = min(0.95, 0.72 + 0.05 * min(len(same_month_rows["_ym"].unique()), 3))
+            if bt_prod:
+                q10 = float(bt_prod.get("resid_q10", -0.15 * pred_qty))
+                q90 = float(bt_prod.get("resid_q90", 0.15 * pred_qty))
+                pred_low = max(0.0, round(pred_qty + min(q10, -0.05 * pred_qty), 1))
+                pred_high = max(pred_low, round(pred_qty + max(q90, 0.05 * pred_qty), 1))
+                wape_pct = float(bt_prod.get("best_wape_pct", 25.0))
+                confidence = max(0.45, min(0.95, 1.0 - wape_pct / 150.0))
             else:
-                pred_qty = max(1.0, recent_qty + 0.5 * slope_qty)
-                pred_amt = max(1.0, recent_amt + 0.5 * slope_amt)
-                confidence = 0.60
+                pred_low = max(0.0, round(pred_qty * 0.85, 1))
+                pred_high = round(pred_qty * 1.15, 1)
+                wape_pct = None
+                confidence = 0.75 if has_seasonality else 0.60
+
+            lt_days = lead_times.get(str(prod), default_lt)
+            daily_demand = pred_qty / 30.0
+            lead_demand = daily_demand * lt_days
+            safety_stock = max(1.0, 0.5 * lead_demand)
+            reorder_qty = max(0, int(math.ceil(lead_demand + safety_stock - cur_stock)))
 
             pred_u = round(pred_qty, 1)
             seas_u = round(seasonal_qty, 1)
             rec_u = round(recent_qty, 1)
             conf_pct = round(confidence * 100, 1)
             kyun = (
-                f"Pichle saal isi mahine avg {seas_u} units bika, recent 3M avg {rec_u} units -> forecast {pred_u} units ({conf_pct}% confidence)."
-                if has_seasonality
-                else f"Recent 3M avg {rec_u} units aur trend ke hisaab se forecast {pred_u} units ({conf_pct}% confidence)."
+                f"Best method '{best_meth}'"
+                + (f" (backtest WAPE {wape_pct}%)" if wape_pct is not None else "")
+                + f": seasonal avg {seas_u}, recent 3M avg {rec_u} -> {pred_u} units (range {pred_low} to {pred_high}). "
+                + f"Lead time {lt_days}d + safety stock {safety_stock:.1f} vs stock {cur_stock} -> reorder +{reorder_qty}."
             )
             predictions.append({
                 "product_name": str(prod),
                 "predicted_units": pred_u,
+                "pred_low": pred_low,
+                "pred_high": pred_high,
+                "forecast_range": f"{pred_low:.0f} to {pred_high:.0f} units",
                 "predicted_sales": round(pred_amt, 2),
                 "seasonal_avg_units": seas_u,
                 "recent_3m_avg_units": rec_u,
+                "best_method": best_meth,
+                "wape_pct": wape_pct,
                 "confidence_pct": conf_pct,
+                "lead_time_days": lt_days,
+                "safety_stock": round(safety_stock, 1),
+                "recommended_reorder_qty": reorder_qty,
                 "used_prior_year_seasonality": has_seasonality,
                 "kyun": kyun,
             })
