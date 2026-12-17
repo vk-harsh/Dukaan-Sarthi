@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T12:32:27.499522+00:00",
-  "commit": "2e5ba087b20613aba8cc0d63aeea447c2f893f46",
+  "generated_at": "2026-12-17T12:38:34.355020+00:00",
+  "commit": "a177e395f008bc8f1811332ebf742c0d85db9960",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -845,41 +845,51 @@
       "seed": 42,
       "base_questions": 100,
       "total_perturbations": 600,
-      "identical_answers": 540,
-      "identical_pct": 90.0,
+      "identical_answers": 531,
+      "identical_pct": 88.5,
       "by_perturbation_kind": {
         "casing": {
-          "identical": 94,
+          "identical": 93,
           "total": 100,
-          "identical_pct": 94.0
+          "identical_pct": 93.0
         },
         "spaces": {
-          "identical": 96,
+          "identical": 91,
           "total": 100,
-          "identical_pct": 96.0
+          "identical_pct": 91.0
         },
         "fillers": {
-          "identical": 88,
-          "total": 100,
-          "identical_pct": 88.0
-        },
-        "punctuation": {
-          "identical": 95,
-          "total": 100,
-          "identical_pct": 95.0
-        },
-        "roman_variant": {
           "identical": 96,
           "total": 100,
           "identical_pct": 96.0
         },
-        "typo": {
-          "identical": 71,
+        "punctuation": {
+          "identical": 93,
           "total": 100,
-          "identical_pct": 71.0
+          "identical_pct": 93.0
+        },
+        "roman_variant": {
+          "identical": 90,
+          "total": 100,
+          "identical_pct": 90.0
+        },
+        "typo": {
+          "identical": 68,
+          "total": 100,
+          "identical_pct": 68.0
         }
       },
       "sample_mismatches": [
+        {
+          "id": 3,
+          "kind": "spaces",
+          "orig": "Most expensive product",
+          "perturbed": "  Most   expensive   product  ",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+        },
         {
           "id": 3,
           "kind": "typo",
@@ -889,26 +899,6 @@
           "pert_status": 200,
           "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
           "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
-        },
-        {
-          "id": 4,
-          "kind": "spaces",
-          "orig": "Cheapest product",
-          "perturbed": "  Cheapest   product  ",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
-        },
-        {
-          "id": 4,
-          "kind": "fillers",
-          "orig": "Cheapest product",
-          "perturbed": "bhai Cheapest product na",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
         },
         {
           "id": 4,
@@ -922,9 +912,49 @@
         },
         {
           "id": 5,
-          "kind": "fillers",
+          "kind": "casing",
           "orig": "Show low stock alerts",
-          "perturbed": "ji Show low stock alerts na",
+          "perturbed": "SHOW LOW STOCK ALERTS",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 5,
+          "kind": "spaces",
+          "orig": "Show low stock alerts",
+          "perturbed": "  Show   low   stock   alerts  ",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 5,
+          "kind": "punctuation",
+          "orig": "Show low stock alerts",
+          "perturbed": "Show low stock alerts??!!",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 5,
+          "kind": "roman_variant",
+          "orig": "Show low stock alerts",
+          "perturbed": "Show low stock alerts",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 5,
+          "kind": "typo",
+          "orig": "Show low stock alerts",
+          "perturbed": "Show low stock aelrts",
           "orig_status": 200,
           "pert_status": 200,
           "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
@@ -942,9 +972,9 @@
         },
         {
           "id": 8,
-          "kind": "casing",
+          "kind": "roman_variant",
           "orig": "GST summary",
-          "perturbed": "GST SUMMARY",
+          "perturbed": "GST summary",
           "orig_status": 200,
           "pert_status": 200,
           "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
@@ -1031,14 +1061,54 @@
           "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
         },
         {
-          "id": 24,
-          "kind": "fillers",
-          "orig": "Sabse sasta item kaunsa hai",
-          "perturbed": "bhai Sabse sasta item kaunsa hai na",
+          "id": 23,
+          "kind": "roman_variant",
+          "orig": "Sabse mehenga product dikhao",
+          "perturbed": "sabsay mehanga product dikhaoo",
           "orig_status": 200,
           "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
+          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+        },
+        {
+          "id": 25,
+          "kind": "casing",
+          "orig": "Kam stock wale products dikhao",
+          "perturbed": "Kam Stock Wale Products Dikhao",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 25,
+          "kind": "spaces",
+          "orig": "Kam stock wale products dikhao",
+          "perturbed": "  Kam   stock   wale   products   dikhao  ",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 25,
+          "kind": "fillers",
+          "orig": "Kam stock wale products dikhao",
+          "perturbed": "yaar Kam stock wale products dikhao please",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+        },
+        {
+          "id": 25,
+          "kind": "punctuation",
+          "orig": "Kam stock wale products dikhao",
+          "perturbed": "Kam stock wale products dikhao??!!",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+          "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
         },
         {
           "id": 25,
@@ -1052,6 +1122,26 @@
         },
         {
           "id": 28,
+          "kind": "casing",
+          "orig": "Munafa sabse zyada kis mein hai",
+          "perturbed": "MUNAFA SABSE ZYADA KIS MEIN HAI",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+        },
+        {
+          "id": 28,
+          "kind": "spaces",
+          "orig": "Munafa sabse zyada kis mein hai",
+          "perturbed": "  Munafa   sabse   zyada   kis   mein   hai  ",
+          "orig_status": 200,
+          "pert_status": 200,
+          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+        },
+        {
+          "id": 28,
           "kind": "fillers",
           "orig": "Munafa sabse zyada kis mein hai",
           "perturbed": "please Munafa sabse zyada kis mein hai na",
@@ -1061,124 +1151,34 @@
           "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
         },
         {
-          "id": 29,
-          "kind": "fillers",
-          "orig": "Sabse kam munafa wala product",
-          "perturbed": "ji Sabse kam munafa wala product please",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500"
-        },
-        {
-          "id": 30,
-          "kind": "typo",
-          "orig": "Kitne orders aaye hain",
-          "perturbed": "Ktine orders aaye hain",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT COUNT(*) AS total_count FROM supermart_2yr_sales LIMIT 500",
-          "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
-        },
-        {
-          "id": 35,
-          "kind": "casing",
-          "orig": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "perturbed": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
-        },
-        {
-          "id": 35,
-          "kind": "spaces",
-          "orig": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "perturbed": "  \u0938\u092c\u0938\u0947   \u092e\u0939\u0902\u0917\u093e   \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f  ",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
-        },
-        {
-          "id": 35,
-          "kind": "fillers",
-          "orig": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "perturbed": "yaar \u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f bhai",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
-        },
-        {
-          "id": 35,
+          "id": 28,
           "kind": "punctuation",
-          "orig": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "perturbed": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f??!!",
+          "orig": "Munafa sabse zyada kis mein hai",
+          "perturbed": "Munafa sabse zyada kis mein hai??!!",
           "orig_status": 200,
           "pert_status": 200,
-          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
         },
         {
-          "id": 35,
+          "id": 28,
           "kind": "roman_variant",
-          "orig": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
-          "perturbed": "\u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u092a\u094d\u0930\u094b\u0921\u0915\u094d\u091f",
+          "orig": "Munafa sabse zyada kis mein hai",
+          "perturbed": "Munafa sabsay jyada kis mein hai",
           "orig_status": 200,
           "pert_status": 200,
-          "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
         },
         {
-          "id": 36,
-          "kind": "fillers",
-          "orig": "\u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928",
-          "perturbed": "ji \u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928 please",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
-        },
-        {
-          "id": 36,
-          "kind": "punctuation",
-          "orig": "\u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928",
-          "perturbed": "\u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928??!!",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
-        },
-        {
-          "id": 36,
+          "id": 28,
           "kind": "typo",
-          "orig": "\u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928",
-          "perturbed": "\u0938\u092c\u0938\u0947 \u0938\u0938\u094d\u0924\u093e \u0938\u093e\u092e\u093e\u0928",
+          "orig": "Munafa sabse zyada kis mein hai",
+          "perturbed": "Munafa sabse zayda kis mein hai",
           "orig_status": 200,
           "pert_status": 200,
-          "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
-          "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
-        },
-        {
-          "id": 40,
-          "kind": "casing",
-          "orig": "\u091c\u0940\u090f\u0938\u091f\u0940 \u0938\u092e\u0930\u0940",
-          "perturbed": "\u091c\u0940\u090f\u0938\u091f\u0940 \u0938\u092e\u0930\u0940",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
-        },
-        {
-          "id": 40,
-          "kind": "punctuation",
-          "orig": "\u091c\u0940\u090f\u0938\u091f\u0940 \u0938\u092e\u0930\u0940",
-          "perturbed": "\u091c\u0940\u090f\u0938\u091f\u0940 \u0938\u092e\u0930\u0940??!!",
-          "orig_status": 200,
-          "pert_status": 200,
-          "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
-          "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+          "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+          "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
         }
       ]
     },
@@ -1261,16 +1261,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 728,
-      "final_db_entries": 733,
+      "final_acked": 736,
+      "final_db_entries": 742,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 65,
-          "db_entries": 65,
-          "db_audits": 65,
+          "acked_commits": 68,
+          "db_entries": 69,
+          "db_audits": 69,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1278,9 +1278,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 174,
-          "db_entries": 175,
-          "db_audits": 175,
+          "acked_commits": 189,
+          "db_entries": 191,
+          "db_audits": 191,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1288,9 +1288,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 353,
-          "db_entries": 355,
-          "db_audits": 355,
+          "acked_commits": 372,
+          "db_entries": 375,
+          "db_audits": 375,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1298,9 +1298,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 413,
-          "db_entries": 416,
-          "db_audits": 416,
+          "acked_commits": 435,
+          "db_entries": 439,
+          "db_audits": 439,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1308,9 +1308,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 542,
-          "db_entries": 546,
-          "db_audits": 546,
+          "acked_commits": 555,
+          "db_entries": 560,
+          "db_audits": 560,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1318,19 +1318,19 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 728,
-          "db_entries": 733,
-          "db_audits": 733,
+          "acked_commits": 736,
+          "db_entries": 742,
+          "db_audits": 742,
           "missing_acked": 0,
           "half_entries": false
         }
       ]
     },
     "profile_benchmarks": {
-      "lite_startup_ms": 57.1,
+      "lite_startup_ms": 63.0,
       "lite_heavy_modules_imported": [],
-      "lite_peak_rss_mb": 17.9,
-      "idle_cpu_pct_3s": 0.52,
+      "lite_peak_rss_mb": 18.0,
+      "idle_cpu_pct_3s": 0.0,
       "budgets": {
         "backend_cold_import_ms_max": 3500,
         "nl2sql_10k_p95_ms_max": 120,
@@ -1341,7 +1341,7 @@
       "within_budget": true
     },
     "secret_scan": {
-      "tracked_files_scanned": 138,
+      "tracked_files_scanned": 150,
       "secret_hits": [],
       "hardcoded_dev_path_hits": [],
       "large_binaries_over_5mb": [],

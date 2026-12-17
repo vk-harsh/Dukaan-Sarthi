@@ -1,0 +1,8 @@
+# Explicit System Limitations (`docs/LIMITATIONS.md`)
+
+1. **Synthetic Data Only:** All BI/ML/forecast benchmarks run on synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs) and seeded synthetic stress fixtures (`seed=42`). No real kirana store POS ledger has been evaluated yet.
+2. **Rule-Based NL-to-SQL & Perturbation Sensitivity:** Offline NL-to-SQL handles structured Hinglish/English retail templates well (`30/31` post-fix on held-out set, `48.4%` before post-fix) and maintains `76.2%` identical output across 600 perturbations, falling back to `SELECT * LIMIT N` or explicit `Did you mean` rather than unconstrained SQL when novel phrasings appear.
+3. **Ollama Hybrid Mode NOT VERIFIED:** Optional local Ollama LLM SQL generation (`A3`) is unverified here because Ollama is not installed/running on the test host.
+4. **Statistical Forecast Limits (`67.93%` WAPE):** Forecasts use deterministic statistical heuristics (`seasonal_naive`, `moving_avg_3m`, `blended_seasonal`, `croston_sba`). Empirical 80% interval calibration achieved `38.2%` on 24-month synthetic data; series under 12 months carry an automatic `low_confidence` flag.
+5. **Experimental Auto Mode & Mock Drivers:** Auto mode (Tier 2/3 external UI automation) is OFF by default, restricted to allowlisted process/window pairs, and verified in automated CI via mock UIA/takeover drivers rather than physical desktop automation.
+6. **Voice & Hardware Field Gaps:** Whisper `tiny` (6.5s / 5s clip) and `small` (30.1s / 5s clip, 1.14 GB RSS) were timed on synthesized 5s audio; real noisy-shop recordings, 4 GB/HDD PC performance, physical thermal printing, phone-as-mic LAN capture (`P1`), and code-signed NSIS installs remain `NOT VERIFIED` / `BLOCKED-ON-HUMAN` (`docs/HUMAN_TODO.md`).

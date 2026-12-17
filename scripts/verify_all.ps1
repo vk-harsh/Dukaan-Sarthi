@@ -41,8 +41,10 @@ foreach ($s in $Scripts) {
     if ($LASTEXITCODE -ne 0) { throw "Script failed: $s" }
 }
 
-Write-Host "=== 5. Merging Results into docs/EVAL.json & docs/EVAL.md ==="
+Write-Host "=== 5. Merging Results into docs/EVAL.json & docs/EVAL.md & Regenerating Dossier PDF ==="
 & $PyExe .\scripts\sync_eval.py
 if ($LASTEXITCODE -ne 0) { throw "sync_eval.py failed" }
+& $PyExe .\scripts\render_dossier_pdf.py
+if ($LASTEXITCODE -ne 0) { throw "render_dossier_pdf.py failed" }
 
 Write-Host "=== verify_all.ps1 PASSED CLEANLY ==="

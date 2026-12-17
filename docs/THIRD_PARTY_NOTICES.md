@@ -37,67 +37,67 @@
 | Package | Version | Declared Licence | Commercial Check |
 |---|---|---|---|
 | `altgraph` | `0.17.5` | MIT | Permissive / Compatible |
-| `annotated-doc` | `0.0.6` | UNKNOWN | NOT VERIFIED (unknown) |
-| `annotated-types` | `0.8.0` | MIT License | Permissive / Compatible |
-| `anyio` | `4.16.0` | UNKNOWN | NOT VERIFIED (unknown) |
-| `av` | `17.1.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `annotated-doc` | `0.0.6` | MIT | Permissive / Compatible |
+| `annotated-types` | `0.8.0` | MIT | Permissive / Compatible |
+| `anyio` | `4.16.0` | MIT | Permissive / Compatible |
+| `av` | `17.1.0` | BSD-3-Clause | Permissive / Compatible |
 | `backports.asyncio.runner` | `1.2.0` | PSF-2.0 | Permissive / Compatible |
 | `certifi` | `2026.11.20` | MPL-2.0 | Permissive / Compatible |
-| `click` | `8.5.1` | UNKNOWN | NOT VERIFIED (unknown) |
+| `click` | `8.5.1` | BSD-3-Clause | Permissive / Compatible |
 | `colorama` | `0.4.6` | BSD License | Permissive / Compatible |
 | `coloredlogs` | `15.0.1` | MIT | Permissive / Compatible |
-| `comtypes` | `1.5.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `comtypes` | `1.5.0` | MIT | Permissive / Compatible |
 | `ctranslate2` | `4.9.3` | MIT | Permissive / Compatible |
 | `defusedxml` | `0.7.1` | PSFL | Permissive / Compatible |
 | `duckdb` | `1.5.6` | MIT License | Permissive / Compatible |
 | `et_xmlfile` | `2.0.0` | MIT | Permissive / Compatible |
 | `exceptiongroup` | `1.3.2` | MIT License | Permissive / Compatible |
-| `fastapi` | `0.162.5` | UNKNOWN | NOT VERIFIED (unknown) |
+| `fastapi` | `0.162.5` | MIT | Permissive / Compatible |
 | `faster-whisper` | `1.2.1` | MIT | Permissive / Compatible |
-| `filelock` | `4.1.0` | MIT License | Permissive / Compatible |
+| `filelock` | `4.1.0` | MIT | Permissive / Compatible |
 | `flatbuffers` | `26.12.11` | Apache 2.0 | Permissive / Compatible |
 | `fonttools` | `4.65.0` | MIT | Permissive / Compatible |
-| `fpdf2` | `2.8.9` | UNKNOWN | NOT VERIFIED (unknown) |
-| `fsspec` | `2026.9.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `fpdf2` | `2.8.9` | LGPL-3.0-only | Permissive / Compatible |
+| `fsspec` | `2026.9.0` | BSD-3-Clause | Permissive / Compatible |
 | `h11` | `0.16.0` | MIT | Permissive / Compatible |
-| `hf-xet` | `1.8.2` | Apache Software License | Permissive / Compatible |
-| `httpcore` | `1.0.9` | BSD License | Permissive / Compatible |
-| `httpcore2` | `2.14.0` | BSD License | Permissive / Compatible |
-| `httptools` | `0.9.0` | UNKNOWN | NOT VERIFIED (unknown) |
-| `httpx` | `0.29.0` | BSD License | Permissive / Compatible |
-| `httpx2` | `2.14.0` | BSD License | Permissive / Compatible |
+| `hf-xet` | `1.8.2` | Apache-2.0 | Permissive / Compatible |
+| `httpcore` | `1.0.9` | BSD-3-Clause | Permissive / Compatible |
+| `httpcore2` | `2.14.0` | BSD-3-Clause | Permissive / Compatible |
+| `httptools` | `0.9.0` | MIT | Permissive / Compatible |
+| `httpx` | `0.29.0` | BSD-3-Clause | Permissive / Compatible |
+| `httpx2` | `2.14.0` | BSD-3-Clause | Permissive / Compatible |
 | `huggingface_hub` | `2.7.0` | Apache-2.0 | Permissive / Compatible |
 | `humanfriendly` | `10.1` | MIT | Permissive / Compatible |
-| `idna` | `3.22` | UNKNOWN | NOT VERIFIED (unknown) |
-| `iniconfig` | `2.3.1` | UNKNOWN | NOT VERIFIED (unknown) |
+| `idna` | `3.22` | BSD-3-Clause | Permissive / Compatible |
+| `iniconfig` | `2.3.1` | MIT | Permissive / Compatible |
 | `mpmath` | `1.3.0` | BSD | Permissive / Compatible |
 | `mss` | `10.2.0` | MIT License Copyright (c) 2013-2026, Mickaël 'Tiger-222' Sch | Permissive / Compatible |
 | `numpy` | `2.2.6` | Copyright (c) 2005-2024, NumPy Developers.  All rights reser | Permissive / Compatible |
-| `ollama` | `0.6.5` | UNKNOWN | NOT VERIFIED (unknown) |
+| `ollama` | `0.6.5` | MIT | Permissive / Compatible |
 | `onnxruntime` | `1.23.2` | MIT License | Permissive / Compatible |
 | `openpyxl` | `3.1.5` | MIT | Permissive / Compatible |
-| `opentelemetry-api` | `1.46.1` | UNKNOWN | NOT VERIFIED (unknown) |
-| `packaging` | `26.4` | UNKNOWN | NOT VERIFIED (unknown) |
+| `opentelemetry-api` | `1.46.1` | Apache-2.0 | Permissive / Compatible |
+| `packaging` | `26.4` | Apache-2.0 OR BSD-2-Clause | Permissive / Compatible |
 | `pandas` | `2.3.3` | BSD 3-Clause License   Copyright (c) 2008-2011, AQR Capital  | Permissive / Compatible |
 | `pefile` | `2024.8.26` | MIT | Permissive / Compatible |
-| `pillow` | `12.3.0` | UNKNOWN | NOT VERIFIED (unknown) |
-| `pip` | `26.3.1` | UNKNOWN | NOT VERIFIED (unknown) |
+| `pillow` | `12.3.0` | MIT-CMU | Permissive / Compatible |
+| `pip` | `26.3.1` | MIT | Permissive / Compatible |
 | `pluggy` | `1.7.0` | MIT | Permissive / Compatible |
 | `protobuf` | `7.37.0` | BSD-3-Clause | Permissive / Compatible |
-| `pydantic` | `2.14.4` | UNKNOWN | NOT VERIFIED (unknown) |
-| `pydantic-settings` | `2.15.0` | MIT License | Permissive / Compatible |
-| `pydantic_core` | `2.50.5` | UNKNOWN | NOT VERIFIED (unknown) |
-| `Pygments` | `2.21.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `pydantic` | `2.14.4` | MIT | Permissive / Compatible |
+| `pydantic-settings` | `2.15.0` | MIT | Permissive / Compatible |
+| `pydantic_core` | `2.50.5` | MIT | Permissive / Compatible |
+| `Pygments` | `2.21.0` | BSD-2-Clause | Permissive / Compatible |
 | `pyinstaller` | `6.22.3` | GPLv2-or-later with a special exception which allows to use  | NOT VERIFIED (restrictive: GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones)) |
 | `pyinstaller-hooks-contrib` | `2026.11` | Apache Software License | Permissive / Compatible |
 | `pynput` | `1.8.2` | LGPLv3 | Permissive / Compatible |
 | `pyreadline3` | `3.5.6` | BSD | Permissive / Compatible |
-| `pytest` | `9.2.0` | UNKNOWN | NOT VERIFIED (unknown) |
-| `pytest-asyncio` | `1.5.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `pytest` | `9.2.0` | MIT | Permissive / Compatible |
+| `pytest-asyncio` | `1.5.0` | Apache-2.0 | Permissive / Compatible |
 | `pytest-mock` | `3.17.0` | MIT | Permissive / Compatible |
 | `python-dateutil` | `3.0.0` | Dual License | NOT VERIFIED (Dual License) |
 | `python-dotenv` | `1.2.4` | BSD-3-Clause | Permissive / Compatible |
-| `python-multipart` | `0.0.32` | Apache Software License | Permissive / Compatible |
+| `python-multipart` | `0.0.32` | Apache-2.0 | Permissive / Compatible |
 | `pytz` | `2026.6` | MIT | Permissive / Compatible |
 | `pywin32` | `312` | PSF | Permissive / Compatible |
 | `pywin32-ctypes` | `0.2.3` | BSD-3-Clause | Permissive / Compatible |
@@ -105,17 +105,17 @@
 | `PyYAML` | `6.0.5` | MIT | Permissive / Compatible |
 | `setuptools` | `65.5.0` | MIT License | Permissive / Compatible |
 | `six` | `1.17.0` | MIT | Permissive / Compatible |
-| `sqlglot` | `30.40.0` | UNKNOWN | NOT VERIFIED (unknown) |
-| `starlette` | `1.7.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `sqlglot` | `30.40.0` | MIT | Permissive / Compatible |
+| `starlette` | `1.7.0` | BSD-3-Clause | Permissive / Compatible |
 | `sympy` | `1.14.0` | BSD | Permissive / Compatible |
 | `tokenizers` | `0.23.3` | Apache Software License | Permissive / Compatible |
-| `tomli` | `2.5.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `tomli` | `2.5.0` | MIT | Permissive / Compatible |
 | `tqdm` | `4.70.2` | MPL-2.0 AND MIT | Permissive / Compatible |
-| `truststore` | `0.10.5` | UNKNOWN | NOT VERIFIED (unknown) |
-| `typing-inspection` | `0.4.5` | UNKNOWN | NOT VERIFIED (unknown) |
-| `typing_extensions` | `4.16.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `truststore` | `0.10.5` | MIT | Permissive / Compatible |
+| `typing-inspection` | `0.4.5` | MIT | Permissive / Compatible |
+| `typing_extensions` | `4.16.0` | PSF-2.0 | Permissive / Compatible |
 | `tzdata` | `2026.6` | Apache-2.0 | Permissive / Compatible |
 | `uiautomation` | `2.0.29` | Apache 2.0 | Permissive / Compatible |
-| `uvicorn` | `0.54.0` | UNKNOWN | NOT VERIFIED (unknown) |
+| `uvicorn` | `0.54.0` | BSD-3-Clause | Permissive / Compatible |
 | `watchfiles` | `1.3.0` | MIT | Permissive / Compatible |
-| `websockets` | `16.1.1` | UNKNOWN | NOT VERIFIED (unknown) |
+| `websockets` | `16.1.1` | BSD-3-Clause | Permissive / Compatible |

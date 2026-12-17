@@ -190,3 +190,13 @@
 - **Verified:**
   - `scripts/verify_all.ps1` -> **exited cleanly with code 0** (`105 passed` in `pytest`, ESLint 0 errors, Vite/Electron builds green, secret scan 0 hits).
 - **Not verified / Blocked-on-Human:** `pip-audit` (not installed offline), full live NSIS `.exe` silent install/clean-PC install (`J4` manual checklist), and commercial OV/EV Windows Code Signing (`J6` `BLOCKED-ON-HUMAN`).
+
+## Phase 19 — Documentation & Viva Pack (`feat/p19-docs-viva`, P0 items K1–K6)
+- **Changed:**
+  - **K1:** Upgraded `scripts/render_dossier_pdf.py` to generate `docs/Dukaan_Sarthi_Project_Dossier.md` and `docs/Dukaan_Sarthi_Project_Dossier.pdf` directly from `docs/EVAL.json` with `fpdf2` dry-run equal-height table boxes and anti-orphan heading guards. Added `scripts/render_pdf_pages.ps1` (WinRT `Windows.Data.Pdf`) and visually inspected every PNG page (`results/pdf_pages/page_01.png`, `page_02.png`). Also fixed `License-Expression` metadata reading in `scripts/gen_third_party_notices.py` and wired dossier PDF regeneration into `verify_all`.
+  - **K2–K6:** Wrote `docs/DEMO_SCRIPT.md`, `docs/VIVA_QA.md` (42 Q&As citing measured numbers), `docs/LIMITATIONS.md`, `docs/FUTURE_SCOPE.md`, `docs/MANUAL_TEST_CHECKLIST.md`, and `docs/SELLER_GUIDE.md` alongside `docs/HUMAN_TODO.md`.
+- **Verified:**
+  - `scripts/render_dossier_pdf.py` + `scripts/render_pdf_pages.ps1` -> 2 clean PNG pages verified visually via `read_file`.
+  - Final Gate `scripts/verify_all.ps1` run executed cleanly after final edits.
+- **Not verified / Deferred P1/P2 (Rule R8):**
+  - P1 items (`A5` real-data backtest, `Phase 15` Phone-as-Microphone, `Phase 16` real voice clips evaluation, `Phase 17` full Devanagari/polish pass) and P2 (`I6` Pro TTS briefing) remain `NOT STARTED` until all `P0` + human items are cleared per Rule R8.

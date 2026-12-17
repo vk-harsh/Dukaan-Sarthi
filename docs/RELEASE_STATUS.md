@@ -69,9 +69,9 @@
 | J5 | Phase 18 | P0 | PASS | `scripts/scan_secrets.py` (`results/secret_scan.json`: `138` tracked files, 0 secrets, 0 hardcoded dev paths, 0 binaries >5MB) + `.gitignore` hardened |
 | J6 | Phase 18 | P0 | BLOCKED-ON-HUMAN | SmartScreen guidance added to `docs/SELLER_GUIDE.md`; paid OV/EV code signing listed in `docs/HUMAN_TODO.md` |
 | J7 | Phase 18 | P0 | PASS | `test_release_phase18.py::test_j7_upgrade_path_preserves_data_with_backup` (v1 fixture -> v2 migration with backup + 100% data preserved) |
-| K1 | Phase 19 | P0 | NOT STARTED | Pending |
-| K2 | Phase 19 | P0 | NOT STARTED | Pending |
-| K3 | Phase 19 | P0 | NOT STARTED | Pending |
-| K4 | Phase 19 | P0 | NOT STARTED | Pending |
-| K5 | Phase 19 | P0 | NOT STARTED | Pending |
-| K6 | Phase 19 | P0 | NOT STARTED | Pending |
+| K1 | Phase 19 | P0 | PASS | `scripts/render_dossier_pdf.py` generated `docs/Dukaan_Sarthi_Project_Dossier.md` & `.pdf` from `docs/EVAL.json`; rendered both pages to PNG via `render_pdf_pages.ps1` and inspected visually (all Key Files inline code intact, 0 orphan headings, 0 blank pages) |
+| K2 | Phase 19 | P0 | PASS | `docs/DEMO_SCRIPT.md` (5-min viva flow with typed fallbacks, pre-warm, Wi-Fi off, and Lite weak-PC segment) |
+| K3 | Phase 19 | P0 | PASS | `docs/VIVA_QA.md` (42 hard viva questions with honest answers citing `docs/EVAL.json`) |
+| K4 | Phase 19 | P0 | PASS | `docs/LIMITATIONS.md`, `docs/FUTURE_SCOPE.md`, `docs/MANUAL_TEST_CHECKLIST.md` (13 real-hardware checks with Expected + Pass/Fail) |
+| K5 | Phase 19 | P0 | PASS | `docs/SELLER_GUIDE.md` (Hinglish & English install, SmartScreen bypass, offline `.lic`, WhatsApp Support Report, UPS + pen-drive backups) |
+| K6 | Phase 19 | P0 | PASS | `docs/HUMAN_TODO.md` (all hardware, voice clips, phone mic, printer, CA, pricing, EULA, and code-signing items consolidated) |

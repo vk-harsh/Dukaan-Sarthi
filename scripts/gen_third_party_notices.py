@@ -31,7 +31,7 @@ def main() -> None:
     for dist in sorted(importlib.metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         name = dist.metadata["Name"]
         ver = dist.version
-        lic = dist.metadata.get("License") or ""
+        lic = dist.metadata.get("License-Expression") or dist.metadata.get("License") or ""
         if not lic:
             for c in dist.metadata.get_all("Classifier") or []:
                 if c.startswith("License ::"):

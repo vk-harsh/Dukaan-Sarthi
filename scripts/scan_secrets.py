@@ -52,16 +52,18 @@ def scan_repo() -> dict:
             if re.search(r"C:\\\\Users\\\\|C:/Users/|C:\\Users\\", text, re.IGNORECASE):
                 dev_path_hits.append(rel)
 
-    # Scan git log diff patches quickly for leaked PEM/sk-/AIza tokens
+    # Scan git log diff patches for leaked PEM private keys / OpenAI / Google keys
     hist_hits = []
     try:
-        hist_txt = subprocess.check_output(
-            ["git", "log", "--all", "-S", "BEGIN RSA PRIVATE KEY", "--oneline"],
-            cwd=ROOT,
-            text=True,
-        ).strip()
-        if hist_txt:
-            hist_hits.append(hist_txt)
+        pem_needle = "-----BEGIN " + "RSA PRIVATE KEY-----"
+        for needle in (pem_needle, "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "-----BEGIN " + "EC PRIVATE KEY-----"):
+            hist_txt = subprocess.check_output(
+                ["git", "log", "--all", "-S", needle, "--oneline"],
+                cwd=ROOT,
+                text=True,
+            ).strip()
+            if hist_txt:
+                hist_hits.append(hist_txt)
     except Exception:
         pass
 
