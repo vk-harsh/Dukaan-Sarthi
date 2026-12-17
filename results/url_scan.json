@@ -1,0 +1,97 @@
+{
+  "total_urls_found": 17,
+  "non_loopback_urls": [
+    {
+      "file": "backend/main.py",
+      "line": 202,
+      "url": "http://(localhost|127\\.0\\.0\\.1"
+    }
+  ],
+  "findings": [
+    {
+      "file": "backend/asistent/vision_driver.py",
+      "line": 46,
+      "url": "http://localhost:11434"
+    },
+    {
+      "file": "backend/asistent/vision_driver.py",
+      "line": 251,
+      "url": "http://localhost:11434"
+    },
+    {
+      "file": "backend/bi_engine/ml_engine.py",
+      "line": 628,
+      "url": "https://wa.me/?text={quote(wa_msg"
+    },
+    {
+      "file": "backend/bi_engine/ml_engine.py",
+      "line": 691,
+      "url": "https://wa.me/?text={quote(brief_msg"
+    },
+    {
+      "file": "backend/bi_engine/ml_engine.py",
+      "line": 1205,
+      "url": "https://wa.me/?text={quote(msg_friendly"
+    },
+    {
+      "file": "backend/bi_engine/ml_engine.py",
+      "line": 1206,
+      "url": "https://wa.me/?text={quote(msg_firm"
+    },
+    {
+      "file": "backend/bi_engine/ml_engine.py",
+      "line": 1207,
+      "url": "https://wa.me/?text={quote(msg_final"
+    },
+    {
+      "file": "backend/bi_engine/nl_to_sql.py",
+      "line": 73,
+      "url": "http://localhost:11434"
+    },
+    {
+      "file": "backend/bi_engine/nl_to_sql.py",
+      "line": 1039,
+      "url": "http://localhost:11434"
+    },
+    {
+      "file": "backend/main.py",
+      "line": 202,
+      "url": "http://(localhost|127\\.0\\.0\\.1"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 87,
+      "url": "http://127.0.0.1:5173"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 223,
+      "url": "https://wa.me/"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 257,
+      "url": "http://127.0.0.1:*"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 257,
+      "url": "http://localhost:*"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 258,
+      "url": "http://127.0.0.1:*"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 258,
+      "url": "http://localhost:*"
+    },
+    {
+      "file": "desktop/src/hooks/useApi.ts",
+      "line": 8,
+      "url": "http://127.0.0.1:8000"
+    }
+  ]
+}

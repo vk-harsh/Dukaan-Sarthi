@@ -30,9 +30,9 @@
 | C6 | Phase 11 | P0 | PASS | `docs/adr/0001-operational-store-sqlite.md` + `op_store.py` stdlib `sqlite3` WAL + `synchronous=FULL` + legacy DuckDB khata auto-migration |
 | C7 | Phase 11 | P0 | PASS | `_translate_os_db_error` & `check_free_disk_mb` (`test_c5_c7_c8_clock_sanity_disk_errors_and_migrations`) |
 | C8 | Phase 11 | P0 | PASS | `OperationalStore.migrate_to` with pre-migration backup & v2->v1->v2 rollback (`test_c5_c7_c8_clock_sanity_disk_errors_and_migrations`) |
-| D1 | Phase 12 | P0 | NOT STARTED | Pending |
-| D2 | Phase 12 | P0 | NOT STARTED | Pending |
-| D3 | Phase 12 | P0 | NOT STARTED | Pending |
+| D1 | Phase 12 | P0 | PASS | `backend/tests/test_no_outbound_network.py::test_d1_strict_no_outbound_network_full_flows` blocks all non-loopback sockets across full backend & WAV workflows |
+| D2 | Phase 12 | P0 | PASS | `scripts/scan_urls.py` (`results/url_scan.json`) + `docs/OFFLINE_PROOF.md`; Google Fonts CDN removed cleanly from `desktop/index.html`, OpenAI cloud call removed from `nl_to_sql.py` |
+| D3 | Phase 12 | P0 | PASS | `test_d3_whatsapp_templates_polite_no_threats_no_autosend` + polite `final` tone + zero telemetry & DPDP Act 2023 guidance in `docs/OFFLINE_PROOF.md` |
 | E1 | Phase 13 | P0 | NOT STARTED | Pending |
 | E2 | Phase 13 | P0 | NOT STARTED | Pending |
 | E3 | Phase 13 | P0 | NOT STARTED | Pending |

@@ -1185,7 +1185,7 @@ class LocalMLEngine:
                 inv_ref = str(p_due[m["invoice"]].iloc[0]) if (m["invoice"] and pd.notna(p_due[m["invoice"]].iloc[0])) else "Pending Bills"
                 msg_friendly = f"Namaste {party} ji, Dukaan Sarthi se gentle reminder: aapke {due_bills} bill ({inv_ref}) par ₹{due_amt:,.0f} ({max_delay} din) pending hai. Jab suvidha ho clear kar dein. Dhanyavaad!"
                 msg_firm = f"Namaste {party} ji, Dukaan Sarthi reminder: ₹{due_amt:,.0f} ({inv_ref}) {max_delay} din se overdue hai. Kripya is hafte payment clear karein."
-                msg_final = f"Urgent Notice — {party} ji: ₹{due_amt:,.0f} ({inv_ref}) {max_delay} din se pending hai. Aaj payment confirm karein, warna aage credit bill rokna padega."
+                msg_final = f"Namaste {party} ji, Dukaan Sarthi se vinamra antim anurodh: aapke {inv_ref} par ₹{due_amt:,.0f} ({max_delay} din) baaki hain. Kripya payment date share karein taaki khata up-to-date rahe. Dhanyavaad!"
 
                 customers.append({
                     "party": str(party),

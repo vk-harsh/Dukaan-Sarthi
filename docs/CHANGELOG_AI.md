@@ -144,3 +144,14 @@
   - `scripts/test_powercut.py` -> 8/8 kill cycles passed (`907` acked commits, `0` missing, `0` half entries, `integrity_check = ok`).
   - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `90 passed in 22.58s`.
 - **Not verified:** Real hardware USB drive unplug mid-copy (simulated with local directory).
+
+## Phase 12 — Offline Proof & Privacy (`feat/p12-offline-privacy`, P0 items D1–D3)
+- **Changed:**
+  - **D1:** Added `backend/tests/test_no_outbound_network.py` blocking every non-loopback, non-private `socket.connect` / `socket.create_connection` while running full ingest, NL2SQL, explain, forecast, alerts, pricing, udhaar, khata, PDF export, and offline WAV flows.
+  - **D2:** Removed external Google Fonts CDN `<link>` tags from `desktop/index.html` and removed legacy OpenAI cloud branch from `backend/bi_engine/nl_to_sql.py`. Added `scripts/scan_urls.py` (`results/url_scan.json`) and `docs/OFFLINE_PROOF.md`.
+  - **D3:** Softened `udhaar_risk` `final` template wording to remain polite without threats/legal claims; added banned-phrase & no-auto-send test and documented zero-telemetry & high-level DPDP Act 2023 engineering guidance.
+- **Verified:**
+  - `scripts/scan_urls.py` -> 0 unexpected CDN/external URLs (`17` total localhost/wa.me/regex entries).
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `93 passed in 32.40s`.
+  - `desktop\npm run build:web` -> built cleanly (`dist/index.html` + bundled Vite assets, 0 CDN links).
+- **Not verified:** Packet capture on external LAN/WAN firewall appliance outside Python socket trap.

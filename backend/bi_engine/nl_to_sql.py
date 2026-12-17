@@ -159,25 +159,7 @@ Question: {question}
 SQL:"""
 
     def _call_llm(self, prompt: str) -> str:
-        """Call local Ollama or optional cloud API strictly respecting privacy_router."""
-        decision = self.privacy_router.route_request(RequestType.LLM)
-        if decision.provider.value == "cloud_api" and decision.network_allowed:
-            api_key = os.getenv("OPENAI_API_KEY")
-            if api_key:
-                import httpx
-                resp = httpx.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json={
-                        "model": "gpt-4o-mini",
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": 0.1,
-                    },
-                    timeout=10.0,
-                )
-                resp.raise_for_status()
-                return resp.json()["choices"][0]["message"]["content"].strip()
-
+        """Call local Ollama only (app code makes zero outbound cloud API calls per Rule R3)."""
         return self._call_ollama(prompt)
 
     def _call_ollama(self, prompt: str) -> str:
