@@ -1,0 +1,341 @@
+{
+  "seed": 42,
+  "base_questions": 100,
+  "total_perturbations": 600,
+  "identical_answers": 457,
+  "identical_pct": 76.2,
+  "by_perturbation_kind": {
+    "casing": {
+      "identical": 80,
+      "total": 100,
+      "identical_pct": 80.0
+    },
+    "spaces": {
+      "identical": 79,
+      "total": 100,
+      "identical_pct": 79.0
+    },
+    "fillers": {
+      "identical": 80,
+      "total": 100,
+      "identical_pct": 80.0
+    },
+    "punctuation": {
+      "identical": 82,
+      "total": 100,
+      "identical_pct": 82.0
+    },
+    "roman_variant": {
+      "identical": 78,
+      "total": 100,
+      "identical_pct": 78.0
+    },
+    "typo": {
+      "identical": 58,
+      "total": 100,
+      "identical_pct": 58.0
+    }
+  },
+  "sample_mismatches": [
+    {
+      "id": 3,
+      "kind": "casing",
+      "orig": "Most expensive product",
+      "perturbed": "MOST EXPENSIVE PRODUCT",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+    },
+    {
+      "id": 3,
+      "kind": "spaces",
+      "orig": "Most expensive product",
+      "perturbed": "  Most   expensive   product  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+    },
+    {
+      "id": 3,
+      "kind": "fillers",
+      "orig": "Most expensive product",
+      "perturbed": "ji Most expensive product please",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+    },
+    {
+      "id": 3,
+      "kind": "punctuation",
+      "orig": "Most expensive product",
+      "perturbed": "Most expensive product??!!",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+    },
+    {
+      "id": 3,
+      "kind": "roman_variant",
+      "orig": "Most expensive product",
+      "perturbed": "Most expensive product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500"
+    },
+    {
+      "id": 3,
+      "kind": "typo",
+      "orig": "Most expensive product",
+      "perturbed": "Most epxensive product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MAX(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales, MIN(stock) AS current_stock FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price DESC LIMIT 500",
+      "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
+    },
+    {
+      "id": 4,
+      "kind": "spaces",
+      "orig": "Cheapest product",
+      "perturbed": "  Cheapest   product  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
+    },
+    {
+      "id": 4,
+      "kind": "punctuation",
+      "orig": "Cheapest product",
+      "perturbed": "Cheapest product??!!",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
+    },
+    {
+      "id": 4,
+      "kind": "roman_variant",
+      "orig": "Cheapest product",
+      "perturbed": "Cheapest product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500"
+    },
+    {
+      "id": 4,
+      "kind": "typo",
+      "orig": "Cheapest product",
+      "perturbed": "Cheapset product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(unit_price) AS unit_price, SUM(quantity) AS units_sold, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY unit_price ASC LIMIT 500",
+      "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "casing",
+      "orig": "Show low stock alerts",
+      "perturbed": "SHOW LOW STOCK ALERTS",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "spaces",
+      "orig": "Show low stock alerts",
+      "perturbed": "  Show   low   stock   alerts  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "fillers",
+      "orig": "Show low stock alerts",
+      "perturbed": "ji Show low stock alerts na",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "punctuation",
+      "orig": "Show low stock alerts",
+      "perturbed": "Show low stock alerts??!!",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "roman_variant",
+      "orig": "Show low stock alerts",
+      "perturbed": "Show low stock alerts",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 5,
+      "kind": "typo",
+      "orig": "Show low stock alerts",
+      "perturbed": "Show low stock aelrts",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, MIN(stock) AS stock, ANY_VALUE(category) AS category FROM supermart_2yr_sales GROUP BY product_name HAVING MIN(stock) <= 10 ORDER BY stock ASC LIMIT 500"
+    },
+    {
+      "id": 7,
+      "kind": "typo",
+      "orig": "Payment mode breakdown",
+      "perturbed": "Pyament mode breakdown",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT payment_mode, SUM(total_amount) AS total_sales, COUNT(*) AS transactions FROM supermart_2yr_sales GROUP BY payment_mode ORDER BY total_sales DESC LIMIT 500",
+      "pert_sql": "SELECT * FROM supermart_2yr_sales LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "casing",
+      "orig": "GST summary",
+      "perturbed": "GST SUMMARY",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "spaces",
+      "orig": "GST summary",
+      "perturbed": "  GST   summary  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "fillers",
+      "orig": "GST summary",
+      "perturbed": "yaar GST summary bhai",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "punctuation",
+      "orig": "GST summary",
+      "perturbed": "GST summary??!!",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "roman_variant",
+      "orig": "GST summary",
+      "perturbed": "GST summary",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 8,
+      "kind": "typo",
+      "orig": "GST summary",
+      "perturbed": "GST smumary",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, SUM(gst_amount) AS total_gst, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY total_gst DESC LIMIT 500"
+    },
+    {
+      "id": 10,
+      "kind": "spaces",
+      "orig": "Average margin by product",
+      "perturbed": "  Average   margin   by   product  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+    },
+    {
+      "id": 10,
+      "kind": "fillers",
+      "orig": "Average margin by product",
+      "perturbed": "yaar Average margin by product na",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+    },
+    {
+      "id": 10,
+      "kind": "punctuation",
+      "orig": "Average margin by product",
+      "perturbed": "Average margin by product??!!",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+    },
+    {
+      "id": 10,
+      "kind": "roman_variant",
+      "orig": "Average margin by product",
+      "perturbed": "Average margin by product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+    },
+    {
+      "id": 10,
+      "kind": "typo",
+      "orig": "Average margin by product",
+      "perturbed": "Aevrage margin by product",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin DESC LIMIT 500"
+    },
+    {
+      "id": 11,
+      "kind": "casing",
+      "orig": "Lowest margin products",
+      "perturbed": "LOWEST MARGIN PRODUCTS",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500"
+    },
+    {
+      "id": 11,
+      "kind": "spaces",
+      "orig": "Lowest margin products",
+      "perturbed": "  Lowest   margin   products  ",
+      "orig_status": 200,
+      "pert_status": 200,
+      "orig_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500",
+      "pert_sql": "SELECT product_name, AVG(margin_pct) AS avg_margin, SUM(total_amount) AS total_sales FROM supermart_2yr_sales GROUP BY product_name ORDER BY avg_margin ASC LIMIT 500"
+    }
+  ]
+}

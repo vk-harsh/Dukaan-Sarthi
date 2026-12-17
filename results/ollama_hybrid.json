@@ -1,0 +1,11 @@
+{
+  "status": "NOT VERIFIED",
+  "ollama_reachable": false,
+  "models_available": [],
+  "error": "<urlopen error timed out>",
+  "repro_commands": [
+    "ollama serve",
+    "ollama pull qwen2.5-coder:3b",
+    "backend\\.venv\\Scripts\\python.exe scripts\\eval_nl2sql.py --hybrid"
+  ]
+}

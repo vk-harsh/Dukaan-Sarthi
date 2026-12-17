@@ -73,12 +73,23 @@ class NLToSQLSkill:
         self.ollama_host = ollama_host
         self.privacy_router = privacy_router or create_privacy_router(local_mode_enabled=True)
         self._ollama_client = None
+        self._ollama_down_until = 0.0
 
     def _get_ollama_client(self):
-        """Lazy-load Ollama client and auto-select an installed local model if default is absent."""
+        """Lazy-load Ollama client cleanly with fast loopback probe & short negative cache."""
         if self._ollama_client is None:
+            now = time.monotonic()
+            if now < self._ollama_down_until:
+                return None
             try:
                 import ollama
+                import socket
+                from urllib.parse import urlparse
+                parsed = urlparse(self.ollama_host)
+                host = parsed.hostname or "127.0.0.1"
+                port = parsed.port or 11434
+                with socket.create_connection((host, port), timeout=0.2):
+                    pass
                 client = ollama.Client(host=self.ollama_host, timeout=12.0)
                 try:
                     listed = client.list()
@@ -100,7 +111,8 @@ class NLToSQLSkill:
                     pass
                 self._ollama_client = client
             except Exception:
-                logger.warning("Ollama client unavailable, using local fallback parser")
+                self._ollama_down_until = now + 30.0
+                logger.info("Ollama client unavailable, using local deterministic parser")
         return self._ollama_client
 
     def _build_schema_context(self, active_tables: List[str]) -> str:

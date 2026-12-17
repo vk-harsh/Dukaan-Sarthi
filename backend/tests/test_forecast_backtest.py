@@ -74,3 +74,31 @@ def test_forecast_range_and_lead_time_reorder(tmp_path):
         assert p["lead_time_days"] >= 1
         assert p["safety_stock"] >= 1.0
         assert p["recommended_reorder_qty"] >= 0
+
+
+def test_rolling_nested_backtest_croston_tiers_and_short_history(tmp_path):
+    ing = create_ingestion_skill(str(tmp_path / "fc2.duckdb"))
+    ing.ingest_file(str(BACKEND_DIR / "sample_data" / "supermart_2yr_sales.csv"), table_name="s2")
+    ml = create_ml_engine(ing)
+
+    bt = ml.backtest_forecast("s2", holdout_months=3, folds=3)
+    assert bt["folds_count"] == 3
+    for meth in ("seasonal_naive", "moving_avg_3m", "blended_seasonal", "croston_sba", "auto_select"):
+        assert meth in bt["methods"]
+        assert "wape_pct" in bt["methods"][meth]
+        assert "bias_pct" in bt["methods"][meth]
+    assert set(bt["abc_tier_metrics"].keys()) == {"A", "B", "C"}
+    assert sum(bt["method_win_counts"].values()) == len(bt["per_product"])
+    assert bt["interval_80_calibration_pct"] is not None
+
+    # Short (<12 months) dataset must carry low_confidence=True
+    short_csv = tmp_path / "short8.csv"
+    rows = ["date,product_name,quantity,unit_price,stock"] + [
+        f"2026-0{m}-10,Atta,{10 + m},100,15" for m in range(1, 9)
+    ]
+    short_csv.write_text("\n".join(rows), encoding="utf-8")
+    ing.ingest_file(str(short_csv), table_name="short_s")
+    res_short = ml.forecast_monthly_demand("short_s", target_month=9, top_n=5)
+    assert res_short["low_confidence"] is True
+    assert res_short["predictions"][0]["low_confidence"] is True
+    assert "low confidence" in res_short["predictions"][0]["kyun"].lower()

@@ -56,10 +56,14 @@ class LocalMLEngine:
 
     def _load_df(self, table_name: str) -> Tuple[pd.DataFrame, Dict[str, Optional[str]]]:
         safe = sanitize_identifier(table_name)
-        rows = self.ingestion.execute_query(f'SELECT * FROM "{safe}"')
-        if not rows:
+        conn = getattr(self.ingestion, "conn", None)
+        if conn is not None:
+            df = conn.execute(f'SELECT * FROM "{safe}"').fetchdf()
+        else:
+            rows = self.ingestion.execute_query(f'SELECT * FROM "{safe}"')
+            df = pd.DataFrame(rows) if rows else pd.DataFrame()
+        if df.empty:
             return pd.DataFrame(), {}
-        df = pd.DataFrame(rows)
         cols = list(df.columns)
         mapping = {
             "date": _find_col(cols, ["date", "bill_date", "order_date", "created_at"]),
@@ -122,6 +126,20 @@ class LocalMLEngine:
         if hist_series.empty:
             return 0.0
         vals = hist_series.values.astype(float)
+        if method == "croston_sba":
+            alpha = 0.25
+            pos_vals = [(i, float(v)) for i, v in enumerate(vals) if v > 0]
+            if not pos_vals:
+                return 0.0
+            z = pos_vals[0][1]
+            p = max(1.0, float(pos_vals[0][0] + 1))
+            last_idx = pos_vals[0][0]
+            for idx, v in pos_vals[1:]:
+                interval = float(idx - last_idx)
+                z = alpha * v + (1.0 - alpha) * z
+                p = alpha * interval + (1.0 - alpha) * p
+                last_idx = idx
+            return max(0.0, (1.0 - alpha / 2.0) * (z / max(1.0, p)))
         ma3 = float(np.mean(vals[-3:]))
         same_m = [float(v) for p, v in hist_series.items() if getattr(p, "month", None) == target_month]
         seas = float(np.mean(same_m)) if same_m else float(np.mean(vals))
@@ -135,10 +153,12 @@ class LocalMLEngine:
             return max(0.0, 0.60 * seas + 0.40 * ma3 + 0.5 * slope)
         return max(0.0, ma3 + 0.5 * slope)
 
-    def backtest_forecast(self, table_name: str, holdout_months: int = 3) -> Dict[str, Any]:
+    def backtest_forecast(self, table_name: str, holdout_months: int = 3, folds: int = 3) -> Dict[str, Any]:
         """
-        Walk-forward backtest on the last `holdout_months` months without future data leakage.
-        Compares seasonal_naive, moving_avg_3m, and blended_seasonal using WAPE.
+        Nested rolling-origin backtest with zero future leakage (Phase 9 A4).
+        Evaluates candidate methods (seasonal_naive, moving_avg_3m, blended_seasonal, croston_sba)
+        plus nested `auto_select`, computes WAPE, bias, ABC tier WAPE, method wins, and
+        empirical 80% prediction interval coverage.
         """
         df, m = self._load_df(table_name)
         if df.empty or not m["product"] or not m["date"]:
@@ -150,45 +170,152 @@ class LocalMLEngine:
         if len(all_months) <= holdout_months:
             return {"methods": {}, "per_product": {}, "summary": "Need more months than holdout_months for backtest."}
 
-        eval_months = all_months[-holdout_months:]
         qty_col = m["qty"]
-        methods = ("seasonal_naive", "moving_avg_3m", "blended_seasonal")
-        agg_abs_err = {meth: 0.0 for meth in methods}
-        agg_actual = 0.0
-        per_product: Dict[str, Dict[str, Any]] = {}
+        base_methods = ("seasonal_naive", "moving_avg_3m", "blended_seasonal", "croston_sba")
+        all_methods = base_methods + ("auto_select",)
 
+        # Build full monthly matrix (zeros for zero-sale months)
+        product_series: Dict[str, pd.Series] = {}
+        period_idx = pd.PeriodIndex(all_months, freq="M")
         for prod, grp in df.groupby(m["product"]):
             raw_series = grp.groupby("_ym")[qty_col].sum() if qty_col else grp.groupby("_ym").size()
-            full_series = pd.Series(
+            product_series[str(prod)] = pd.Series(
                 [float(raw_series.get(ym, 0.0)) for ym in all_months],
-                index=pd.PeriodIndex(all_months, freq="M"),
+                index=period_idx,
             )
-            prod_errs: Dict[str, List[float]] = {meth: [] for meth in methods}
-            prod_resids: Dict[str, List[float]] = {meth: [] for meth in methods}
-            prod_actuals: List[float] = []
 
-            for em in eval_months:
+        # Construct at least 3 rolling-origin folds when data permits, else walk-forward single-month folds
+        n_m = len(all_months)
+        fold_windows: List[List[Any]] = []
+        if n_m >= 12 and folds >= 3:
+            # 3 rolling origins across the last 6 months (2 months per fold)
+            span = min(6, n_m - 6)
+            step = max(1, span // folds)
+            for f_idx in range(folds):
+                start = n_m - span + f_idx * step
+                end = start + step if f_idx < folds - 1 else n_m
+                fold_windows.append(all_months[start:end])
+        else:
+            eval_slice = all_months[-holdout_months:]
+            fold_windows = [[em] for em in eval_slice]
+
+        eval_months = [em for fw in fold_windows for em in fw]
+        agg_abs_err = {meth: 0.0 for meth in all_methods}
+        agg_signed_err = {meth: 0.0 for meth in all_methods}  # pred - actual
+        agg_actual = 0.0
+
+        tier_stats: Dict[str, Dict[str, Dict[str, float]]] = {
+            tier: {meth: {"abs_err": 0.0, "signed_err": 0.0, "actual": 0.0} for meth in all_methods}
+            for tier in ("A", "B", "C")
+        }
+        calib_hits = 0
+        calib_total = 0
+        method_win_counts = {meth: 0 for meth in base_methods}
+        fold_summaries: List[Dict[str, Any]] = []
+
+        for f_idx, fw in enumerate(fold_windows):
+            cutoff = fw[0]
+            # ABC tiers computed strictly before cutoff (no leakage)
+            train_vols = {p: float(s[s.index < cutoff].sum()) for p, s in product_series.items()}
+            tot_vol = max(1e-9, sum(train_vols.values()))
+            cum = 0.0
+            prod_tiers: Dict[str, str] = {}
+            for p, v in sorted(train_vols.items(), key=lambda x: x[1], reverse=True):
+                share = cum / tot_vol
+                prod_tiers[p] = "A" if share < 0.80 else ("B" if share < 0.95 else "C")
+                cum += v
+
+            # Inner validation window strictly < cutoff for nested auto_select & residual quantiles
+            train_months = [pm for pm in all_months if pm < cutoff]
+            inner_val = train_months[-min(3, max(1, len(train_months) // 3)):] if len(train_months) >= 3 else []
+
+            fold_err = {meth: 0.0 for meth in all_methods}
+            fold_act = 0.0
+
+            for prod, full_series in product_series.items():
+                tier = prod_tiers.get(prod, "C")
+                # Nested method choice using only months < cutoff
+                if inner_val:
+                    inner_err = {meth: 0.0 for meth in base_methods}
+                    inner_resids: Dict[str, List[float]] = {meth: [] for meth in base_methods}
+                    for iv in inner_val:
+                        ihist = full_series[full_series.index < iv]
+                        iact = float(full_series.loc[iv])
+                        for meth in base_methods:
+                            ipred = self._predict_from_history(ihist, iv.month, meth)
+                            inner_err[meth] += abs(iact - ipred)
+                            inner_resids[meth].append(iact - ipred)
+                    chosen_auto = min(base_methods, key=lambda mname: inner_err[mname])
+                    resids_arr = np.array(inner_resids[chosen_auto], dtype=float)
+                    iq10 = float(np.percentile(resids_arr, 10)) if len(resids_arr) else 0.0
+                    iq90 = float(np.percentile(resids_arr, 90)) if len(resids_arr) else 0.0
+                else:
+                    chosen_auto = "seasonal_naive"
+                    iq10, iq90 = 0.0, 0.0
+
+                for em in fw:
+                    hist = full_series[full_series.index < em]
+                    actual = float(full_series.loc[em])
+                    agg_actual += abs(actual)
+                    fold_act += abs(actual)
+                    for meth in base_methods:
+                        pred = self._predict_from_history(hist, em.month, meth)
+                        err = abs(actual - pred)
+                        serr = pred - actual
+                        agg_abs_err[meth] += err
+                        agg_signed_err[meth] += serr
+                        fold_err[meth] += err
+                        tier_stats[tier][meth]["abs_err"] += err
+                        tier_stats[tier][meth]["signed_err"] += serr
+                        tier_stats[tier][meth]["actual"] += abs(actual)
+
+                    # auto_select prediction using chosen_auto (chosen strictly before fold cutoff)
+                    apred = self._predict_from_history(hist, em.month, chosen_auto)
+                    aerr = abs(actual - apred)
+                    aserr = apred - actual
+                    agg_abs_err["auto_select"] += aerr
+                    agg_signed_err["auto_select"] += aserr
+                    fold_err["auto_select"] += aerr
+                    tier_stats[tier]["auto_select"]["abs_err"] += aerr
+                    tier_stats[tier]["auto_select"]["signed_err"] += aserr
+                    tier_stats[tier]["auto_select"]["actual"] += abs(actual)
+
+                    if inner_val:
+                        lo = max(0.0, apred + min(iq10, -0.05 * apred))
+                        hi = max(lo, apred + max(iq90, 0.05 * apred))
+                        calib_total += 1
+                        if lo <= actual <= hi:
+                            calib_hits += 1
+
+            fold_summaries.append({
+                "fold": f_idx + 1,
+                "months": [str(x) for x in fw],
+                "wapes": {meth: round(fold_err[meth] / max(1e-9, fold_act) * 100.0, 2) for meth in all_methods},
+            })
+
+        # Compute per_product stats on final holdout_months for compatibility + residuals + winner counts
+        final_eval = all_months[-holdout_months:]
+        per_product: Dict[str, Dict[str, Any]] = {}
+        for prod, full_series in product_series.items():
+            prod_errs = {meth: [] for meth in base_methods}
+            prod_resids = {meth: [] for meth in base_methods}
+            prod_actuals = []
+            for em in final_eval:
                 hist = full_series[full_series.index < em]
                 actual = float(full_series.loc[em])
                 prod_actuals.append(actual)
-                for meth in methods:
+                for meth in base_methods:
                     pred = self._predict_from_history(hist, em.month, meth)
                     prod_errs[meth].append(abs(actual - pred))
                     prod_resids[meth].append(actual - pred)
-
             denom = max(1e-9, sum(abs(a) for a in prod_actuals))
-            agg_actual += sum(abs(a) for a in prod_actuals)
-            prod_wapes = {}
-            for meth in methods:
-                s_err = sum(prod_errs[meth])
-                agg_abs_err[meth] += s_err
-                prod_wapes[meth] = round(s_err / denom * 100.0, 2)
-
-            best_meth = min(methods, key=lambda mname: prod_wapes[mname])
+            prod_wapes = {meth: round(sum(prod_errs[meth]) / denom * 100.0, 2) for meth in base_methods}
+            best_meth = min(base_methods, key=lambda mname: prod_wapes[mname])
+            method_win_counts[best_meth] += 1
             resids = np.array(prod_resids[best_meth], dtype=float)
             q10 = float(np.percentile(resids, 10)) if len(resids) > 0 else 0.0
             q90 = float(np.percentile(resids, 90)) if len(resids) > 0 else 0.0
-            per_product[str(prod)] = {
+            per_product[prod] = {
                 "best_method": best_meth,
                 "wapes": prod_wapes,
                 "best_wape_pct": prod_wapes[best_meth],
@@ -199,17 +326,44 @@ class LocalMLEngine:
         method_summary = {
             meth: {
                 "wape_pct": round(agg_abs_err[meth] / max(1e-9, agg_actual) * 100.0, 2),
+                "bias_pct": round(agg_signed_err[meth] / max(1e-9, agg_actual) * 100.0, 2),
                 "total_abs_error": round(agg_abs_err[meth], 1),
             }
-            for meth in methods
+            for meth in all_methods
         }
-        best_overall = min(methods, key=lambda mname: method_summary[mname]["wape_pct"])
+        abc_wape = {
+            tier: {
+                meth: {
+                    "wape_pct": round(tier_stats[tier][meth]["abs_err"] / max(1e-9, tier_stats[tier][meth]["actual"]) * 100.0, 2),
+                    "bias_pct": round(tier_stats[tier][meth]["signed_err"] / max(1e-9, tier_stats[tier][meth]["actual"]) * 100.0, 2),
+                }
+                for meth in all_methods
+            }
+            for tier in ("A", "B", "C")
+        }
+        best_single = min(base_methods, key=lambda mname: method_summary[mname]["wape_pct"])
+        auto_beats_seasonal = method_summary["auto_select"]["wape_pct"] < method_summary["seasonal_naive"]["wape_pct"]
+        default_method = "auto_select" if auto_beats_seasonal else "seasonal_naive"
+        interval_cov_pct = round(calib_hits / max(1, calib_total) * 100.0, 1) if calib_total else None
+
         return {
             "holdout_months": [str(x) for x in eval_months],
+            "folds_count": len(fold_windows),
+            "fold_summaries": fold_summaries,
             "methods": method_summary,
-            "best_overall_method": best_overall,
+            "abc_tier_metrics": abc_wape,
+            "method_win_counts": method_win_counts,
+            "best_overall_method": best_single,
+            "auto_beats_seasonal_naive": auto_beats_seasonal,
+            "default_forecast_method": default_method,
+            "interval_80_calibration_pct": interval_cov_pct,
+            "calibration_samples": calib_total,
             "per_product": per_product,
-            "summary": f"Backtest ({len(eval_months)}M holdout): best overall = {best_overall} (WAPE {method_summary[best_overall]['wape_pct']}%).",
+            "summary": (
+                f"Rolling {len(fold_windows)}-fold backtest: best single method = {best_single} "
+                f"(WAPE {method_summary[best_single]['wape_pct']}%, bias {method_summary[best_single]['bias_pct']}%), "
+                f"auto_select WAPE = {method_summary['auto_select']['wape_pct']}% -> default = {default_method}."
+            ),
         }
 
     def forecast_monthly_demand(
@@ -264,7 +418,14 @@ class LocalMLEngine:
             recent_qty = float(np.mean(recent_qty_vals)) if recent_qty_vals else seasonal_qty
 
             bt_prod = bt.get("per_product", {}).get(str(prod), {})
-            best_meth = bt_prod.get("best_method", "blended_seasonal")
+            low_conf = month_count < 12
+            default_meth = bt.get("default_forecast_method", "seasonal_naive")
+            if low_conf:
+                best_meth = "moving_avg_3m" if not has_seasonality else "seasonal_naive"
+            elif default_meth == "seasonal_naive":
+                best_meth = "seasonal_naive"
+            else:
+                best_meth = bt_prod.get("best_method", "seasonal_naive")
             full_hist = pd.Series(
                 [float(monthly_qty.get(ym, 0.0)) for ym in all_months],
                 index=pd.PeriodIndex(all_months, freq="M"),
@@ -277,13 +438,15 @@ class LocalMLEngine:
                 q90 = float(bt_prod.get("resid_q90", 0.15 * pred_qty))
                 pred_low = max(0.0, round(pred_qty + min(q10, -0.05 * pred_qty), 1))
                 pred_high = max(pred_low, round(pred_qty + max(q90, 0.05 * pred_qty), 1))
-                wape_pct = float(bt_prod.get("best_wape_pct", 25.0))
+                wape_pct = float(bt_prod.get("wapes", {}).get(best_meth, bt_prod.get("best_wape_pct", 25.0)))
                 confidence = max(0.45, min(0.95, 1.0 - wape_pct / 150.0))
             else:
                 pred_low = max(0.0, round(pred_qty * 0.85, 1))
                 pred_high = round(pred_qty * 1.15, 1)
                 wape_pct = None
                 confidence = 0.75 if has_seasonality else 0.60
+            if low_conf:
+                confidence = min(confidence, 0.55)
 
             lt_days = lead_times.get(str(prod), default_lt)
             daily_demand = pred_qty / 30.0
@@ -295,10 +458,11 @@ class LocalMLEngine:
             seas_u = round(seasonal_qty, 1)
             rec_u = round(recent_qty, 1)
             conf_pct = round(confidence * 100, 1)
+            conf_tag = "low confidence (<12M history)" if low_conf else "calibrated"
             kyun = (
-                f"Best method '{best_meth}'"
+                f"Method '{best_meth}'"
                 + (f" (backtest WAPE {wape_pct}%)" if wape_pct is not None else "")
-                + f": seasonal avg {seas_u}, recent 3M avg {rec_u} -> {pred_u} units (range {pred_low} to {pred_high}). "
+                + f" [{conf_tag}]: seasonal avg {seas_u}, recent 3M avg {rec_u} -> {pred_u} units (range {pred_low} to {pred_high}). "
                 + f"Lead time {lt_days}d + safety stock {safety_stock:.1f} vs stock {cur_stock} -> reorder +{reorder_qty}."
             )
             predictions.append({
@@ -313,6 +477,8 @@ class LocalMLEngine:
                 "best_method": best_meth,
                 "wape_pct": wape_pct,
                 "confidence_pct": conf_pct,
+                "low_confidence": low_conf,
+                "confidence_tag": conf_tag,
                 "lead_time_days": lt_days,
                 "safety_stock": round(safety_stock, 1),
                 "recommended_reorder_qty": reorder_qty,
@@ -324,16 +490,19 @@ class LocalMLEngine:
         top_preds = predictions[:top_n]
         month_label = MONTH_LABELS[tgt_month]
         winner = top_preds[0] if top_preds else None
+        low_conf_flag = month_count < 12
         summary = (
             f"Predicted #1 for {month_label}: {winner['product_name']} "
             f"(~{winner['predicted_units']:.0f} units, ~₹{winner['predicted_sales']:,.2f}, "
-            f"{winner['confidence_pct']}% confidence across {month_count} months of data)"
+            f"{winner['confidence_pct']}% confidence{' [Low confidence <12M history]' if low_conf_flag else ''} across {month_count} months of data)"
             if winner else "No predictions generated."
         )
         return {
             "target_month": tgt_month,
             "target_month_name": month_label,
             "months_analyzed": month_count,
+            "low_confidence": low_conf_flag,
+            "default_forecast_method": bt.get("default_forecast_method", "seasonal_naive"),
             "predictions": normalize_records(top_preds),
             "summary": summary,
         }
@@ -409,56 +578,67 @@ class LocalMLEngine:
                         "kyun": kyun_low,
                     })
 
-        # B. Long-Overdue / Pending Payments
+        # B. Long-Overdue / Pending Payments (vectorized filtering + top-15 materialization for 500k scale)
+        total_due_all = 0.0
         if m["payment_status"] or m["due_days"] or m["due_amount"]:
             pending_mask = pd.Series(False, index=df.index)
-            if m["payment_status"]:
-                st = df[m["payment_status"]].astype(str).str.lower()
-                pending_mask = pending_mask | st.str.contains("pending|overdue|unpaid|due|credit", na=False)
+            st_lower = df[m["payment_status"]].astype(str).str.lower() if m["payment_status"] else None
+            if st_lower is not None:
+                pending_mask = pending_mask | st_lower.str.contains("pending|overdue|unpaid|due|credit", na=False)
+            days_series = df[m["due_days"]].fillna(0) if m["due_days"] else pd.Series(0, index=df.index)
             if m["due_days"]:
-                pending_mask = pending_mask | (df[m["due_days"]].fillna(0) >= 15)
+                pending_mask = pending_mask | (days_series >= 15)
             if m["due_amount"]:
                 pending_mask = pending_mask | (df[m["due_amount"]].fillna(0) > 0)
 
-            due_df = df[pending_mask]
-            for _, row in due_df.iterrows():
-                days_due = int(row[m["due_days"]]) if (m["due_days"] and pd.notna(row[m["due_days"]])) else 0
-                if m["due_days"] and days_due < 15 and m["payment_status"] and "overdue" not in str(row[m["payment_status"]]).lower():
-                    continue
-                party = str(row[m["customer"]]) if m["customer"] and pd.notna(row[m["customer"]]) else "Customer"
-                inv = str(row[m["invoice"]]) if m["invoice"] and pd.notna(row[m["invoice"]]) else ""
-                amt = float(row[m["due_amount"]]) if (m["due_amount"] and pd.notna(row[m["due_amount"]])) else (
-                    float(row[m["amount"]]) if (m["amount"] and pd.notna(row[m["amount"]])) else 0.0
-                )
-                sev = "critical" if days_due >= 30 else "high"
-                wa_msg = (
-                    f"Namaste {party}, gentle reminder from Dukaan Sarthi: "
-                    f"Invoice {inv} of ₹{amt:,.0f} is pending for {days_due} days. "
-                    f"Please clear at your earliest convenience. Dhanyavaad!"
-                )
-                overdue_payments.append({
-                    "invoice_no": inv,
-                    "party": party,
-                    "due_days": days_due,
-                    "due_amount": round(amt, 2),
-                    "severity": sev,
-                    "whatsapp_message": wa_msg,
-                    "whatsapp_url": f"https://wa.me/?text={quote(wa_msg)}",
-                })
+            due_df = df[pending_mask].copy()
+            if not due_df.empty:
+                d_days = due_df[m["due_days"]].fillna(0).astype(float) if m["due_days"] else pd.Series(0.0, index=due_df.index)
+                if m["due_days"] and m["payment_status"]:
+                    d_st = due_df[m["payment_status"]].astype(str).str.lower()
+                    keep = (d_days >= 15) | d_st.str.contains("overdue", na=False)
+                    due_df = due_df[keep].copy()
+                    d_days = d_days[keep]
 
-            if overdue_payments:
-                overdue_payments.sort(key=lambda r: (r["due_days"], r["due_amount"]), reverse=True)
-                total_due = sum(p["due_amount"] for p in overdue_payments)
-                max_days = max(p["due_days"] for p in overdue_payments)
-                top_party = overdue_payments[0]["party"]
-                alerts.append({
-                    "severity": "critical" if max_days >= 30 else "high",
-                    "category": "overdue_payment",
-                    "title": f"Overdue Payments ({len(overdue_payments)} bills, ₹{total_due:,.2f})",
-                    "detail": f"Longest pending: {max_days} days ({top_party}). Follow up for collection.",
-                    "product": top_party,
-                    "kyun": f"{len(overdue_payments)} bills par ₹{total_due:,.2f} pending hai; sabse purana {max_days} din ({top_party}) se ruka hai.",
-                })
+            if not due_df.empty:
+                amt_col_use = m["due_amount"] if m["due_amount"] else m["amount"]
+                d_amt = due_df[amt_col_use].fillna(0).astype(float) if amt_col_use else pd.Series(0.0, index=due_df.index)
+                total_due = round(float(d_amt.sum()), 2)
+                total_due_all = total_due
+                due_count = int(len(due_df))
+                due_df = due_df.assign(_days=d_days, _amt=d_amt).sort_values(["_days", "_amt"], ascending=[False, False]).head(15)
+                for _, row in due_df.iterrows():
+                    days_due = int(row["_days"])
+                    amt = float(row["_amt"])
+                    party = str(row[m["customer"]]) if m["customer"] and pd.notna(row[m["customer"]]) else "Customer"
+                    inv = str(row[m["invoice"]]) if m["invoice"] and pd.notna(row[m["invoice"]]) else ""
+                    sev = "critical" if days_due >= 30 else "high"
+                    wa_msg = (
+                        f"Namaste {party}, gentle reminder from Dukaan Sarthi: "
+                        f"Invoice {inv} of ₹{amt:,.0f} is pending for {days_due} days. "
+                        f"Please clear at your earliest convenience. Dhanyavaad!"
+                    )
+                    overdue_payments.append({
+                        "invoice_no": inv,
+                        "party": party,
+                        "due_days": days_due,
+                        "due_amount": round(amt, 2),
+                        "severity": sev,
+                        "whatsapp_message": wa_msg,
+                        "whatsapp_url": f"https://wa.me/?text={quote(wa_msg)}",
+                    })
+
+                if overdue_payments:
+                    max_days = overdue_payments[0]["due_days"]
+                    top_party = overdue_payments[0]["party"]
+                    alerts.append({
+                        "severity": "critical" if max_days >= 30 else "high",
+                        "category": "overdue_payment",
+                        "title": f"Overdue Payments ({due_count} bills, ₹{total_due:,.2f})",
+                        "detail": f"Longest pending: {max_days} days ({top_party}). Follow up for collection.",
+                        "product": top_party,
+                        "kyun": f"{due_count} bills par ₹{total_due:,.2f} pending hai; sabse purana {max_days} din ({top_party}) se ruka hai.",
+                    })
 
         # C. Margin / Anomaly Alerts
         if m["amount"] and m["product"] and len(df) >= 15:
@@ -492,7 +672,8 @@ class LocalMLEngine:
             max_dt = df[m["date"]].max()
             latest_date_str = str(max_dt.date())
             latest_day_sales = float(df[df[m["date"]] == max_dt][m["amount"]].sum())
-        total_due_all = sum(p["due_amount"] for p in overdue_payments)
+        if not total_due_all and overdue_payments:
+            total_due_all = sum(p["due_amount"] for p in overdue_payments)
         brief_msg = (
             f"Dukaan Sarthi Daily Briefing ({latest_date_str or 'Latest'}): "
             f"Sales ₹{latest_day_sales:,.0f} | "
@@ -848,7 +1029,9 @@ class LocalMLEngine:
         }
 
     def gst_summary(self, table_name: str) -> Dict[str, Any]:
-        """CA-ready GSTR-1 / GSTR-3B slab-wise GST breakdown (CGST + SGST)."""
+        """CA-ready GSTR-1 / GSTR-3B slab-wise GST breakdown (CGST + SGST) using exact integer paise."""
+        from bi_engine.money import to_paise, paise_to_rupees, split_gross_gst_paise
+
         df, m = self._load_df(table_name)
         if not m["amount"]:
             return {"slabs": [], "totals": {}, "summary": "No sales amount column found for GST summary."}
@@ -859,44 +1042,69 @@ class LocalMLEngine:
             return {"slabs": [], "totals": {}, "summary": "No GST rate or GST amount columns found in this dataset."}
 
         slabs = []
+        tot_taxable_p = 0
+        tot_cgst_p = 0
+        tot_sgst_p = 0
+        tot_gst_p = 0
+        tot_gross_p = 0
+
         if rate_col:
             for rate_val, grp in df.groupby(rate_col):
                 try:
                     rate_num = float(str(rate_val).replace("%", "").strip() or 0)
                 except ValueError:
                     rate_num = 0.0
-                gross = float(grp[m["amount"]].sum())
-                gst_amt = float(grp[gst_col].sum()) if gst_col else round(gross * rate_num / (100.0 + rate_num), 2)
-                taxable = round(gross - gst_amt, 2)
+                gross_p = sum(to_paise(v) for v in grp[m["amount"]].tolist())
+                if gst_col:
+                    gst_p = sum(to_paise(v) for v in grp[gst_col].tolist())
+                else:
+                    gst_p = int(round(gross_p * rate_num / (100.0 + rate_num)))
+                taxable_p, cgst_p, sgst_p, _ = split_gross_gst_paise(gross_p, gst_p)
+                tot_taxable_p += taxable_p
+                tot_cgst_p += cgst_p
+                tot_sgst_p += sgst_p
+                tot_gst_p += gst_p
+                tot_gross_p += gross_p
                 slabs.append({
                     "gst_rate_pct": rate_num,
                     "invoices": int(len(grp)),
-                    "taxable_value": taxable,
-                    "cgst": round(gst_amt / 2.0, 2),
-                    "sgst": round(gst_amt / 2.0, 2),
-                    "total_gst": round(gst_amt, 2),
-                    "gross_sales": round(gross, 2),
+                    "taxable_value": paise_to_rupees(taxable_p),
+                    "cgst": paise_to_rupees(cgst_p),
+                    "sgst": paise_to_rupees(sgst_p),
+                    "total_gst": paise_to_rupees(gst_p),
+                    "gross_sales": paise_to_rupees(gross_p),
                 })
             slabs.sort(key=lambda r: r["gst_rate_pct"])
         else:
-            gross = float(df[m["amount"]].sum())
-            gst_amt = float(df[gst_col].sum())
+            gross_p = sum(to_paise(v) for v in df[m["amount"]].tolist())
+            gst_p = sum(to_paise(v) for v in df[gst_col].tolist())
+            taxable_p, cgst_p, sgst_p, _ = split_gross_gst_paise(gross_p, gst_p)
+            tot_taxable_p, tot_cgst_p, tot_sgst_p, tot_gst_p, tot_gross_p = taxable_p, cgst_p, sgst_p, gst_p, gross_p
             slabs.append({
                 "gst_rate_pct": 0.0,
                 "invoices": int(len(df)),
-                "taxable_value": round(gross - gst_amt, 2),
-                "cgst": round(gst_amt / 2.0, 2),
-                "sgst": round(gst_amt / 2.0, 2),
-                "total_gst": round(gst_amt, 2),
-                "gross_sales": round(gross, 2),
+                "taxable_value": paise_to_rupees(taxable_p),
+                "cgst": paise_to_rupees(cgst_p),
+                "sgst": paise_to_rupees(sgst_p),
+                "total_gst": paise_to_rupees(gst_p),
+                "gross_sales": paise_to_rupees(gross_p),
             })
 
-        total_gst = round(sum(s["total_gst"] for s in slabs), 2)
-        total_gross = round(sum(s["gross_sales"] for s in slabs), 2)
+        total_gst = paise_to_rupees(tot_gst_p)
+        total_gross = paise_to_rupees(tot_gross_p)
+        total_taxable = paise_to_rupees(tot_taxable_p)
+        total_cgst = paise_to_rupees(tot_cgst_p)
+        total_sgst = paise_to_rupees(tot_sgst_p)
         return {
             "slabs": slabs,
-            "totals": {"total_gst": total_gst, "total_gross": total_gross, "cgst": round(total_gst / 2.0, 2), "sgst": round(total_gst / 2.0, 2)},
-            "summary": f"GST Report: ₹{total_gst:,.2f} total GST (CGST ₹{total_gst / 2:,.2f} + SGST ₹{total_gst / 2:,.2f}) across ₹{total_gross:,.2f} gross sales.",
+            "totals": {
+                "total_taxable": total_taxable,
+                "total_gst": total_gst,
+                "total_gross": total_gross,
+                "cgst": total_cgst,
+                "sgst": total_sgst,
+            },
+            "summary": f"GST Report: ₹{total_gst:,.2f} total GST (CGST ₹{total_cgst:,.2f} + SGST ₹{total_sgst:,.2f}) across ₹{total_gross:,.2f} gross sales.",
         }
 
     def udhaar_risk(self, table_name: str) -> Dict[str, Any]:
@@ -962,16 +1170,16 @@ class LocalMLEngine:
                 freq_pct = round(due_bills / max(1, total_bills) * 100.0, 1)
                 delays = p_due[m["due_days"]].fillna(0).astype(float) if m["due_days"] else pd.Series([0.0])
                 avg_delay = round(float(delays.mean()), 1)
-                max_delay = int(delays.max())
-                due_amt = float(p_due[m["due_amount"]].fillna(0).sum()) if m["due_amount"] else (
+                max_delay = max(0, int(delays.max()))
+                due_amt = max(0.0, float(p_due[m["due_amount"]].fillna(0).sum()) if m["due_amount"] else (
                     float(p_due[m["amount"]].fillna(0).sum()) if m["amount"] else 0.0
-                )
+                ))
 
-                # Transparent 0-100 risk score from delay, amount, and frequency
+                # Transparent 0-100 heuristic score from delay, amount, and frequency (not a validated predictor)
                 delay_pts = min(45.0, max_delay * 0.9)
                 freq_pts = min(30.0, freq_pct * 0.4)
                 amt_pts = min(25.0, due_amt / 400.0)
-                score = round(min(100.0, delay_pts + freq_pts + amt_pts), 1)
+                score = round(min(100.0, max(0.0, delay_pts + freq_pts + amt_pts)), 1)
                 tier = "Critical" if score >= 75 else "High" if score >= 50 else "Medium" if score >= 25 else "Low"
 
                 inv_ref = str(p_due[m["invoice"]].iloc[0]) if (m["invoice"] and pd.notna(p_due[m["invoice"]].iloc[0])) else "Pending Bills"
@@ -1007,7 +1215,7 @@ class LocalMLEngine:
             "buckets": buckets,
             "total_overdue_amount": total_due,
             "estimated_30d_cash_in": est_30d,
-            "scoring_note": "Transparent rule-based score (delay + frequency + amount). Synthetic demo data has no real default labels for supervised training.",
+            "scoring_note": "Transparent heuristic score (delay + frequency + amount), not a validated predictor. Synthetic demo data has no real default labels for supervised training.",
             "summary": f"Udhaar Risk: ₹{total_due:,.2f} overdue across {sum(b['count'] for b in buckets.values())} bills; estimated 30-day cash-in ₹{est_30d:,.2f}.",
         }
 

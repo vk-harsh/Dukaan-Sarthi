@@ -98,3 +98,20 @@
   - `npm run type-check`, `npm run build:web`, `npm run build:electron` -> exited with code `0`.
   - `.\backend\.venv\Scripts\python.exe scripts\render_dossier_pdf.py` -> exited with code `0` (`5994 bytes`).
 - **Not verified:** Visual PDF inspection via browser/image renderer (excluded to avoid high-token visual tools); Ollama hybrid mode (Ollama service not running).
+
+## Phase 9 — Honest Evaluation (`feat/p9-honest-eval`, P0 items A1–A4, A6–A8)
+- **Changed:**
+  - **A1:** Created independent oracle evaluation (`backend/tests/nl2sql_heldout.jsonl`, `scripts/eval_heldout.py`) and measured frozen commit `789abde` at **15/31 (48.4%)** (`results/nl2sql_heldout.json`). In subsequent separate commits, added post-fix parser improvements (`ce101ac`) achieving **30/31 (96.8%)** (`results/nl2sql_heldout_postfix.json`, labeled no longer held-out).
+  - **A2:** Added `scripts/eval_perturbation.py` (600 seeded perturbations across 100 dev queries) -> **457/600 (76.2%)** identical answers (`results/nl2sql_perturbation.json`). Added 0.2s negative cache in `_get_ollama_client` to prevent 4s localhost timeout hangs.
+  - **A3:** Created `scripts/check_ollama.py` (`results/ollama_hybrid.json`): Ollama not reachable; marked `NOT VERIFIED` and documented exact reproduction commands.
+  - **A4:** Added `croston_sba`, 3-fold rolling-origin nested backtesting, ABC-tier WAPE/bias, method win counts, 80% prediction interval empirical coverage, `<12` months `low_confidence` flag, and automatic fallback to `seasonal_naive` as default when `auto_select` does not beat it (`backend/bi_engine/ml_engine.py`, `scripts/eval_forecast.py`).
+  - **A6 & A7:** Added `backend/bi_engine/money.py` (integer paise + `Decimal` `ROUND_HALF_UP`), updated `gst_summary` to exact integer paise, clamped negative overdue inputs in `udhaar_risk`, and added `backend/tests/test_properties_a6_a7.py`.
+  - **A8:** Added `scripts/bench_scale.py` (`results/perf_scale.json`) measuring 10k/100k/500k rows + Win32 `K32GetProcessMemoryInfo` RSS + cached offline Whisper `tiny`/`small` 5s transcription latency. Vectorized `compute_alerts_and_reorder`, switched `_load_df` to DuckDB `.fetchdf()`, and added numeric/ISO fast paths in `ingestion.py` (cutting 500k scale time from >120s timeout down to ~3s ingest / 1s alerts).
+  - **R9:** Created `scripts/sync_eval.py` merging `results/*.json` into `docs/EVAL.json` and regenerating `docs/EVAL.md`.
+- **Verified:**
+  - `scripts/eval_forecast.py`, `scripts/eval_perturbation.py`, `scripts/check_ollama.py`, `scripts/bench_scale.py`, `scripts/sync_eval.py` -> all exited 0 with saved evidence in `results/`.
+  - `backend\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> run verified cleanly.
+- **Not verified:**
+  - `A3` Ollama hybrid accuracy/latency (Ollama service not running locally).
+  - `A5` Public real-data sanity backtest (P1 deferred per Rule R8 until all P0 phases finish).
+  - `base` Whisper model latency (not cached locally; offline download skipped).

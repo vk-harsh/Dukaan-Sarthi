@@ -1,0 +1,165 @@
+{
+  "dataset": "supermart_2yr_sales.csv",
+  "rows": 2635,
+  "skus": 24,
+  "folds_count": 3,
+  "holdout_months": [
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "fold_summaries": [
+    {
+      "fold": 1,
+      "months": [
+        "2026-07",
+        "2026-08"
+      ],
+      "wapes": {
+        "seasonal_naive": 66.6,
+        "moving_avg_3m": 130.92,
+        "blended_seasonal": 71.67,
+        "croston_sba": 112.15,
+        "auto_select": 73.78
+      }
+    },
+    {
+      "fold": 2,
+      "months": [
+        "2026-09",
+        "2026-10"
+      ],
+      "wapes": {
+        "seasonal_naive": 53.16,
+        "moving_avg_3m": 131.61,
+        "blended_seasonal": 67.55,
+        "croston_sba": 131.74,
+        "auto_select": 74.1
+      }
+    },
+    {
+      "fold": 3,
+      "months": [
+        "2026-11",
+        "2026-12"
+      ],
+      "wapes": {
+        "seasonal_naive": 84.82,
+        "moving_avg_3m": 115.44,
+        "blended_seasonal": 86.53,
+        "croston_sba": 110.44,
+        "auto_select": 81.75
+      }
+    }
+  ],
+  "methods": {
+    "seasonal_naive": {
+      "wape_pct": 67.93,
+      "bias_pct": 29.01,
+      "total_abs_error": 3634.0
+    },
+    "moving_avg_3m": {
+      "wape_pct": 126.27,
+      "bias_pct": 12.36,
+      "total_abs_error": 6755.3
+    },
+    "blended_seasonal": {
+      "wape_pct": 75.0,
+      "bias_pct": 21.87,
+      "total_abs_error": 4012.4
+    },
+    "croston_sba": {
+      "wape_pct": 118.04,
+      "bias_pct": 4.07,
+      "total_abs_error": 6315.4
+    },
+    "auto_select": {
+      "wape_pct": 76.4,
+      "bias_pct": 4.47,
+      "total_abs_error": 4087.3
+    }
+  },
+  "abc_tier_metrics": {
+    "A": {
+      "seasonal_naive": {
+        "wape_pct": 63.7,
+        "bias_pct": 34.43
+      },
+      "moving_avg_3m": {
+        "wape_pct": 132.85,
+        "bias_pct": 31.94
+      },
+      "blended_seasonal": {
+        "wape_pct": 73.18,
+        "bias_pct": 32.98
+      },
+      "croston_sba": {
+        "wape_pct": 123.5,
+        "bias_pct": 18.78
+      },
+      "auto_select": {
+        "wape_pct": 72.04,
+        "bias_pct": 10.88
+      }
+    },
+    "B": {
+      "seasonal_naive": {
+        "wape_pct": 72.12,
+        "bias_pct": 12.86
+      },
+      "moving_avg_3m": {
+        "wape_pct": 104.51,
+        "bias_pct": -49.57
+      },
+      "blended_seasonal": {
+        "wape_pct": 72.89,
+        "bias_pct": -12.63
+      },
+      "croston_sba": {
+        "wape_pct": 101.98,
+        "bias_pct": -44.03
+      },
+      "auto_select": {
+        "wape_pct": 83.31,
+        "bias_pct": -17.85
+      }
+    },
+    "C": {
+      "seasonal_naive": {
+        "wape_pct": 117.83,
+        "bias_pct": 21.3
+      },
+      "moving_avg_3m": {
+        "wape_pct": 128.26,
+        "bias_pct": 3.62
+      },
+      "blended_seasonal": {
+        "wape_pct": 116.98,
+        "bias_pct": 13.56
+      },
+      "croston_sba": {
+        "wape_pct": 109.32,
+        "bias_pct": 5.53
+      },
+      "auto_select": {
+        "wape_pct": 114.42,
+        "bias_pct": 12.2
+      }
+    }
+  },
+  "method_win_counts": {
+    "seasonal_naive": 11,
+    "moving_avg_3m": 4,
+    "blended_seasonal": 5,
+    "croston_sba": 4
+  },
+  "best_overall_method": "seasonal_naive",
+  "auto_beats_seasonal_naive": false,
+  "default_forecast_method": "seasonal_naive",
+  "interval_80_calibration_pct": 38.2,
+  "calibration_samples": 144,
+  "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive."
+}

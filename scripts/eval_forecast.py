@@ -1,9 +1,11 @@
 """
-Walk-forward forecast backtest evaluation script (zero future leakage).
-Compares seasonal_naive, moving_avg_3m, and blended_seasonal using WAPE
-and appends the results table to docs/EVAL.md.
+Rolling-origin nested forecast backtest evaluation script (Phase 9 A4).
+Zero future leakage; evaluates seasonal_naive, moving_avg_3m, blended_seasonal,
+croston_sba, and nested auto_select across 3 rolling folds with ABC tiers & 80% calibration.
+Writes results/forecast_backtest.json cleanly.
 """
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -22,28 +24,32 @@ def main() -> None:
     ing.ingest_file(str(BACKEND_DIR / "sample_data" / "supermart_2yr_sales.csv"), table_name="supermart_2yr_sales")
     ml = create_ml_engine(ing)
 
-    bt = ml.backtest_forecast("supermart_2yr_sales", holdout_months=3)
-    section = [
-        "",
-        "## 2. Statistical Forecast Backtest (`scripts/eval_forecast.py`)",
-        "",
-        f"- **Dataset:** `supermart_2yr_sales.csv` (synthetic demo data, 2,635 rows, 24 SKUs)",
-        f"- **Holdout Months (Zero Future Leakage):** {', '.join(bt['holdout_months'])}",
-        f"- **Best Overall Method:** `{bt['best_overall_method']}`",
-        "",
-        "| Method | Overall WAPE (%) | Total Abs Error (units) |",
-        "|---|---:|---:|",
-    ]
-    for meth, stats in bt["methods"].items():
-        section.append(f"| `{meth}` | {stats['wape_pct']:.2f}% | {stats['total_abs_error']:.1f} |")
+    bt = ml.backtest_forecast("supermart_2yr_sales", holdout_months=3, folds=3)
+    out = {
+        "dataset": "supermart_2yr_sales.csv",
+        "rows": 2635,
+        "skus": 24,
+        "folds_count": bt["folds_count"],
+        "holdout_months": bt["holdout_months"],
+        "fold_summaries": bt["fold_summaries"],
+        "methods": bt["methods"],
+        "abc_tier_metrics": bt["abc_tier_metrics"],
+        "method_win_counts": bt["method_win_counts"],
+        "best_overall_method": bt["best_overall_method"],
+        "auto_beats_seasonal_naive": bt["auto_beats_seasonal_naive"],
+        "default_forecast_method": bt["default_forecast_method"],
+        "interval_80_calibration_pct": bt["interval_80_calibration_pct"],
+        "calibration_samples": bt["calibration_samples"],
+        "summary": bt["summary"],
+    }
+    res_dir = ROOT / "results"
+    res_dir.mkdir(exist_ok=True)
+    (res_dir / "forecast_backtest.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
 
-    eval_md = ROOT / "docs" / "EVAL.md"
-    existing = eval_md.read_text(encoding="utf-8") if eval_md.exists() else "# Evaluation Results (`docs/EVAL.md`)\n"
-    marker = "\n## 2. Statistical Forecast Backtest"
-    if marker in existing:
-        existing = existing[:existing.index(marker)]
-    eval_md.write_text(existing.rstrip() + "\n" + "\n".join(section) + "\n", encoding="utf-8")
-    print("\n".join(section))
+    print(bt["summary"])
+    print("Methods:", json.dumps(bt["methods"], indent=2))
+    print("Method wins:", json.dumps(bt["method_win_counts"]))
+    print(f"80% interval coverage: {bt['interval_80_calibration_pct']}% across {bt['calibration_samples']} obs")
 
 
 if __name__ == "__main__":

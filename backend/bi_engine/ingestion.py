@@ -201,6 +201,10 @@ class DataIngestionSkill:
         df = df.copy()
 
         for col in df.columns:
+            # Fast path: columns already parsed as numeric by pandas CSV reader (handles 500k+ rows cleanly)
+            if pd.api.types.is_numeric_dtype(df[col]) and not pd.api.types.is_bool_dtype(df[col]):
+                continue
+
             sample = df[col].dropna().head(25)
             if len(sample) == 0:
                 continue
@@ -222,7 +226,14 @@ class DataIngestionSkill:
                                 continue
 
             if date_count / len(sample) > 0.5:
-                df[col] = df[col].apply(self.normalize_date)
+                # Vectorized ISO fast-path, falling back per element only for unparsed non-nulls
+                iso_parsed = pd.to_datetime(df[col], format="%Y-%m-%d", errors="coerce")
+                out_dates = iso_parsed.dt.strftime("%Y-%m-%d")
+                needs_fallback = df[col].notna() & iso_parsed.isna()
+                if needs_fallback.any():
+                    out_dates = out_dates.astype(object)
+                    out_dates.loc[needs_fallback] = df.loc[needs_fallback, col].apply(self.normalize_date)
+                df[col] = out_dates.where(df[col].notna(), None)
                 continue
 
             cleaned_sample = sample.apply(self.clean_currency_value)
@@ -231,7 +242,7 @@ class DataIngestionSkill:
                 coerced = pd.to_numeric(df[col].apply(self.clean_currency_value), errors="coerce")
                 # Keep integer dtype when all non-null numbers are exact whole integers
                 non_null = coerced.dropna()
-                if len(non_null) > 0 and (non_null % 1 == 0).all() and (df[col].dropna().apply(lambda x: "." not in str(x)).all()):
+                if len(non_null) > 0 and (non_null % 1 == 0).all() and (not df[col].dropna().astype(str).str.contains(r"\.", regex=True).any()):
                     df[col] = coerced.astype("Int64")
                 else:
                     df[col] = coerced.astype("float64")

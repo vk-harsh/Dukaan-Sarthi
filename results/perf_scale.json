@@ -1,0 +1,63 @@
+{
+  "machine": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.10.11",
+    "cpu_count": 8,
+    "machine": "AMD64",
+    "total_ram_gb": 15.84,
+    "available_ram_gb": 6.99
+  },
+  "backend_cold_import_ms": 1016.7,
+  "benchmarks": [
+    {
+      "rows": 10000,
+      "cold_ingest_ms": 156.5,
+      "nl2sql_median_ms": 6.16,
+      "nl2sql_p95_ms": 39.17,
+      "alerts_ms": 29.4,
+      "peak_rss_mb": 168.6
+    },
+    {
+      "rows": 100000,
+      "cold_ingest_ms": 701.2,
+      "nl2sql_median_ms": 9.28,
+      "nl2sql_p95_ms": 19.52,
+      "alerts_ms": 211.0,
+      "peak_rss_mb": 258.2
+    },
+    {
+      "rows": 500000,
+      "cold_ingest_ms": 3016.1,
+      "nl2sql_median_ms": 12.25,
+      "nl2sql_p95_ms": 34.08,
+      "alerts_ms": 1049.2,
+      "peak_rss_mb": 643.7
+    }
+  ],
+  "whisper_check": {
+    "whisper_models_cached": [
+      "models--deepdml--faster-whisper-large-v3-turbo-ct2",
+      "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo",
+      "models--Systran--faster-whisper-small",
+      "models--Systran--faster-whisper-tiny"
+    ],
+    "whisper_timings_5s": {
+      "tiny": {
+        "status": "MEASURED",
+        "load_ms": 810.6,
+        "transcribe_5s_ms": 6484.4,
+        "rss_after_mb": 643.7
+      },
+      "base": {
+        "status": "NOT CACHED (skipped download)"
+      },
+      "small": {
+        "status": "MEASURED",
+        "load_ms": 1368.5,
+        "transcribe_5s_ms": 30103.3,
+        "rss_after_mb": 1142.3
+      }
+    },
+    "whisper_latency_status": "MEASURED (offline local_files_only)"
+  }
+}
