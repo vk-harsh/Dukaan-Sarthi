@@ -142,6 +142,23 @@ def main() -> None:
             )
         lines.append("")
 
+    rr = r.get("real_retail_backtest")
+    if rr:
+        lines += [
+            "## 4b. Public Real-Data Sanity Check — UCI Online Retail (`results/real_retail_backtest.json`)",
+            f"- **Source:** {rr['dataset_name']} ({rr['license']}, retrieved `{rr['retrieved_date']}`) | URL: `{rr['source_url']}`",
+            f"- **Scope:** {rr['rows_raw']:,} raw rows -> {rr['rows_cleaned_top50_skus']:,} cleaned positive retail rows ({rr['skus_evaluated']} top SKUs, `{rr['date_min']}`..`{rr['date_max']}`)",
+            f"- **Summary:** {rr['summary']} | **80% Interval Coverage:** {rr['interval_80_calibration_pct']}% ({rr['calibration_samples']} obs)",
+            "",
+            "| Method | WAPE (%) | Bias (%) | Total Abs Error (units) |",
+            "|---|---:|---:|---:|",
+        ]
+        for meth, mstats in rr["methods"].items():
+            lines.append(
+                f"| `{meth}` | {mstats['wape_pct']}% | {mstats['bias_pct']}% | {mstats['total_abs_error']} |"
+            )
+        lines.append("")
+
     ps = r.get("perf_scale")
     if ps:
         m = ps["machine"]

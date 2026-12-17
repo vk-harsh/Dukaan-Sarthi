@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `a177e395f008`, `2026-12-17T12:38:34.355020+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `895f77453fa0`, `2026-12-17T12:41:09.267932+00:00`)
 - **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)
@@ -65,6 +65,19 @@
 | Tier A | 63.7% | 73.18% | 123.5% | 72.04% |
 | Tier B | 72.12% | 72.89% | 101.98% | 83.31% |
 | Tier C | 117.83% | 116.98% | 109.32% | 114.42% |
+
+## 4b. Public Real-Data Sanity Check — UCI Online Retail (`results/real_retail_backtest.json`)
+- **Source:** UCI Online Retail (ID 352) (CC BY 4.0, retrieved `2026-12-17`) | URL: `https://archive.ics.uci.edu/static/public/352/online+retail.zip`
+- **Scope:** 541,909 raw rows -> 58,849 cleaned positive retail rows (50 top SKUs, `2010-12-01`..`2011-12-09`)
+- **Summary:** Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select. | **80% Interval Coverage:** 37.3% (300 obs)
+
+| Method | WAPE (%) | Bias (%) | Total Abs Error (units) |
+|---|---:|---:|---:|
+| `seasonal_naive` | 45.54% | -23.5% | 174877.6 |
+| `moving_avg_3m` | 45.04% | -1.38% | 172940.3 |
+| `blended_seasonal` | 41.03% | -4.46% | 157566.4 |
+| `croston_sba` | 48.9% | -26.27% | 187779.4 |
+| `auto_select` | 42.36% | -7.83% | 162649.0 |
 
 ## 5. Scale & Memory Benchmark (`results/perf_scale.json`)
 - **Machine:** Windows-10-10.0.26300-SP0 | CPU cores=8 | RAM total=15.84 GB (avail=6.99 GB)

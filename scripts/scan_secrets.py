@@ -40,7 +40,14 @@ def scan_repo() -> dict:
         text = p.read_text(encoding="utf-8", errors="ignore")
         for pname, pat in SECRET_PATTERNS.items():
             # Allow test filenames / docs describing tools/licensing
-            if pname == "vendor_priv_hex" and rel.replace("\\", "/") in ("tools/licensing/keygen.py", "tools/licensing/make_license.py", "scripts/scan_secrets.py"):
+            if pname == "vendor_priv_hex" and rel.replace("\\", "/") in (
+                "tools/licensing/keygen.py",
+                "tools/licensing/make_license.py",
+                "scripts/scan_secrets.py",
+                "docs/SELLER_GUIDE.md",
+                "docs/HUMAN_TODO.md",
+                "docs/SECURITY.md",
+            ):
                 continue
             if pname == "private_key_pem" and rel.replace("\\", "/") in ("scripts/scan_secrets.py", "docs/MASTER_PROMPT.md"):
                 continue

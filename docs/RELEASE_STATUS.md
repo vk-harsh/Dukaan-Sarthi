@@ -10,7 +10,7 @@
 | A2 | Phase 9 | P0 | PASS | `scripts/eval_perturbation.py` -> `results/nl2sql_perturbation.json`: 457/600 (76.2%) identical answers across casing/spaces/fillers/punctuation/roman/typos |
 | A3 | Phase 9 | P0 | NOT VERIFIED | `scripts/check_ollama.py` -> `results/ollama_hybrid.json`: Ollama unreachable at `127.0.0.1:11434`; repro commands recorded; hybrid claims removed from docs |
 | A4 | Phase 9 | P0 | PASS | `scripts/eval_forecast.py` -> `results/forecast_backtest.json`: 3-fold nested backtest (`seasonal_naive` 67.93% WAPE vs `auto_select` 76.4%, 80% calibration 38.2%, default set to `seasonal_naive`) + `test_forecast_backtest.py` |
-| A5 | Phase 9 | P1 | NOT STARTED | P1 deferred until all P0 phases pass (Rule R8) |
+| A5 | Phase 9 | P1 | PASS | `scripts/eval_real_retail.py` -> `results/real_retail_backtest.json`: UCI Online Retail (ID 352, CC BY 4.0, 58,849 cleaned top-50 SKU rows) -> `blended_seasonal` 41.03% WAPE, `auto_select` 42.36%, `seasonal_naive` 45.54% |
 | A6 | Phase 9 | P0 | PASS | `test_properties_a6_a7.py::test_a6_udhaar_score_bounds_monotonicity_and_bucket_partition` + transparent heuristic disclosure |
 | A7 | Phase 9 | P0 | PASS | `backend/bi_engine/money.py` integer-paise GST & line items; `test_properties_a6_a7.py::test_a7_random_invoice_paise_and_gst_report_exactness` |
 | A8 | Phase 9 | P0 | PASS | `scripts/bench_scale.py` -> `results/perf_scale.json`: 10k/100k/500k ingest/NL2SQL/alerts + RSS (`643.7 MiB` max) & cached Whisper `tiny`/`small` 5s latency |

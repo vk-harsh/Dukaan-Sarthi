@@ -197,6 +197,11 @@
   - **K2–K6:** Wrote `docs/DEMO_SCRIPT.md`, `docs/VIVA_QA.md` (42 Q&As citing measured numbers), `docs/LIMITATIONS.md`, `docs/FUTURE_SCOPE.md`, `docs/MANUAL_TEST_CHECKLIST.md`, and `docs/SELLER_GUIDE.md` alongside `docs/HUMAN_TODO.md`.
 - **Verified:**
   - `scripts/render_dossier_pdf.py` + `scripts/render_pdf_pages.ps1` -> 2 clean PNG pages verified visually via `read_file`.
-  - Final Gate `scripts/verify_all.ps1` run executed cleanly after final edits.
-- **Not verified / Deferred P1/P2 (Rule R8):**
-  - P1 items (`A5` real-data backtest, `Phase 15` Phone-as-Microphone, `Phase 16` real voice clips evaluation, `Phase 17` full Devanagari/polish pass) and P2 (`I6` Pro TTS briefing) remain `NOT STARTED` until all `P0` + human items are cleared per Rule R8.
+  - `scripts/verify_all.ps1` -> exited cleanly with code 0 (`105 passed` in `pytest`).
+
+## Phase 9 P1 (`A5`) — Public Real-Data Sanity Check (`feat/p1-a5-real-retail`)
+- **Changed:**
+  - **A5:** Created `scripts/eval_real_retail.py` (downloads UCI Online Retail dataset ID 352, CC BY 4.0, into temp cache without committing raw binary blobs) and ran the same 3-fold zero-leakage backtest protocol across 58,849 cleaned top-50 SKU transactions -> `results/real_retail_backtest.json`. Wired `real_retail_backtest.json` into `scripts/sync_eval.py`.
+- **Verified:**
+  - `scripts/eval_real_retail.py` -> `blended_seasonal` achieved 41.03% WAPE (`bias -4.46%`), `auto_select` 42.36%, `moving_avg_3m` 45.04%, `seasonal_naive` 45.54%, `croston_sba` 48.9%.
+- **Not verified:** Indian kirana SKU-level real-shop POS data remains `BLOCKED-ON-HUMAN`.

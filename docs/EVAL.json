@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T12:38:34.355020+00:00",
-  "commit": "a177e395f008bc8f1811332ebf742c0d85db9960",
+  "generated_at": "2026-12-17T12:41:09.267932+00:00",
+  "commit": "895f77453fa0fdc2d06f78d61f1e12c498b575cc",
   "seed": 42,
   "machine": {
     "os": "Windows-10-10.0.26300-SP0",
@@ -1339,6 +1339,170 @@
         "lite_peak_rss_mb_max": 400.0
       },
       "within_budget": true
+    },
+    "real_retail_backtest": {
+      "dataset_name": "UCI Online Retail (ID 352)",
+      "authors": "Daqing Chen, Sai Liang Sain, Kun Guo (2012)",
+      "source_url": "https://archive.ics.uci.edu/static/public/352/online+retail.zip",
+      "license": "CC BY 4.0",
+      "retrieved_date": "2026-12-17",
+      "status": "VERIFIED",
+      "rows_raw": 541909,
+      "rows_cleaned_top50_skus": 58849,
+      "skus_evaluated": 50,
+      "date_min": "2010-12-01",
+      "date_max": "2011-12-09",
+      "folds_count": 3,
+      "fold_summaries": [
+        {
+          "fold": 1,
+          "months": [
+            "2011-07",
+            "2011-08"
+          ],
+          "wapes": {
+            "seasonal_naive": 36.7,
+            "moving_avg_3m": 28.24,
+            "blended_seasonal": 28.04,
+            "croston_sba": 40.51,
+            "auto_select": 28.76
+          }
+        },
+        {
+          "fold": 2,
+          "months": [
+            "2011-09",
+            "2011-10"
+          ],
+          "wapes": {
+            "seasonal_naive": 36.78,
+            "moving_avg_3m": 35.59,
+            "blended_seasonal": 36.97,
+            "croston_sba": 38.48,
+            "auto_select": 37.09
+          }
+        },
+        {
+          "fold": 3,
+          "months": [
+            "2011-11",
+            "2011-12"
+          ],
+          "wapes": {
+            "seasonal_naive": 63.6,
+            "moving_avg_3m": 71.73,
+            "blended_seasonal": 58.24,
+            "croston_sba": 68.28,
+            "auto_select": 61.45
+          }
+        }
+      ],
+      "methods": {
+        "seasonal_naive": {
+          "wape_pct": 45.54,
+          "bias_pct": -23.5,
+          "total_abs_error": 174877.6
+        },
+        "moving_avg_3m": {
+          "wape_pct": 45.04,
+          "bias_pct": -1.38,
+          "total_abs_error": 172940.3
+        },
+        "blended_seasonal": {
+          "wape_pct": 41.03,
+          "bias_pct": -4.46,
+          "total_abs_error": 157566.4
+        },
+        "croston_sba": {
+          "wape_pct": 48.9,
+          "bias_pct": -26.27,
+          "total_abs_error": 187779.4
+        },
+        "auto_select": {
+          "wape_pct": 42.36,
+          "bias_pct": -7.83,
+          "total_abs_error": 162649.0
+        }
+      },
+      "abc_tier_metrics": {
+        "A": {
+          "seasonal_naive": {
+            "wape_pct": 43.11,
+            "bias_pct": -17.61
+          },
+          "moving_avg_3m": {
+            "wape_pct": 43.1,
+            "bias_pct": 3.78
+          },
+          "blended_seasonal": {
+            "wape_pct": 39.08,
+            "bias_pct": 0.51
+          },
+          "croston_sba": {
+            "wape_pct": 46.04,
+            "bias_pct": -20.66
+          },
+          "auto_select": {
+            "wape_pct": 40.72,
+            "bias_pct": -2.95
+          }
+        },
+        "B": {
+          "seasonal_naive": {
+            "wape_pct": 47.88,
+            "bias_pct": -32.51
+          },
+          "moving_avg_3m": {
+            "wape_pct": 50.91,
+            "bias_pct": -11.02
+          },
+          "blended_seasonal": {
+            "wape_pct": 48.74,
+            "bias_pct": -12.98
+          },
+          "croston_sba": {
+            "wape_pct": 54.25,
+            "bias_pct": -36.81
+          },
+          "auto_select": {
+            "wape_pct": 47.03,
+            "bias_pct": -16.03
+          }
+        },
+        "C": {
+          "seasonal_naive": {
+            "wape_pct": 62.38,
+            "bias_pct": -57.72
+          },
+          "moving_avg_3m": {
+            "wape_pct": 50.6,
+            "bias_pct": -27.96
+          },
+          "blended_seasonal": {
+            "wape_pct": 43.16,
+            "bias_pct": -31.5
+          },
+          "croston_sba": {
+            "wape_pct": 63.63,
+            "bias_pct": -55.12
+          },
+          "auto_select": {
+            "wape_pct": 47.65,
+            "bias_pct": -34.8
+          }
+        }
+      },
+      "method_win_counts": {
+        "seasonal_naive": 20,
+        "moving_avg_3m": 2,
+        "blended_seasonal": 18,
+        "croston_sba": 10
+      },
+      "best_overall_method": "blended_seasonal",
+      "auto_beats_seasonal_naive": true,
+      "interval_80_calibration_pct": 37.3,
+      "calibration_samples": 300,
+      "summary": "Rolling 3-fold backtest: best single method = blended_seasonal (WAPE 41.03%, bias -4.46%), auto_select WAPE = 42.36% -> default = auto_select."
     },
     "secret_scan": {
       "tracked_files_scanned": 150,
