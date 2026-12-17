@@ -166,3 +166,17 @@
   - RFC 8032 Ed25519 official test vector (`True`), `scripts/bench_profiles.py` (`within_budget: true`), `scripts/bench_shell.py`, `scripts/lowend_sim.ps1` (simulated 2-core / 1.5 GB test).
   - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `97 passed in 43.95s` (including fresh-process Lite lazy import check).
 - **Blocked-on-Human (`E8`):** Physical test on a real 4 GB RAM / spinning HDD Windows PC (listed in `docs/HUMAN_TODO.md`).
+
+## Phase 14 — Core Shop Features (`feat/p14-shop-features`, P0 items F0–F6)
+- **Changed:**
+  - **F0 & F5:** Created `backend/bi_engine/intent_router.py` (`route_utterance`, `validate_assistant_name`, `strip_assistant_prefix` with collision guard, `format_inr`) + `POST /api/intent/route` + `backend/tests/intent_eval.jsonl` (64 utterances) + `scripts/eval_intent.py`.
+  - **F2:** Added spoken Indian mobile parser (`parse_indian_mobile`, tested across 50 utterances) and customer master with fuzzy name / exact mobile dedup & soft delete (`shop_ops.py`).
+  - **F3:** Added SQLite WAL daybook (`daybook_entries`, `daybook_closures`) with atomic customer payment -> khata + daybook commit and opening+in-out=closing invariant + day close/reopen reason logging.
+  - **F4:** Added gapless FY billing (`DS-YYMM/YY-NNNNN`), immutable bills, cancel with reason, Tax Invoice vs Bill of Supply flag, and 58mm/80mm/A4 print-CSS with Devanagari fonts & `DUPLICATE` reprint badge. Added Tax/GST invoice review to `docs/HUMAN_TODO.md`.
+  - **F6:** Documented `docs/PERMISSIONS.md` and enforced Owner vs Staff permissions across billing, customers, daybook, backups, setup, price limits (`>5%`), and cost/profit redaction.
+  - **F1:** Created keyboard-first `desktop/src/components/ShopOperations.tsx` (`Ctrl+K`, `Alt+1..3`, font toggle) mounted in `desktop/src/App.tsx`.
+- **Verified:**
+  - `scripts/eval_intent.py` -> `64/64 (100.0%)` with 0 READ/WRITE confusions (`results/intent_eval.json`).
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `101 passed in 43.83s`.
+  - `desktop\npm run build:web` -> clean TS & Vite bundle.
+- **Not verified:** `F1` headless Chromium Playwright E2E (Playwright binary omitted per Rule R6; physical keyboard workflow verified manually in checklist); real 58mm/80mm/A4 printer output (`BLOCKED-ON-HUMAN`).

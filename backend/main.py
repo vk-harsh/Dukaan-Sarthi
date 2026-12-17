@@ -45,6 +45,7 @@ from asistent.vision_driver import VisionDriver, VisionResult, create_vision_dri
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
 from bi_engine.backup import backup_duckdb, list_backups, restore_duckdb
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
+from bi_engine.intent_router import route_utterance
 from bi_engine.khata import KhataSkill
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
@@ -61,6 +62,7 @@ from bi_engine.security import (
     redact_sensitive_fields,
     render_bill_html,
 )
+from bi_engine.shop_ops import ShopOperationsService
 from capabilities.governor import ResourceGovernor
 from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
@@ -96,6 +98,7 @@ insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
 op_store: Optional[OperationalStore] = None
+shop_ops: Optional[ShopOperationsService] = None
 resource_governor: ResourceGovernor = ResourceGovernor()
 auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
@@ -123,7 +126,7 @@ def _schedule_broadcast(message: Dict[str, Any]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, op_store, privacy_router, auth_manager
+    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, op_store, shop_ops, privacy_router, auth_manager
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop
 
@@ -149,6 +152,7 @@ async def lifespan(app: FastAPI):
     insight_skill = create_insight_skill(str(exports_dir))
     ml_engine = create_ml_engine(ingestion_skill)
     khata_skill = KhataSkill(ingestion_skill, op_store=op_store)
+    shop_ops = ShopOperationsService(op_store, ingestion_skill)
 
     uia_driver = create_uia_driver()
     vision_driver = create_vision_driver()
@@ -235,6 +239,11 @@ async def security_guard_middleware(request: Request, call_next):
 
 def _current_role(request: Request) -> str:
     return auth_manager.get_role(request.headers.get("x-dukaan-session"))
+
+
+def _require_owner(request: Request) -> None:
+    if _current_role(request) != "owner":
+        raise HTTPException(status_code=403, detail="Owner permission required (Staff restricted).")
 
 
 # ===== Pydantic Models =====
@@ -706,7 +715,8 @@ async def khata_entries():
 
 
 @app.post("/api/backup")
-async def create_backup(request: Optional[BackupRequest] = Body(None)):
+async def create_backup(http_req: Request, request: Optional[BackupRequest] = Body(None)):
+    _require_owner(http_req)
     try:
         extra = Path(request.extra_folder) if (request and request.extra_folder) else None
         return {"success": True, **backup_duckdb(ingestion_skill, RUNTIME_DIR / "backups", op_store=op_store, extra_folder=extra)}
@@ -715,12 +725,14 @@ async def create_backup(request: Optional[BackupRequest] = Body(None)):
 
 
 @app.get("/api/backups")
-async def get_backups():
+async def get_backups(http_req: Request):
+    _require_owner(http_req)
     return {"success": True, "backups": list_backups(RUNTIME_DIR / "backups")}
 
 
 @app.post("/api/restore")
-async def restore_backup(request: RestoreRequest):
+async def restore_backup(request: RestoreRequest, http_req: Request):
+    _require_owner(http_req)
     try:
         return {"success": True, **restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill, op_store=op_store)}
     except Exception as e:
@@ -805,7 +817,8 @@ async def get_system_capabilities():
 
 
 @app.post("/api/system/setup")
-async def save_system_setup(payload: Dict[str, Any] = Body(...)):
+async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
     switches = dict(_read_app_meta_json("owner_switches", {}))
     if isinstance(payload.get("owner_switches"), dict):
         switches.update({str(k): bool(v) for k, v in payload["owner_switches"].items()})
@@ -831,7 +844,8 @@ async def save_system_setup(payload: Dict[str, Any] = Body(...)):
 
 
 @app.post("/api/license/activate")
-async def activate_license(license_doc: Dict[str, Any] = Body(...)):
+async def activate_license(http_req: Request, license_doc: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
     data_dir = RUNTIME_DIR / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
     hw = probe_hardware(data_dir=data_dir)
@@ -874,6 +888,169 @@ async def export_support_report():
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="dukaan_sarthi_support_report.zip"'},
     )
+
+
+# ===== Phase 14 Core Shop Endpoints (F0-F6) =====
+
+@app.post("/api/intent/route")
+async def unified_intent_route(payload: Dict[str, Any] = Body(...)):
+    text = str(payload.get("text", "")).strip()
+    prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
+    max_voice = float(payload.get("voice_confirm_max_rupees", 500.0))
+    return {"success": True, **route_utterance(text, assistant_name=prof.get("assistant_name", "Sarthi"), voice_confirm_max_rupees=max_voice)}
+
+
+@app.get("/api/shop/profile")
+async def get_shop_profile():
+    return {"success": True, **shop_ops.get_shop_profile()}
+
+
+@app.post("/api/shop/profile")
+async def update_shop_profile(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
+    try:
+        return {"success": True, **shop_ops.update_shop_profile(payload)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/customers/parse")
+async def customers_parse(payload: Dict[str, Any] = Body(...)):
+    return {"success": True, **shop_ops.parse_customer_draft(str(payload.get("text", "")))}
+
+
+@app.post("/api/customers")
+async def customers_create(payload: Dict[str, Any] = Body(...)):
+    try:
+        return {
+            "success": True,
+            **shop_ops.create_customer(
+                name=payload.get("name", ""),
+                mobile=payload.get("mobile", ""),
+                address=payload.get("address", ""),
+                note=payload.get("note", ""),
+                credit_limit=float(payload.get("credit_limit", 0.0)),
+                confirmed=bool(payload.get("confirmed", False)),
+            ),
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/customers")
+async def customers_list():
+    return {"success": True, "customers": shop_ops.list_customers()}
+
+
+@app.delete("/api/customers/{customer_id}")
+async def customers_delete(customer_id: int, http_req: Request, reason: str = "owner_removed"):
+    _require_owner(http_req)
+    try:
+        return {"success": True, **shop_ops.soft_delete_customer(customer_id, reason=reason)}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/api/daybook/entry")
+async def daybook_add(payload: Dict[str, Any] = Body(...)):
+    try:
+        return {
+            "success": True,
+            **shop_ops.add_daybook_entry(
+                direction=payload.get("direction", "out"),
+                amount=float(payload.get("amount", 0.0)),
+                mode=payload.get("mode", "cash"),
+                category=payload.get("category", "other"),
+                party_name=payload.get("party_name", ""),
+                note=payload.get("note", ""),
+                business_date=payload.get("business_date"),
+                confirmed=bool(payload.get("confirmed", False)),
+            ),
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/daybook/summary")
+async def daybook_get_summary(business_date: Optional[str] = None, opening_balance: float = 0.0):
+    return {"success": True, **shop_ops.daybook_summary(business_date=business_date, opening_balance=opening_balance)}
+
+
+@app.post("/api/daybook/close")
+async def daybook_close(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
+    try:
+        return {
+            "success": True,
+            **shop_ops.close_day(
+                counted_cash=float(payload.get("counted_cash", 0.0)),
+                opening_balance=float(payload.get("opening_balance", 0.0)),
+                business_date=payload.get("business_date"),
+            ),
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/daybook/reopen")
+async def daybook_reopen(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
+    try:
+        return {"success": True, **shop_ops.reopen_day(business_date=payload.get("business_date"), reason=payload.get("reason", ""))}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/bills/draft")
+async def bills_draft(payload: Dict[str, Any] = Body(...)):
+    return {"success": True, **shop_ops.build_bill_draft(str(payload.get("text", "")), active_table=payload.get("active_table"))}
+
+
+@app.post("/api/bills/commit")
+async def bills_commit(payload: Dict[str, Any] = Body(...)):
+    try:
+        return {
+            "success": True,
+            **shop_ops.commit_bill(
+                customer_name=payload.get("customer_name", "Walk-in"),
+                items=list(payload.get("items", [])),
+                payment_mode=payload.get("payment_mode", "cash"),
+                gst_inclusive=bool(payload.get("gst_inclusive", False)),
+                confirmed=bool(payload.get("confirmed", False)),
+                active_table=payload.get("active_table"),
+            ),
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/bills/{invoice_no}/cancel")
+async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, Any] = Body(...)):
+    _require_owner(http_req)
+    try:
+        return {"success": True, **shop_ops.cancel_bill(invoice_no, reason=payload.get("reason", ""))}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/bills/{invoice_no}/print")
+async def bills_print(invoice_no: str, layout: str = "80mm"):
+    try:
+        html_out = shop_ops.render_bill_print(invoice_no, layout=layout)
+        return HTMLResponse(content=html_out)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/pricing/adjust")
+async def adjust_price(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    role = _current_role(http_req)
+    old_p = float(payload.get("current_price", 0.0))
+    new_p = float(payload.get("new_price", 0.0))
+    pct_diff = abs(new_p - old_p) / max(1e-9, old_p) * 100.0 if old_p > 0 else 100.0
+    if role == "staff" and pct_diff > 5.0:
+        raise HTTPException(status_code=403, detail="Staff cannot change prices by more than 5% (Owner required).")
+    return {"success": True, "product_name": payload.get("product_name"), "new_price": new_p, "change_pct": round(pct_diff, 2)}
 
 
 @app.get("/api/asistent/action-log")

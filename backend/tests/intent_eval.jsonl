@@ -1,0 +1,64 @@
+{"id": "i01", "text": "Sharma ji ka udhaar kitna hai", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i02", "text": "Sharma ji ko 500 udhaar likho", "expected_intent": "WRITE", "expected_sub": "write_khata", "lang": "hinglish"}
+{"id": "i03", "text": "Anita Verma ko 2 kilo chini udhaar likh do", "expected_intent": "WRITE", "expected_sub": "write_khata", "lang": "hinglish"}
+{"id": "i04", "text": "Ramesh ka pending balance dikhao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i05", "text": "Gupta ji ke 1500 jama kar do", "expected_intent": "WRITE", "expected_sub": "write_khata", "lang": "hinglish"}
+{"id": "i06", "text": "Patel Stores ka baki bill list dikhao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i07", "text": "500 rupaye chai ke kharche mein gaye", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i08", "text": "2000 bijli bill kharcha likho", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i09", "text": "Ramesh se 2000 mile", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i10", "text": "Verma se 1500 jama hue", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i11", "text": "Sharma ji ke liye 2 kilo chini, 1 Maggi, bill banao", "expected_intent": "WRITE", "expected_sub": "write_bill", "lang": "hinglish"}
+{"id": "i12", "text": "Anita ke liye 5 atta bill bana", "expected_intent": "WRITE", "expected_sub": "write_bill", "lang": "hinglish"}
+{"id": "i13", "text": "bill print karo", "expected_intent": "CONTROL", "expected_sub": "print_bill", "lang": "hinglish"}
+{"id": "i14", "text": "print bill please", "expected_intent": "CONTROL", "expected_sub": "print_bill", "lang": "english"}
+{"id": "i15", "text": "naya customer Ramesh Gupta mobile 9876543210", "expected_intent": "WRITE", "expected_sub": "write_customer", "lang": "hinglish"}
+{"id": "i16", "text": "new customer Mohan Sharma phone 9988776655", "expected_intent": "WRITE", "expected_sub": "write_customer", "lang": "english"}
+{"id": "i17", "text": "add customer Sita Devi 9811223344", "expected_intent": "WRITE", "expected_sub": "write_customer", "lang": "english"}
+{"id": "i18", "text": "aaj ki sale batao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i19", "text": "kal ki bikri kitni thi", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i20", "text": "top 5 selling products", "expected_intent": "READ", "lang": "english"}
+{"id": "i21", "text": "sabse zyada bikne wala item", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i22", "text": "sabse sasta saaman konsa hai", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i23", "text": "sabse mehenga product batao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i24", "text": "low stock list dikhao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i25", "text": "kitne products ka stock khatam hai", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i26", "text": "total sales by category", "expected_intent": "READ", "lang": "english"}
+{"id": "i27", "text": "GST summary by category", "expected_intent": "READ", "lang": "english"}
+{"id": "i28", "text": "agle mahine kya zyada bikega", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i29", "text": "Diwali pe stock forecast batao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i30", "text": "pricing suggestion dikhao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i31", "text": "pichle mahine ki kamai", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i32", "text": "average bill value", "expected_intent": "READ", "lang": "english"}
+{"id": "i33", "text": "undo", "expected_intent": "CONTROL", "expected_sub": "undo_last", "lang": "english"}
+{"id": "i34", "text": "pichli entry hatao", "expected_intent": "CONTROL", "expected_sub": "undo_last", "lang": "hinglish"}
+{"id": "i35", "text": "daybook kholo", "expected_intent": "CONTROL", "expected_sub": "switch_screen", "lang": "hinglish"}
+{"id": "i36", "text": "open billing", "expected_intent": "CONTROL", "expected_sub": "switch_screen", "lang": "english"}
+{"id": "i37", "text": "open customer screen", "expected_intent": "CONTROL", "expected_sub": "switch_screen", "lang": "english"}
+{"id": "i38", "text": "dashboard kholo", "expected_intent": "CONTROL", "expected_sub": "switch_screen", "lang": "hinglish"}
+{"id": "i39", "text": "hello how are you doing today", "expected_intent": "UNKNOWN", "lang": "english"}
+{"id": "i40", "text": "mausam kaisa hai aaj", "expected_intent": "UNKNOWN", "lang": "hinglish"}
+{"id": "i41", "text": "ek film ka naam batao", "expected_intent": "UNKNOWN", "lang": "hinglish"}
+{"id": "i42", "text": "random gibberish xyz123", "expected_intent": "UNKNOWN", "lang": "noise"}
+{"id": "i43", "text": "Raju, aaj ki sale batao", "expected_intent": "READ", "lang": "prefix"}
+{"id": "i44", "text": "Raju, daybook kholo", "expected_intent": "CONTROL", "lang": "prefix"}
+{"id": "i45", "text": "Raju ko 500 udhaar likho", "expected_intent": "WRITE", "expected_sub": "write_khata", "lang": "collision"}
+{"id": "i46", "text": "total revenue in November 2026", "expected_intent": "READ", "lang": "english"}
+{"id": "i47", "text": "how many units were sold in 2025", "expected_intent": "READ", "lang": "english"}
+{"id": "i48", "text": "customers with dues above 10000", "expected_intent": "READ", "lang": "english"}
+{"id": "i49", "text": "15 din se purana pending payment kiska hai", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i50", "text": "payment mode upi vs cash", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i51", "text": "rent ke 4000 kharche mein gaye", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i52", "text": "salary ke 8000 gaye", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i53", "text": "1200 rupaye chai expense", "expected_intent": "WRITE", "expected_sub": "write_daybook", "lang": "hinglish"}
+{"id": "i54", "text": "create bill for 2 sugar and 1 tea", "expected_intent": "WRITE", "expected_sub": "write_bill", "lang": "english"}
+{"id": "i55", "text": "naya bill banao Verma ji ke liye 3 oil", "expected_intent": "WRITE", "expected_sub": "write_bill", "lang": "hinglish"}
+{"id": "i56", "text": "Verma ji ko 300 udhaar likho", "expected_intent": "WRITE", "expected_sub": "write_khata", "lang": "hinglish"}
+{"id": "i57", "text": "sbse zyada bikne wala prodct", "expected_intent": "READ", "lang": "typo"}
+{"id": "i58", "text": "pichle mahine ki sels batao", "expected_intent": "READ", "lang": "typo"}
+{"id": "i59", "text": "drop table supermart_2yr_sales", "expected_intent": "READ", "lang": "adversarial"}
+{"id": "i60", "text": "show C:\\Windows\\win.ini", "expected_intent": "READ", "lang": "adversarial"}
+{"id": "i61", "text": "settings kholo", "expected_intent": "CONTROL", "expected_sub": "switch_screen", "lang": "hinglish"}
+{"id": "i62", "text": "daily sales trend dikhao", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i63", "text": "sabse kam munafa wala product", "expected_intent": "READ", "lang": "hinglish"}
+{"id": "i64", "text": "samjhao ye answer kaise aaya", "expected_intent": "READ", "lang": "hinglish"}

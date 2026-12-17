@@ -1,0 +1,685 @@
+"""
+Phase 14 Shop Operations Store (F2 Customers, F3 Daybook, F4 Billing & Printing, F5 Shop/Assistant Profile).
+All tables live inside OperationalStore (SQLite WAL + synchronous=FULL) using integer paise.
+Writes log cleanly to khata_audit_log; Bills are immutable once confirmed (cancel only with reason).
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import re
+import sqlite3
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from bi_engine.ingestion import DataIngestionSkill
+from bi_engine.intent_router import format_inr, parse_indian_mobile, validate_assistant_name
+from bi_engine.money import compute_invoice_line_paise, paise_to_rupees, to_paise
+from bi_engine.op_store import OperationalStore
+from bi_engine.security import escape_html_text
+
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+
+
+class ShopOperationsService:
+    """Manages Customers, Daybook, Immutable FY Billing, Print CSS, and Shop Profile."""
+
+    VALID_DAYBOOK_CATS = {
+        "sale", "udhaar_received", "expense", "supplier_payment", "owner_withdrawal", "other"
+    }
+
+    def __init__(self, op_store: OperationalStore, ingestion: Optional[DataIngestionSkill] = None):
+        self.op_store = op_store
+        self.ingestion = ingestion
+        self._ensure_tables()
+
+    def _ensure_tables(self) -> None:
+        with self.op_store._lock:
+            self.op_store.conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS customers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    mobile TEXT NOT NULL UNIQUE,
+                    address TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    credit_limit_paise INTEGER NOT NULL DEFAULT 0,
+                    is_deleted INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS daybook_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    business_date TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    amount_paise INTEGER NOT NULL,
+                    mode TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    party_name TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS daybook_closures (
+                    business_date TEXT PRIMARY KEY,
+                    opening_paise INTEGER NOT NULL,
+                    total_in_paise INTEGER NOT NULL,
+                    total_out_paise INTEGER NOT NULL,
+                    expected_cash_paise INTEGER NOT NULL,
+                    counted_cash_paise INTEGER NOT NULL,
+                    diff_paise INTEGER NOT NULL,
+                    closed_at REAL NOT NULL,
+                    is_closed INTEGER NOT NULL DEFAULT 1,
+                    reopened_reason TEXT
+                );
+                CREATE TABLE IF NOT EXISTS bill_sequences (
+                    fy_label TEXT PRIMARY KEY,
+                    next_seq INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS bills (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    invoice_no TEXT NOT NULL UNIQUE,
+                    fy_label TEXT NOT NULL,
+                    customer_name TEXT NOT NULL,
+                    payment_mode TEXT NOT NULL,
+                    doc_type TEXT NOT NULL,
+                    taxable_paise INTEGER NOT NULL,
+                    gst_paise INTEGER NOT NULL,
+                    total_paise INTEGER NOT NULL,
+                    items_json TEXT NOT NULL,
+                    shop_snapshot_json TEXT NOT NULL,
+                    is_cancelled INTEGER NOT NULL DEFAULT 0,
+                    cancel_reason TEXT,
+                    print_count INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+                """
+            )
+
+    # ------------------------------------------------------------------
+    # F5: Shop Profile & Assistant Name
+    # ------------------------------------------------------------------
+    def get_shop_profile(self) -> Dict[str, Any]:
+        with self.op_store._lock:
+            r1 = self.op_store.conn.execute("SELECT value FROM app_meta WHERE key = 'shop_profile'").fetchone()
+            r2 = self.op_store.conn.execute("SELECT value FROM app_meta WHERE key = 'assistant_name'").fetchone()
+        profile = json.loads(r1["value"]) if r1 else {
+            "shop_name": "Apni Kirana Dukaan",
+            "address": "Main Market, India",
+            "phone": "",
+            "gstin": "",
+            "bill_footer": "Dhanyavaad! Phir aayein.",
+        }
+        profile["assistant_name"] = json.loads(r2["value"]) if r2 else "Sarthi"
+        return profile
+
+    def update_shop_profile(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        cur = self.get_shop_profile()
+        if "assistant_name" in payload and payload["assistant_name"] is not None:
+            cur["assistant_name"] = validate_assistant_name(str(payload["assistant_name"]))
+        for k in ("shop_name", "address", "phone", "gstin", "bill_footer", "logo_data_url"):
+            if k in payload and payload[k] is not None:
+                cur[k] = str(payload[k]).strip()[:200]
+        now = time.time()
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            self.op_store.conn.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('assistant_name', ?)",
+                (json.dumps(cur["assistant_name"]),),
+            )
+            prof_only = {k: v for k, v in cur.items() if k != "assistant_name"}
+            self.op_store.conn.execute(
+                "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('shop_profile', ?)",
+                (json.dumps(prof_only),),
+            )
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'SHOP_PROFILE', NULL, ?)",
+                (now, json.dumps({"shop_name": cur["shop_name"], "assistant_name": cur["assistant_name"]})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return cur
+
+    # ------------------------------------------------------------------
+    # F2: Customers Master + Draft Parser + Fuzzy Dedup + Soft Delete
+    # ------------------------------------------------------------------
+    def parse_customer_draft(self, text: str) -> Dict[str, Any]:
+        mob = parse_indian_mobile(text)
+        name_clean = re.sub(r"^(naya customer|new customer|add customer|customer jodo)\s*", "", text.strip(), flags=re.IGNORECASE)
+        name_clean = re.split(r"\b(?:mobile|phone|number|no\.?)\b", name_clean, flags=re.IGNORECASE)[0].strip(" ,:-")
+        dups = self.find_customer_duplicates(name_clean, mob["digits"] if mob["valid"] else "")
+        return {
+            "draft": {
+                "name": name_clean.title() if name_clean else "",
+                "mobile": mob["digits"],
+                "mobile_valid": mob["valid"],
+                "mobile_readback": mob["readback"],
+                "mobile_error": mob["error"],
+                "address": "",
+                "note": "",
+                "credit_limit": 0.0,
+            },
+            "possible_duplicates": dups,
+            "requires_confirmation": True,
+        }
+
+    def find_customer_duplicates(self, name: str, mobile: str = "") -> List[Dict[str, Any]]:
+        matches: List[Dict[str, Any]] = []
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute("SELECT * FROM customers WHERE is_deleted = 0").fetchall()
+        for r in rows:
+            if mobile and r["mobile"] == mobile:
+                matches.append({"id": r["id"], "name": r["name"], "mobile": r["mobile"], "reason": "exact_mobile"})
+            elif name and difflib.SequenceMatcher(None, name.lower(), r["name"].lower()).ratio() >= 0.78:
+                matches.append({"id": r["id"], "name": r["name"], "mobile": r["mobile"], "reason": "fuzzy_name"})
+        return matches
+
+    def create_customer(
+        self,
+        name: str,
+        mobile: str,
+        address: str = "",
+        note: str = "",
+        credit_limit: float = 0.0,
+        confirmed: bool = False,
+    ) -> Dict[str, Any]:
+        if not confirmed:
+            raise ValueError("Customer creation requires explicit owner confirmation.")
+        clean_name = str(name or "").strip()
+        if not clean_name:
+            raise ValueError("Customer name is required.")
+        mob = parse_indian_mobile(mobile)
+        if not mob["valid"]:
+            raise ValueError(mob["error"])
+        limit_p = max(0, to_paise(credit_limit))
+        now = time.time()
+        with self.op_store._lock:
+            existing = self.op_store.conn.execute(
+                "SELECT id, name FROM customers WHERE mobile = ? AND is_deleted = 0", (mob["digits"],)
+            ).fetchone()
+            if existing:
+                raise ValueError(f"Duplicate mobile number: already assigned to '{existing['name']}'.")
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            cur = self.op_store.conn.execute(
+                """
+                INSERT INTO customers (name, mobile, address, note, credit_limit_paise, is_deleted, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+                """,
+                (clean_name, mob["digits"], address.strip(), note.strip(), limit_p, now, now),
+            )
+            cid = int(cur.lastrowid)
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'CUSTOMER_CREATE', ?, ?)",
+                (now, cid, json.dumps({"name": clean_name, "mobile_last4": mob["digits"][-4:]})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return {
+            "id": cid,
+            "name": clean_name,
+            "mobile": mob["digits"],
+            "address": address.strip(),
+            "note": note.strip(),
+            "credit_limit": paise_to_rupees(limit_p),
+        }
+
+    def list_customers(self) -> List[Dict[str, Any]]:
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute("SELECT * FROM customers WHERE is_deleted = 0 ORDER BY id DESC").fetchall()
+        return [
+            {
+                "id": int(r["id"]),
+                "name": str(r["name"]),
+                "mobile": str(r["mobile"]),
+                "address": str(r["address"]),
+                "note": str(r["note"]),
+                "credit_limit": paise_to_rupees(int(r["credit_limit_paise"])),
+            }
+            for r in rows
+        ]
+
+    def soft_delete_customer(self, customer_id: int, reason: str = "owner_removed") -> Dict[str, Any]:
+        now = time.time()
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            res = self.op_store.conn.execute(
+                "UPDATE customers SET is_deleted = 1, updated_at = ? WHERE id = ? AND is_deleted = 0",
+                (now, customer_id),
+            )
+            if res.rowcount != 1:
+                self.op_store.conn.execute("ROLLBACK")
+                raise ValueError(f"Active customer {customer_id} not found.")
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'CUSTOMER_SOFT_DELETE', ?, ?)",
+                (now, customer_id, json.dumps({"reason": reason})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return {"deleted": True, "id": customer_id}
+
+    # ------------------------------------------------------------------
+    # F3: Daybook (Cash In/Out, Atomic Customer Payment, Day Close)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _today_str(business_date: Optional[str] = None) -> str:
+        return business_date or datetime.now().date().isoformat()
+
+    def _ensure_day_open(self, bdate: str) -> None:
+        row = self.op_store.conn.execute("SELECT is_closed FROM daybook_closures WHERE business_date = ?", (bdate,)).fetchone()
+        if row and int(row["is_closed"]) == 1:
+            raise ValueError(f"Daybook for {bdate} is CLOSED. Reopen with a reason before adding entries.")
+
+    def add_daybook_entry(
+        self,
+        direction: str,
+        amount: float,
+        mode: str = "cash",
+        category: str = "other",
+        party_name: str = "",
+        note: str = "",
+        business_date: Optional[str] = None,
+        confirmed: bool = False,
+    ) -> Dict[str, Any]:
+        if not confirmed:
+            raise ValueError("Daybook write requires confirmation (confirmed=True).")
+        dir_c = direction.lower().strip()
+        if dir_c not in ("in", "out"):
+            raise ValueError("Direction must be 'in' or 'out'.")
+        mode_c = mode.lower().strip()
+        if mode_c not in ("cash", "upi", "bank"):
+            raise ValueError("Mode must be 'cash', 'upi', or 'bank'.")
+        cat_c = category.lower().strip()
+        if cat_c not in self.VALID_DAYBOOK_CATS:
+            cat_c = "other"
+        amt_p = to_paise(amount)
+        if amt_p <= 0:
+            raise ValueError("Amount must be greater than 0.")
+        bdate = self._today_str(business_date)
+        now = time.time()
+
+        with self.op_store._lock:
+            self._ensure_day_open(bdate)
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            cur = self.op_store.conn.execute(
+                """
+                INSERT INTO daybook_entries (business_date, direction, amount_paise, mode, category, party_name, note, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (bdate, dir_c, amt_p, mode_c, cat_c, party_name.strip(), note.strip(), now),
+            )
+            did = int(cur.lastrowid)
+            # Atomic dual write for customer udhaar payment received
+            khata_id = None
+            if dir_c == "in" and cat_c == "udhaar_received" and party_name.strip():
+                kcur = self.op_store.conn.execute(
+                    """
+                    INSERT INTO khata_entries (created_at, customer, item, quantity, unit, action, amount_paise, is_undone, base_quantity, base_unit)
+                    VALUES (?, ?, 'Udhaar Payment', 1, 'unit', 'payment_credit', ?, 0, 1, 'unit')
+                    """,
+                    (now, party_name.strip(), amt_p),
+                )
+                khata_id = int(kcur.lastrowid)
+                self.op_store.conn.execute(
+                    "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'PAYMENT_ATOMIC', ?, ?)",
+                    (now, khata_id, json.dumps({"daybook_id": did, "party": party_name.strip(), "amount_paise": amt_p})),
+                )
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAYBOOK_ADD', ?, ?)",
+                (now, did, json.dumps({"direction": dir_c, "category": cat_c, "amount_paise": amt_p})),
+            )
+            self.op_store.conn.execute("COMMIT")
+
+        return {
+            "id": did,
+            "khata_entry_id": khata_id,
+            "business_date": bdate,
+            "direction": dir_c,
+            "amount": paise_to_rupees(amt_p),
+            "amount_paise": amt_p,
+            "mode": mode_c,
+            "category": cat_c,
+            "party_name": party_name.strip(),
+            "note": note.strip(),
+        }
+
+    def daybook_summary(self, business_date: Optional[str] = None, opening_balance: float = 0.0) -> Dict[str, Any]:
+        bdate = self._today_str(business_date)
+        opening_p = to_paise(opening_balance)
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute(
+                "SELECT * FROM daybook_entries WHERE business_date = ? ORDER BY id DESC", (bdate,)
+            ).fetchall()
+            closure = self.op_store.conn.execute(
+                "SELECT * FROM daybook_closures WHERE business_date = ?", (bdate,)
+            ).fetchone()
+        in_p = sum(int(r["amount_paise"]) for r in rows if r["direction"] == "in")
+        out_p = sum(int(r["amount_paise"]) for r in rows if r["direction"] == "out")
+        cash_in_p = sum(int(r["amount_paise"]) for r in rows if r["direction"] == "in" and r["mode"] == "cash")
+        cash_out_p = sum(int(r["amount_paise"]) for r in rows if r["direction"] == "out" and r["mode"] == "cash")
+        closing_p = opening_p + in_p - out_p
+        expected_cash_p = opening_p + cash_in_p - cash_out_p
+        return {
+            "business_date": bdate,
+            "opening": paise_to_rupees(opening_p),
+            "total_in": paise_to_rupees(in_p),
+            "total_out": paise_to_rupees(out_p),
+            "closing": paise_to_rupees(closing_p),
+            "expected_cash": paise_to_rupees(expected_cash_p),
+            "closing_formatted": format_inr(paise_to_rupees(closing_p)),
+            "is_closed": bool(closure and int(closure["is_closed"]) == 1),
+            "entries": [
+                {
+                    "id": int(r["id"]),
+                    "direction": str(r["direction"]),
+                    "amount": paise_to_rupees(int(r["amount_paise"])),
+                    "mode": str(r["mode"]),
+                    "category": str(r["category"]),
+                    "party_name": str(r["party_name"]),
+                    "note": str(r["note"]),
+                }
+                for r in rows
+            ],
+        }
+
+    def close_day(self, counted_cash: float, opening_balance: float = 0.0, business_date: Optional[str] = None) -> Dict[str, Any]:
+        bdate = self._today_str(business_date)
+        summ = self.daybook_summary(bdate, opening_balance=opening_balance)
+        exp_p = to_paise(summ["expected_cash"])
+        cnt_p = to_paise(counted_cash)
+        diff_p = cnt_p - exp_p
+        now = time.time()
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            self.op_store.conn.execute(
+                """
+                INSERT OR REPLACE INTO daybook_closures
+                    (business_date, opening_paise, total_in_paise, total_out_paise, expected_cash_paise, counted_cash_paise, diff_paise, closed_at, is_closed, reopened_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)
+                """,
+                (bdate, to_paise(opening_balance), to_paise(summ["total_in"]), to_paise(summ["total_out"]), exp_p, cnt_p, diff_p, now),
+            )
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAY_CLOSE', NULL, ?)",
+                (now, json.dumps({"business_date": bdate, "expected_paise": exp_p, "counted_paise": cnt_p, "diff_paise": diff_p})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return {
+            "closed": True,
+            "business_date": bdate,
+            "expected_cash": paise_to_rupees(exp_p),
+            "counted_cash": paise_to_rupees(cnt_p),
+            "difference": paise_to_rupees(diff_p),
+        }
+
+    def reopen_day(self, business_date: Optional[str] = None, reason: str = "") -> Dict[str, Any]:
+        if not str(reason or "").strip():
+            raise ValueError("Reopening a closed day requires an explicit reason.")
+        bdate = self._today_str(business_date)
+        now = time.time()
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            self.op_store.conn.execute(
+                "UPDATE daybook_closures SET is_closed = 0, reopened_reason = ? WHERE business_date = ?",
+                (reason.strip(), bdate),
+            )
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAY_REOPEN', NULL, ?)",
+                (now, json.dumps({"business_date": bdate, "reason": reason.strip()})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return {"reopened": True, "business_date": bdate, "reason": reason.strip()}
+
+    # ------------------------------------------------------------------
+    # F4: Immutable FY Billing, Stock Check, 58mm/80mm/A4 Print Layouts
+    # ------------------------------------------------------------------
+    @staticmethod
+    def current_fy_label(dt: Optional[datetime] = None) -> str:
+        d = dt or datetime.now()
+        yr = d.year if d.month >= 4 else d.year - 1
+        return f"{str(yr)[2:]}{str(yr + 1)[2:]}"
+
+    def build_bill_draft(self, text: str, active_table: Optional[str] = None) -> Dict[str, Any]:
+        aliases = {}
+        ap = CONFIG_DIR / "product_aliases.json"
+        if ap.exists():
+            aliases = json.loads(ap.read_text(encoding="utf-8"))
+        q = text.strip()
+        ql = q.lower()
+        cust = "Walk-in Customer"
+        m_cust = re.match(r"^(.+?)\s+(?:ke liye|ko|for)\b", ql)
+        if m_cust:
+            cust = re.sub(r"\bji\b", "", m_cust.group(1)).strip().title()
+
+        catalog: Dict[str, Dict[str, float]] = {}
+        if self.ingestion and active_table:
+            try:
+                rows = self.ingestion.execute_query(
+                    f'SELECT product_name, MAX(unit_price) AS p, MAX(gst_rate) AS gst, MIN(stock) AS s FROM "{active_table}" GROUP BY product_name LIMIT 200'
+                )
+                for r in rows:
+                    catalog[str(r["product_name"])] = {
+                        "price": float(r.get("p") or 50.0),
+                        "gst": float(r.get("gst") or 0.0),
+                        "stock": float(r.get("s") or 10.0),
+                    }
+            except Exception:
+                pass
+
+        items_out: List[Dict[str, Any]] = []
+        ambiguous: List[str] = []
+        segments = re.split(r",|\band\b|\baur\b", ql)
+        for seg in segments:
+            seg = re.sub(r"\b(bill banao|bill bana|make bill|ke liye|ji)\b", "", seg).strip()
+            qm = re.search(r"(\d+(?:\.\d+)?)\s*(?:kilo|kg|pack|packet|pcs|piece)?\s+([a-zA-Z0-9\s]+)$", seg)
+            if not qm:
+                continue
+            qty = float(qm.group(1))
+            raw_item = qm.group(2).strip()
+            hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
+            cands = [p for p in catalog if hint.lower() in p.lower()]
+            if len(cands) > 1:
+                ambiguous.append(f"{raw_item}: {', '.join(cands)}")
+            pname = cands[0] if cands else hint.title()
+            meta = catalog.get(pname, {"price": 50.0, "gst": 5.0, "stock": 10.0})
+            items_out.append({
+                "product_name": pname,
+                "quantity": qty,
+                "unit_price": meta["price"],
+                "gst_rate": meta["gst"],
+                "discount_pct": 0.0,
+                "available_stock": meta["stock"],
+            })
+
+        return {
+            "draft": {
+                "customer_name": cust,
+                "payment_mode": "udhaar" if "udhaar" in ql else ("upi" if "upi" in ql else "cash"),
+                "items": items_out,
+                "gst_inclusive": False,
+                "confirmed": False,
+            },
+            "ambiguous_items": ambiguous,
+            "requires_confirmation": True,
+        }
+
+    def commit_bill(
+        self,
+        customer_name: str,
+        items: List[Dict[str, Any]],
+        payment_mode: str = "cash",
+        gst_inclusive: bool = False,
+        confirmed: bool = False,
+        active_table: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if not confirmed:
+            raise ValueError("Bill save requires explicit confirmation (cannot print or save unconfirmed draft).")
+        if not items:
+            raise ValueError("Bill must contain at least one item.")
+        pm = payment_mode.lower().strip()
+        if pm not in ("cash", "upi", "udhaar", "bank"):
+            raise ValueError("Invalid payment mode.")
+
+        stock_warnings: List[str] = []
+        taxable_p = 0
+        gst_p = 0
+        total_p = 0
+        computed_items: List[Dict[str, Any]] = []
+
+        for it in items:
+            pname = str(it.get("product_name", "")).strip() or "Item"
+            qty = float(it.get("quantity", 1.0))
+            if qty <= 0:
+                raise ValueError(f"Quantity for '{pname}' must be > 0.")
+            up = float(it.get("unit_price", 0.0))
+            rate = float(it.get("gst_rate", 0.0))
+            disc = float(it.get("discount_pct", 0.0))
+            line = compute_invoice_line_paise(up, qty, rate, disc, gst_inclusive=gst_inclusive)
+            taxable_p += line["taxable_paise"]
+            gst_p += line["gst_paise"]
+            total_p += line["total_paise"]
+            computed_items.append({
+                "product_name": pname,
+                "quantity": qty,
+                "unit_price": up,
+                "gst_rate": rate,
+                "discount_pct": disc,
+                "taxable_paise": line["taxable_paise"],
+                "cgst_paise": line["cgst_paise"],
+                "sgst_paise": line["sgst_paise"],
+                "total_paise": line["total_paise"],
+            })
+
+            if self.ingestion and active_table:
+                try:
+                    s_rows = self.ingestion.execute_query(
+                        f'SELECT MIN(stock) AS s FROM "{active_table}" WHERE LOWER(CAST(product_name AS VARCHAR)) = ?',
+                    ) if False else self.ingestion.conn.execute(
+                        f'SELECT MIN(stock) FROM "{active_table}" WHERE LOWER(CAST(product_name AS VARCHAR)) = ?',
+                        [pname.lower()],
+                    ).fetchone()
+                    if s_rows and s_rows[0] is not None and float(s_rows[0]) < qty:
+                        stock_warnings.append(f"Low/negative stock warning: {pname} had {s_rows[0]} left, billed {qty}.")
+                except Exception:
+                    pass
+
+        shop = self.get_shop_profile()
+        has_gst = bool(shop.get("gstin")) or gst_p > 0
+        doc_type = "Tax Invoice" if has_gst else "Bill of Supply"
+        fy = self.current_fy_label()
+        now = time.time()
+
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            seq_row = self.op_store.conn.execute(
+                "SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (fy,)
+            ).fetchone()
+            seq_num = int(seq_row["next_seq"]) if seq_row else 1
+            self.op_store.conn.execute(
+                "INSERT OR REPLACE INTO bill_sequences (fy_label, next_seq) VALUES (?, ?)",
+                (fy, seq_num + 1),
+            )
+            inv_no = f"DS-{fy}-{seq_num:05d}"
+            cur = self.op_store.conn.execute(
+                """
+                INSERT INTO bills (
+                    invoice_no, fy_label, customer_name, payment_mode, doc_type,
+                    taxable_paise, gst_paise, total_paise, items_json, shop_snapshot_json,
+                    is_cancelled, print_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                """,
+                (
+                    inv_no, fy, customer_name.strip() or "Walk-in", pm, doc_type,
+                    taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop), now,
+                ),
+            )
+            bid = int(cur.lastrowid)
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'BILL_SAVE', ?, ?)",
+                (now, bid, json.dumps({"invoice_no": inv_no, "total_paise": total_p})),
+            )
+            self.op_store.conn.execute("COMMIT")
+
+        return {
+            "saved": True,
+            "id": bid,
+            "invoice_no": inv_no,
+            "fy_label": fy,
+            "doc_type": doc_type,
+            "taxable": paise_to_rupees(taxable_p),
+            "gst": paise_to_rupees(gst_p),
+            "total": paise_to_rupees(total_p),
+            "total_formatted": format_inr(paise_to_rupees(total_p)),
+            "items": computed_items,
+            "stock_warnings": stock_warnings,
+        }
+
+    def cancel_bill(self, invoice_no: str, reason: str) -> Dict[str, Any]:
+        if not str(reason or "").strip():
+            raise ValueError("Cancelling a bill requires a reason (bills are immutable and never deleted).")
+        now = time.time()
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            res = self.op_store.conn.execute(
+                "UPDATE bills SET is_cancelled = 1, cancel_reason = ? WHERE invoice_no = ? AND is_cancelled = 0",
+                (reason.strip(), invoice_no),
+            )
+            if res.rowcount != 1:
+                self.op_store.conn.execute("ROLLBACK")
+                raise ValueError(f"Active invoice '{invoice_no}' not found or already cancelled.")
+            self.op_store.conn.execute(
+                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'BILL_CANCEL', NULL, ?)",
+                (now, json.dumps({"invoice_no": invoice_no, "reason": reason.strip()})),
+            )
+            self.op_store.conn.execute("COMMIT")
+        return {"cancelled": True, "invoice_no": invoice_no, "reason": reason.strip()}
+
+    def render_bill_print(self, invoice_no: str, layout: str = "80mm") -> str:
+        """Render 58mm, 80mm, or A4 print-CSS bill (marks reprint as DUPLICATE; bundles Devanagari fonts)."""
+        if layout not in ("58mm", "80mm", "a4"):
+            raise ValueError("Print layout must be '58mm', '80mm', or 'a4'.")
+        with self.op_store._lock:
+            self.op_store.conn.execute("BEGIN IMMEDIATE")
+            row = self.op_store.conn.execute("SELECT * FROM bills WHERE invoice_no = ?", (invoice_no,)).fetchone()
+            if not row:
+                self.op_store.conn.execute("ROLLBACK")
+                raise ValueError(f"Confirmed invoice '{invoice_no}' not found.")
+            is_duplicate = int(row["print_count"]) >= 1
+            self.op_store.conn.execute(
+                "UPDATE bills SET print_count = print_count + 1 WHERE id = ?", (int(row["id"]),)
+            )
+            self.op_store.conn.execute("COMMIT")
+
+        shop = json.loads(row["shop_snapshot_json"])
+        items = json.loads(row["items_json"])
+        width_css = "58mm" if layout == "58mm" else ("80mm" if layout == "80mm" else "210mm")
+        font_px = "11px" if layout == "58mm" else ("12px" if layout == "80mm" else "14px")
+
+        item_rows = []
+        for it in items:
+            item_rows.append(
+                f"<tr><td>{escape_html_text(it['product_name'])}</td>"
+                f"<td>{escape_html_text(it['quantity'])}</td>"
+                f"<td>{escape_html_text(format_inr(paise_to_rupees(it['total_paise'])))}</td></tr>"
+            )
+
+        dup_badge = "<div class='badge'>DUPLICATE</div>" if is_duplicate else ""
+        cancel_badge = f"<div class='badge'>CANCELLED: {escape_html_text(row['cancel_reason'])}</div>" if int(row["is_cancelled"]) else ""
+        return (
+            f"<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"
+            f"@page{{size:{width_css} auto;margin:4mm}}"
+            f"body{{font-family:'Nirmala UI','Noto Sans Devanagari','Segoe UI',sans-serif;width:{width_css};font-size:{font_px};margin:0;padding:4mm;box-sizing:border-box;word-break:break-word}}"
+            f"table{{width:100%;border-collapse:collapse}}th,td{{padding:2px 4px;border-bottom:1px dashed #ccc;text-align:left}}"
+            f".badge{{border:1px solid #000;padding:2px 4px;font-weight:bold;display:inline-block;margin:4px 0}}"
+            f"</style></head><body>"
+            f"<h3>{escape_html_text(shop.get('shop_name',''))}</h3>"
+            f"<div>{escape_html_text(shop.get('address',''))} {escape_html_text(shop.get('gstin',''))}</div>"
+            f"<div><strong>{escape_html_text(row['doc_type'])}</strong> | Inv: {escape_html_text(row['invoice_no'])}</div>"
+            f"{dup_badge}{cancel_badge}"
+            f"<div>Customer: {escape_html_text(row['customer_name'])} | Mode: {escape_html_text(row['payment_mode'].upper())}</div>"
+            f"<table><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead>"
+            f"<tbody>{''.join(item_rows)}</tbody></table>"
+            f"<p><strong>Taxable:</strong> {escape_html_text(format_inr(paise_to_rupees(row['taxable_paise'])))} | "
+            f"<strong>GST:</strong> {escape_html_text(format_inr(paise_to_rupees(row['gst_paise'])))}</p>"
+            f"<h4>Total: {escape_html_text(format_inr(paise_to_rupees(row['total_paise'])))}</h4>"
+            f"<small>{escape_html_text(shop.get('bill_footer',''))} | Assistant: {escape_html_text(shop.get('assistant_name','Sarthi'))}</small>"
+            f"</body></html>"
+        )

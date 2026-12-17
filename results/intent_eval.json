@@ -1,0 +1,32 @@
+{
+  "total": 64,
+  "passed": 64,
+  "accuracy_pct": 100.0,
+  "confusion_matrix": {
+    "READ": {
+      "READ": 31,
+      "WRITE": 0,
+      "CONTROL": 0,
+      "UNKNOWN": 0
+    },
+    "WRITE": {
+      "READ": 0,
+      "WRITE": 19,
+      "CONTROL": 0,
+      "UNKNOWN": 0
+    },
+    "CONTROL": {
+      "READ": 0,
+      "WRITE": 0,
+      "CONTROL": 10,
+      "UNKNOWN": 0
+    },
+    "UNKNOWN": {
+      "READ": 0,
+      "WRITE": 0,
+      "CONTROL": 0,
+      "UNKNOWN": 4
+    }
+  },
+  "failures": []
+}

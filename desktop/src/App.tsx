@@ -12,6 +12,7 @@ import {
 import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentPanel';
 import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
 import { SetupAssistant } from './components/SetupAssistant';
+import { ShopOperations } from './components/ShopOperations';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import {
   ImportHealthReport,
@@ -30,7 +31,7 @@ import {
 import { useOverlay } from './hooks/useOverlay';
 import { AgentId, isValidAgentId } from './registry/semanticIds';
 
-type NavView = 'dashboard' | 'data' | 'insights' | 'settings' | 'help';
+type NavView = 'dashboard' | 'shop' | 'data' | 'insights' | 'settings' | 'help';
 
 export function App() {
   const isOverlayWindow =
@@ -735,6 +736,7 @@ export function App() {
           <nav className="space-y-1">
             {[
               { id: 'dashboard', label: 'Dashboard', icon: FiHome, agent: 'nav-dashboard' },
+              { id: 'shop', label: 'Billing & Daybook', icon: FiBarChart2, agent: 'nav-shop' },
               { id: 'data', label: 'Data Sources', icon: FiDatabase, agent: 'nav-data' },
               { id: 'insights', label: 'Insights & Charts', icon: FiBarChart2, agent: 'nav-insights' },
               { id: 'settings', label: 'Privacy & Skills', icon: FiSettings, agent: 'nav-settings' },
@@ -823,6 +825,17 @@ export function App() {
             onRunClearance={handleRunClearance}
             onRunGST={handleRunGST}
             onRunUdhaar={handleRunUdhaar}
+          />
+        )}
+
+        {activeView === 'shop' && (
+          <ShopOperations
+            activeTable={selectedTable}
+            onNavigateScreen={(scr) => {
+              if (scr === 'dashboard' || scr === 'data' || scr === 'settings' || scr === 'insights') {
+                setActiveView(scr);
+              }
+            }}
           />
         )}
 

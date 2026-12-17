@@ -42,13 +42,13 @@
 | E7 | Phase 13 | P0 | PASS | `docs/adr/0002-shell-selection.md` + `scripts/bench_shell.py` (`results/shell_benchmark.json`: Edge `--app` 0 MB vs Electron 258 MB) |
 | E8 | Phase 13 | P0 | BLOCKED-ON-HUMAN | Simulated low-end test (`scripts/lowend_sim.ps1` -> `results/lowend_sim.json`: 172.9 ms ingest, 6.97 ms median NL2SQL); real 4 GB/HDD PC documented in `docs/HUMAN_TODO.md` |
 | E9 | Phase 13 | P0 | PASS | `GET /api/system/support-report` ZIP verified zero customer PII (`test_e5_e6_e9_setup_governor_and_support_report_zip`) |
-| F0 | Phase 14 | P0 | NOT STARTED | Pending |
-| F1 | Phase 14 | P0 | NOT STARTED | Pending |
-| F2 | Phase 14 | P0 | NOT STARTED | Pending |
-| F3 | Phase 14 | P0 | NOT STARTED | Pending |
-| F4 | Phase 14 | P0 | NOT STARTED | Pending |
-| F5 | Phase 14 | P0 | NOT STARTED | Pending |
-| F6 | Phase 14 | P0 | NOT STARTED | Pending |
+| F0 | Phase 14 | P0 | PASS | `bi_engine/intent_router.py` + `POST /api/intent/route` + `scripts/eval_intent.py` (`results/intent_eval.json`: 64/64 = 100.0%, 0 READ/WRITE confusions) |
+| F1 | Phase 14 | P0 | NOT VERIFIED | Keyboard-first `ShopOperations.tsx` (`Ctrl+K`, `Alt+1..3`, font toggle, focus rings) compiles & builds cleanly; Playwright headless browser E2E skipped per Rule R6 (no new deps) |
+| F2 | Phase 14 | P0 | PASS | `shop_ops.py` customers master, fuzzy/mobile dedup, soft delete & 50-case spoken Indian mobile parser (`test_f2_spoken_indian_mobile_parser_50_utterances`) |
+| F3 | Phase 14 | P0 | PASS | `shop_ops.py` cash/UPI/bank daybook, atomic customer payment -> khata + daybook, day close/reopen (`test_f2_f3_f4_f6_end_to_end_shop_ops_and_permissions_matrix`) |
+| F4 | Phase 14 | P0 | PASS | `shop_ops.py` immutable FY bills, concurrency-safe sequence, Tax Invoice/Bill of Supply, 58/80/A4 print CSS & DUPLICATE reprint (CA review in `HUMAN_TODO.md`) |
+| F5 | Phase 14 | P0 | PASS | `validate_assistant_name` + Devanagari + blocklist + `"Raju,"` vs `"Raju ko"` collision test (`test_f5_assistant_name_validation_and_collision`) |
+| F6 | Phase 14 | P0 | PASS | `docs/PERMISSIONS.md` + `_require_owner` + endpoint tests across Owner vs Staff (`test_f2_f3_f4_f6_end_to_end_shop_ops_and_permissions_matrix`) |
 | G1 | Phase 15 | P1 | NOT STARTED | Pending |
 | G2 | Phase 15 | P1 | NOT STARTED | Pending |
 | G3 | Phase 15 | P1 | NOT STARTED | Pending |
