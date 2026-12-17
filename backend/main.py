@@ -40,6 +40,7 @@ from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
 from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
+from bi_engine.khata import KhataSkill
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
@@ -71,6 +72,7 @@ ingestion_skill: Optional[DataIngestionSkill] = None
 nl_to_sql_skill: Optional[NLToSQLSkill] = None
 insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
+khata_skill: Optional[KhataSkill] = None
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
 vision_driver: Optional[VisionDriver] = None
@@ -96,7 +98,7 @@ def _schedule_broadcast(message: Dict[str, Any]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, privacy_router
+    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, privacy_router
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop
 
@@ -115,6 +117,7 @@ async def lifespan(app: FastAPI):
     nl_to_sql_skill = create_nl_to_sql_skill(ingestion_skill, privacy_router=privacy_router)
     insight_skill = create_insight_skill(str(exports_dir))
     ml_engine = create_ml_engine(ingestion_skill)
+    khata_skill = KhataSkill(ingestion_skill)
 
     uia_driver = create_uia_driver()
     vision_driver = create_vision_driver()
@@ -252,6 +255,21 @@ class LocalModeRequest(BaseModel):
 
 class ExplainRequest(BaseModel):
     sql: str
+
+
+class KhataParseRequest(BaseModel):
+    text: str
+    active_table: Optional[str] = None
+
+
+class KhataCommitRequest(BaseModel):
+    customer: str
+    item: str
+    quantity: float
+    unit: str = "unit"
+    action: str = "udhaar_debit"
+    amount: float = 0.0
+    confirmed: bool = False
 
 
 class ForecastRequest(BaseModel):
@@ -529,6 +547,46 @@ async def ml_udhaar(table_name: str):
         return {"success": True, **ml_engine.udhaar_risk(table_name)}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/khata/parse", response_model=Dict[str, Any])
+async def khata_parse(request: KhataParseRequest):
+    try:
+        return {"success": True, **khata_skill.parse_command(request.text, request.active_table)}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/khata/commit", response_model=Dict[str, Any])
+async def khata_commit(request: KhataCommitRequest):
+    try:
+        return {
+            "success": True,
+            **khata_skill.commit_entry(
+                customer=request.customer,
+                item=request.item,
+                quantity=request.quantity,
+                unit=request.unit,
+                action=request.action,
+                amount=request.amount,
+                confirmed=request.confirmed,
+            ),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/khata/undo", response_model=Dict[str, Any])
+async def khata_undo():
+    try:
+        return {"success": True, **khata_skill.undo_last_entry()}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/khata/entries")
+async def khata_entries():
+    return {"success": True, **khata_skill.list_entries()}
 
 
 @app.post("/api/insights", response_model=Dict[str, Any])

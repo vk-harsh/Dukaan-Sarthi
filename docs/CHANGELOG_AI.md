@@ -66,3 +66,12 @@
   - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `70 passed, 2 warnings in 24.26s`.
   - `npm run type-check` -> exited with code `0`.
 - **Not verified:** Supervised default-prediction classifier (not trained because synthetic demo data has no real default labels, documented in `scoring_note`).
+
+## Phase 6 — Voice Khata (Supervised Writes) (`feat/p6-voice-khata`)
+- **Changed:**
+  - Created `backend/bi_engine/khata.py` (`KhataSkill`) with dedicated `khata_entries` and `khata_audit_log` DuckDB tables, Hinglish command parser (`parse_command`) with product alias + fuzzy customer matching + ambiguity detection, mandatory `confirmed=True` gate (`commit_entry`), and `undo_last_entry`.
+  - Added `/api/khata/parse`, `/api/khata/commit`, `/api/khata/undo`, and `/api/khata/entries` in `main.py`.
+  - Created `backend/tests/test_voice_khata.py` testing ambiguous names, rejection without confirmation, commit + audit log + undo, and proof that `NLToSQLSkill` still blocks writes to `khata_entries`.
+- **Verified:**
+  - `.\.venv\Scripts\python.exe -m pytest tests/ -v --tb=short` -> `72 passed, 2 warnings in 24.24s`.
+- **Not verified:** Dedicated Voice Khata confirmation modal in React UI (backend API + tests verified; UI wiring deferred or kept minimal).
