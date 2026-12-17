@@ -185,15 +185,26 @@ class DataIngestionSkill:
             return val_str
 
     def normalize_date(self, val: Any) -> Any:
-        """Normalize various date formats to ISO YYYY-MM-DD."""
+        """Normalize date formats (including Excel serial numbers) to ISO YYYY-MM-DD."""
         if pd.isna(val):
             return None
         if isinstance(val, (pd.Timestamp, datetime.datetime, datetime.date)):
             return val.strftime("%Y-%m-%d")
 
+        # Excel 1900-epoch serial dates (approx years 1954..2119)
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and 20000 <= float(val) <= 80000:
+            try:
+                return (pd.Timestamp("1899-12-30") + pd.Timedelta(days=int(round(float(val))))).strftime("%Y-%m-%d")
+            except Exception:
+                pass
+
         val_str = str(val).strip()
         if not val_str:
             return None
+        if re.fullmatch(r"\d{5}(?:\.0+)?", val_str):
+            num = float(val_str)
+            if 20000 <= num <= 80000:
+                return (pd.Timestamp("1899-12-30") + pd.Timedelta(days=int(round(num)))).strftime("%Y-%m-%d")
 
         date_formats = [
             "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y",
@@ -217,8 +228,8 @@ class DataIngestionSkill:
         df = df.copy()
 
         for col in df.columns:
-            # Fast path: columns already parsed as numeric by pandas CSV reader (handles 500k+ rows cleanly)
-            if pd.api.types.is_numeric_dtype(df[col]) and not pd.api.types.is_bool_dtype(df[col]):
+            # Fast path: columns already parsed as numeric (except date columns that might hold Excel serial dates)
+            if pd.api.types.is_numeric_dtype(df[col]) and not pd.api.types.is_bool_dtype(df[col]) and "date" not in col.lower():
                 continue
 
             sample = df[col].dropna().head(25)
@@ -230,9 +241,13 @@ class DataIngestionSkill:
             for v in sample:
                 if isinstance(v, (pd.Timestamp, datetime.datetime, datetime.date)):
                     date_count += 1
+                elif isinstance(v, (int, float)) and not isinstance(v, bool) and 20000 <= float(v) <= 80000 and "date" in col.lower():
+                    date_count += 1
                 elif isinstance(v, str):
                     s = v.strip()
-                    if re.search(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$", s) or re.search(r"[a-zA-Z]{3}", s):
+                    if re.fullmatch(r"\d{5}(?:\.0+)?", s) and 20000 <= float(s) <= 80000 and "date" in col.lower():
+                        date_count += 1
+                    elif re.search(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$", s) or re.search(r"[a-zA-Z]{3}", s):
                         for fmt in ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%y", "%d-%m-%y", "%b %d, %Y", "%d %b %Y"]:
                             try:
                                 pd.to_datetime(s, format=fmt)
@@ -281,6 +296,8 @@ class DataIngestionSkill:
         suffix = path.suffix.lower()
 
         if suffix == ".csv":
+            if path.stat().st_size == 0:
+                raise ValueError(f"CSV file is empty (0 bytes): {path.name}")
             df = None
             last_err: Optional[Exception] = None
             for encoding in ["utf-8-sig", "utf-8", "cp1252", "latin-1"]:
@@ -288,11 +305,11 @@ class DataIngestionSkill:
                     header_row = self._detect_csv_header_row(str(path), encoding)
                     df = pd.read_csv(str(path), encoding=encoding, header=header_row)
                     break
-                except UnicodeDecodeError as e:
+                except (UnicodeDecodeError, pd.errors.EmptyDataError) as e:
                     last_err = e
                     continue
             if df is None:
-                raise ValueError(f"Could not decode CSV file {file_path}: {last_err}")
+                raise ValueError(f"Could not read CSV file '{path.name}': {last_err or 'empty or malformed CSV'}")
 
         elif suffix in (".xlsx", ".xls"):
             target_sheet: Any = sheet_name if sheet_name else 0
@@ -300,12 +317,14 @@ class DataIngestionSkill:
             header_row = self.detect_header_row(probe_df)
             df = pd.read_excel(str(path), sheet_name=target_sheet, header=header_row)
         else:
-            raise ValueError(f"Unsupported file format: {suffix}")
+            raise ValueError(f"Unsupported file format '{suffix}'. Please select a .csv, .xlsx, or .xls file.")
 
         # Drop completely empty rows/columns before naming
+        pre_rows = len(df)
         df = df.dropna(how="all").dropna(axis=1, how="all")
+        dropped_empty_rows = pre_rows - len(df)
         if df.empty:
-            raise ValueError("No data found after cleaning")
+            raise ValueError("No data rows found in file after removing blank rows.")
 
         # Clean and deduplicate column names
         raw_cols = [self.clean_column_name(c) for c in df.columns]
@@ -363,6 +382,7 @@ class DataIngestionSkill:
             "negative_stock_rows": negative_stock_rows,
             "missing_price_rows": missing_price_rows,
             "bad_date_rows": bad_date_count,
+            "dropped_empty_rows": dropped_empty_rows,
             "warnings": warnings,
             "status": "warnings" if warnings else "clean",
         }

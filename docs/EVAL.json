@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T12:13:21.681802+00:00",
-  "commit": "520a4d9485038e18326e89e83135205da1e9947e",
+  "generated_at": "2026-12-17T12:16:47.528387+00:00",
+  "commit": "ddd1474d777b67d453d7cfb612339da21296f5c7",
   "results": {
     "electron_security_audit": {
       "all_passed": true,
@@ -1180,6 +1180,76 @@
         },
         "whisper_latency_status": "MEASURED (offline local_files_only)"
       }
+    },
+    "powercut_test": {
+      "cycles": 6,
+      "journal_mode": "WAL",
+      "synchronous": "FULL",
+      "all_passed": true,
+      "final_acked": 690,
+      "final_db_entries": 696,
+      "cycles_detail": [
+        {
+          "cycle": 1,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 23,
+          "db_entries": 24,
+          "db_audits": 24,
+          "missing_acked": 0,
+          "half_entries": false
+        },
+        {
+          "cycle": 2,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 145,
+          "db_entries": 147,
+          "db_audits": 147,
+          "missing_acked": 0,
+          "half_entries": false
+        },
+        {
+          "cycle": 3,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 326,
+          "db_entries": 329,
+          "db_audits": 329,
+          "missing_acked": 0,
+          "half_entries": false
+        },
+        {
+          "cycle": 4,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 396,
+          "db_entries": 400,
+          "db_audits": 400,
+          "missing_acked": 0,
+          "half_entries": false
+        },
+        {
+          "cycle": 5,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 516,
+          "db_entries": 521,
+          "db_audits": 521,
+          "missing_acked": 0,
+          "half_entries": false
+        },
+        {
+          "cycle": 6,
+          "integrity_ok": true,
+          "integrity_msg": "ok",
+          "acked_commits": 690,
+          "db_entries": 696,
+          "db_audits": 696,
+          "missing_acked": 0,
+          "half_entries": false
+        }
+      ]
     }
   }
 }

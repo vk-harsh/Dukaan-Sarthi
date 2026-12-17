@@ -22,14 +22,14 @@
 | B6 | Phase 10 | P0 | PASS | `router.py` Auto mode OFF by default, voice enable rejected `403`, process+window allowlist (`test_b6_auto_mode_default_off_voice_refused_and_process_allowlist`) |
 | B7 | Phase 10 | P0 | PASS | `PIIRedactingFilter` + `RotatingFileHandler` (`test_b7_log_pii_redaction`) |
 | B8 | Phase 10 | P0 | PASS | Strict `html.escape` in `render_bill_html` & report HTML (`test_b8_xss_escaped_in_bills_and_reports`) |
-| C1 | Phase 11 | P0 | NOT STARTED | Pending |
-| C2 | Phase 11 | P0 | NOT STARTED | Pending |
-| C3 | Phase 11 | P0 | NOT STARTED | Pending |
-| C4 | Phase 11 | P0 | NOT STARTED | Pending |
-| C5 | Phase 11 | P0 | NOT STARTED | Pending |
-| C6 | Phase 11 | P0 | NOT STARTED | Pending |
-| C7 | Phase 11 | P0 | NOT STARTED | Pending |
-| C8 | Phase 11 | P0 | NOT STARTED | Pending |
+| C1 | Phase 11 | P0 | PASS | `khata.py` integer paise, `idempotency_key`, unit normalization/conversion, 120s confirmation TTL, concurrency locks & append-only undo (`test_c1_khata_paise_idempotency_concurrency_units_expiry`) |
+| C2 | Phase 11 | P0 | PASS | `ingestion.py` Excel serial dates, cp1252, UTF-8 BOM, empty/bad-ext errors, Devanagari, 100k ingest (`test_c2_ingestion_torture_fixtures`) |
+| C3 | Phase 11 | P0 | PASS | `backup.py` SHA-256 manifest, corrupted-backup rejection without data loss, companion folder / pen-drive copy (`test_c3_backup_checksum_corrupt_rejection_and_pendrive_copy`) |
+| C4 | Phase 11 | P0 | PASS | `scripts/test_powercut.py` (8 force-kill cycles -> `results/powercut_test.json`: `907` acked, `0` missing, `0` half entries, `integrity_check=ok`) |
+| C5 | Phase 11 | P0 | PASS | `op_store.py::check_clock_sanity` detects rollback/bad year & logs `CLOCK_WARNING` (`test_c5_c7_c8_clock_sanity_disk_errors_and_migrations`) |
+| C6 | Phase 11 | P0 | PASS | `docs/adr/0001-operational-store-sqlite.md` + `op_store.py` stdlib `sqlite3` WAL + `synchronous=FULL` + legacy DuckDB khata auto-migration |
+| C7 | Phase 11 | P0 | PASS | `_translate_os_db_error` & `check_free_disk_mb` (`test_c5_c7_c8_clock_sanity_disk_errors_and_migrations`) |
+| C8 | Phase 11 | P0 | PASS | `OperationalStore.migrate_to` with pre-migration backup & v2->v1->v2 rollback (`test_c5_c7_c8_clock_sanity_disk_errors_and_migrations`) |
 | D1 | Phase 12 | P0 | NOT STARTED | Pending |
 | D2 | Phase 12 | P0 | NOT STARTED | Pending |
 | D3 | Phase 12 | P0 | NOT STARTED | Pending |

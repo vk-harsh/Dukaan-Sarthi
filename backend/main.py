@@ -46,6 +46,7 @@ from bi_engine.khata import KhataSkill
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
+from bi_engine.op_store import OperationalStore, StorageIntegrityError
 from bi_engine.security import (
     SessionAuthManager,
     configure_secure_logging,
@@ -86,6 +87,7 @@ nl_to_sql_skill: Optional[NLToSQLSkill] = None
 insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
+op_store: Optional[OperationalStore] = None
 auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
@@ -112,7 +114,7 @@ def _schedule_broadcast(message: Dict[str, Any]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, privacy_router, auth_manager
+    global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, op_store, privacy_router, auth_manager
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop
 
@@ -128,13 +130,16 @@ async def lifespan(app: FastAPI):
     configure_secure_logging(logs_dir)
 
     db_path = os.getenv("DUKAAN_DB_PATH", str(data_dir / "dukaan.duckdb"))
+    op_db_path = os.getenv("DUKAAN_OP_DB_PATH", str(Path(db_path).parent / "dukaan_op.sqlite")) if db_path != ":memory:" else str(data_dir / "dukaan_op.sqlite")
 
     privacy_router = create_privacy_router(local_mode_enabled=True)
+    op_store = OperationalStore(op_db_path)
+    op_store.check_clock_sanity()
     ingestion_skill = create_ingestion_skill(db_path)
     nl_to_sql_skill = create_nl_to_sql_skill(ingestion_skill, privacy_router=privacy_router)
     insight_skill = create_insight_skill(str(exports_dir))
     ml_engine = create_ml_engine(ingestion_skill)
-    khata_skill = KhataSkill(ingestion_skill)
+    khata_skill = KhataSkill(ingestion_skill, op_store=op_store)
 
     uia_driver = create_uia_driver()
     vision_driver = create_vision_driver()
@@ -179,6 +184,8 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down Dukaan Sarthi backend...")
     if human_takeover:
         human_takeover.stop()
+    if op_store:
+        op_store.close()
     if ingestion_skill:
         ingestion_skill.close()
 
@@ -311,6 +318,12 @@ class KhataCommitRequest(BaseModel):
     action: str = "udhaar_debit"
     amount: float = 0.0
     confirmed: bool = False
+    idempotency_key: Optional[str] = None
+    confirmation_id: Optional[str] = None
+
+
+class BackupRequest(BaseModel):
+    extra_folder: Optional[str] = None
 
 
 class RoleSwitchRequest(BaseModel):
@@ -662,6 +675,8 @@ async def khata_commit(request: KhataCommitRequest):
                 action=request.action,
                 amount=request.amount,
                 confirmed=request.confirmed,
+                idempotency_key=request.idempotency_key,
+                confirmation_id=request.confirmation_id,
             ),
         }
     except Exception as e:
@@ -682,9 +697,10 @@ async def khata_entries():
 
 
 @app.post("/api/backup")
-async def create_backup():
+async def create_backup(request: Optional[BackupRequest] = Body(None)):
     try:
-        return {"success": True, **backup_duckdb(ingestion_skill, RUNTIME_DIR / "backups")}
+        extra = Path(request.extra_folder) if (request and request.extra_folder) else None
+        return {"success": True, **backup_duckdb(ingestion_skill, RUNTIME_DIR / "backups", op_store=op_store, extra_folder=extra)}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -697,9 +713,16 @@ async def get_backups():
 @app.post("/api/restore")
 async def restore_backup(request: RestoreRequest):
     try:
-        return {"success": True, **restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill)}
+        return {"success": True, **restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill, op_store=op_store)}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/system/clock-check")
+async def system_clock_check():
+    if not op_store:
+        return {"clock_sane": True, "warnings": []}
+    return op_store.check_clock_sanity(auto_update=False)
 
 
 @app.get("/api/asistent/action-log")

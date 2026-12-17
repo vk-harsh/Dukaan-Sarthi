@@ -130,3 +130,17 @@
   - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `85 passed` (including `test_security_phase10.py` & `attack_corpus.jsonl`).
   - `desktop\npm run type-check` -> exited 0.
 - **Not verified:** Live Electron packaged `.exe` CSP/IPC runtime outside TypeScript/static audit.
+
+## Phase 11 — Data Integrity & Survival (`feat/p11-integrity`, P0 items C1–C8)
+- **Changed:**
+  - **C6 & C8:** Authored `docs/adr/0001-operational-store-sqlite.md`; added `backend/bi_engine/op_store.py` (`OperationalStore` using stdlib `sqlite3` WAL + `synchronous=FULL`) with atomic versioned migrations (`v1` -> `v2`), automatic pre-migration backup, and tested rollback (`migrate_to`).
+  - **C1:** Migrated `KhataSkill` (`backend/bi_engine/khata.py`) onto `OperationalStore` with auto-migration of legacy DuckDB rows, integer paise storage (`amount_paise`), `idempotency_key` deduplication, thread-safe `BEGIN IMMEDIATE`, pending confirmation TTL expiry, unit validation/conversion (`convert_unit`), and non-destructive `is_undone=1` undo preserving append-only `khata_audit_log`.
+  - **C2:** Added Excel 1900-epoch serial date support, empty-file/wrong-extension checks, and `dropped_empty_rows` reporting in `backend/bi_engine/ingestion.py`.
+  - **C3:** Added SHA-256 checksum manifests, corruption rejection prior to overwriting live DB, paired SQLite backup/restore, and optional secondary/pen-drive folder mirror copy (`backend/bi_engine/backup.py`).
+  - **C4:** Added `scripts/test_powercut.py` writing continuous khata commits in a child process and force-killing (`TerminateProcess`) 8 times mid-write -> `results/powercut_test.json`.
+  - **C5 & C7:** Added `check_clock_sanity()` (`/api/system/clock-check`), `check_free_disk_mb()`, and friendly OS/lock/read-only error translation.
+  - Added `backend/tests/test_integrity_phase11.py`.
+- **Verified:**
+  - `scripts/test_powercut.py` -> 8/8 kill cycles passed (`907` acked commits, `0` missing, `0` half entries, `integrity_check = ok`).
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `90 passed in 22.58s`.
+- **Not verified:** Real hardware USB drive unplug mid-copy (simulated with local directory).
