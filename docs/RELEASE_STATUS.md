@@ -33,15 +33,15 @@
 | D1 | Phase 12 | P0 | PASS | `backend/tests/test_no_outbound_network.py::test_d1_strict_no_outbound_network_full_flows` blocks all non-loopback sockets across full backend & WAV workflows |
 | D2 | Phase 12 | P0 | PASS | `scripts/scan_urls.py` (`results/url_scan.json`) + `docs/OFFLINE_PROOF.md`; Google Fonts CDN removed cleanly from `desktop/index.html`, OpenAI cloud call removed from `nl_to_sql.py` |
 | D3 | Phase 12 | P0 | PASS | `test_d3_whatsapp_templates_polite_no_threats_no_autosend` + polite `final` tone + zero telemetry & DPDP Act 2023 guidance in `docs/OFFLINE_PROOF.md` |
-| E1 | Phase 13 | P0 | NOT STARTED | Pending |
-| E2 | Phase 13 | P0 | NOT STARTED | Pending |
-| E3 | Phase 13 | P0 | NOT STARTED | Pending |
-| E4 | Phase 13 | P0 | NOT STARTED | Pending |
-| E5 | Phase 13 | P0 | NOT STARTED | Pending |
-| E6 | Phase 13 | P0 | NOT STARTED | Pending |
-| E7 | Phase 13 | P0 | NOT STARTED | Pending |
-| E8 | Phase 13 | P0 | NOT STARTED | Pending |
-| E9 | Phase 13 | P0 | NOT STARTED | Pending |
+| E1 | Phase 13 | P0 | PASS | `backend/capabilities/probe.py` (Win32 RAM/disk/CPU/audio/printers/RFC1918 IPv4/clock/injectable) + `test_e1_real_and_injected_probe` |
+| E2 | Phase 13 | P0 | PASS | `docs/SUPPORT_MATRIX.md` + measured `backend/config/hardware_profiles.json` (`S`/`M`/`L` from A8 RSS measurements) |
+| E3 | Phase 13 | P0 | PASS | Pure `effective_features` resolver + all 9 scenario matrix tests (`test_e3_effective_features_matrix`) |
+| E4 | Phase 13 | P0 | PASS | Editable `backend/config/plans.json`, pure-Python RFC 8032 Ed25519 offline signing/verification (`tools/licensing/`), tamper/expiry/rollback tests (`test_e4_ed25519_offline_license_sign_tamper_expiry_rollback`) |
+| E5 | Phase 13 | P0 | PASS | Hinglish Setup Assistant & Computer/Plan settings (`desktop/src/components/SetupAssistant.tsx`, `/api/system/capabilities`, `/api/system/setup`, `/api/license/activate`) |
+| E6 | Phase 13 | P0 | PASS | `ResourceGovernor` + lazy `asistent/voice.py` import; `bench_profiles.py` -> `results/profile_benchmarks.json` (`63.1 ms`, `0` heavy imports, `0.0%` idle CPU, `18.4 MiB` RSS) + `perf_budget.json` |
+| E7 | Phase 13 | P0 | PASS | `docs/adr/0002-shell-selection.md` + `scripts/bench_shell.py` (`results/shell_benchmark.json`: Edge `--app` 0 MB vs Electron 258 MB) |
+| E8 | Phase 13 | P0 | BLOCKED-ON-HUMAN | Simulated low-end test (`scripts/lowend_sim.ps1` -> `results/lowend_sim.json`: 172.9 ms ingest, 6.97 ms median NL2SQL); real 4 GB/HDD PC documented in `docs/HUMAN_TODO.md` |
+| E9 | Phase 13 | P0 | PASS | `GET /api/system/support-report` ZIP verified zero customer PII (`test_e5_e6_e9_setup_governor_and_support_report_zip`) |
 | F0 | Phase 14 | P0 | NOT STARTED | Pending |
 | F1 | Phase 14 | P0 | NOT STARTED | Pending |
 | F2 | Phase 14 | P0 | NOT STARTED | Pending |

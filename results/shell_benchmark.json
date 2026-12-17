@@ -1,0 +1,21 @@
+{
+  "shared_react_bundle_mb": 1.3,
+  "edge_app_shell": {
+    "available": true,
+    "executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "extra_installer_disk_mb": 0.0,
+    "silent_print_supported": false,
+    "recommended_for": [
+      "lite",
+      "plus (Tier S/M)"
+    ]
+  },
+  "electron_shell": {
+    "available": true,
+    "runtime_disk_mb": 258.0,
+    "silent_print_supported": true,
+    "recommended_for": [
+      "pro (Tier L)"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Evaluation Results (`docs/EVAL.md`)
 
-- **Generated From:** `docs/EVAL.json` (commit `671f69953e38`, `2026-12-17T12:18:50.533501+00:00`)
+- **Generated From:** `docs/EVAL.json` (commit `958a85cf4f3a`, `2026-12-17T12:24:19.589114+00:00`)
 - **Important Caveat:** All BI/ML/NL-to-SQL datasets evaluated here are synthetic demo datasets (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs).
 
 ## 1. Independent Held-Out NL-to-SQL Evaluation (`results/nl2sql_heldout.json`)

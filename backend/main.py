@@ -6,11 +6,14 @@ Provides REST API and WebSocket for the Electron/React frontend.
 import asyncio
 import base64
 import hmac
+import io
+import json
 import logging
 import os
 import sys
 import tempfile
 import time
+import zipfile
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -19,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 # Ensure backend directory is importable regardless of launch CWD
@@ -48,6 +51,7 @@ from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
 from bi_engine.op_store import OperationalStore, StorageIntegrityError
 from bi_engine.security import (
+    PIIRedactingFilter,
     SessionAuthManager,
     configure_secure_logging,
     contains_cost_or_profit_column,
@@ -57,6 +61,10 @@ from bi_engine.security import (
     redact_sensitive_fields,
     render_bill_html,
 )
+from capabilities.governor import ResourceGovernor
+from capabilities.licensing import verify_offline_license
+from capabilities.probe import probe_hardware
+from capabilities.profiles import effective_features
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
 
 logging.basicConfig(level=logging.INFO)
@@ -88,6 +96,7 @@ insight_skill: Optional[InsightAndExportSkill] = None
 ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
 op_store: Optional[OperationalStore] = None
+resource_governor: ResourceGovernor = ResourceGovernor()
 auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
@@ -723,6 +732,148 @@ async def system_clock_check():
     if not op_store:
         return {"clock_sane": True, "warnings": []}
     return op_store.check_clock_sanity(auto_update=False)
+
+
+def _read_app_meta_json(key: str, default: Any) -> Any:
+    if not op_store:
+        return default
+    with op_store._lock:
+        row = op_store.conn.execute("SELECT value FROM app_meta WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return default
+    try:
+        return json.loads(row["value"])
+    except Exception:
+        return default
+
+
+def _write_app_meta_json(key: str, value: Any) -> None:
+    if not op_store:
+        return
+    with op_store._lock:
+        op_store.conn.execute("BEGIN IMMEDIATE")
+        op_store.conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", (key, json.dumps(value)))
+        op_store.conn.execute("COMMIT")
+
+
+def _build_capabilities_snapshot() -> Dict[str, Any]:
+    data_dir = RUNTIME_DIR / "data"
+    hw = probe_hardware(data_dir=data_dir)
+    lic_path = data_dir / "license.json"
+    lic_doc = json.loads(lic_path.read_text(encoding="utf-8")) if lic_path.exists() else None
+    meta_last = None
+    trial_start = None
+    if op_store:
+        with op_store._lock:
+            r1 = op_store.conn.execute("SELECT value FROM app_meta WHERE key = 'last_seen_epoch'").fetchone()
+            if r1:
+                meta_last = float(r1["value"])
+            r2 = op_store.conn.execute("SELECT value FROM app_meta WHERE key = 'trial_started_epoch'").fetchone()
+            if r2:
+                trial_start = float(r2["value"])
+            else:
+                trial_start = time.time()
+                op_store.conn.execute("BEGIN IMMEDIATE")
+                op_store.conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('trial_started_epoch', ?)", (str(trial_start),))
+                op_store.conn.execute("COMMIT")
+    lic_status = verify_offline_license(
+        lic_doc,
+        machine_code=hw.machine_code,
+        last_seen_epoch=meta_last,
+        trial_started_epoch=trial_start,
+    )
+    switches = _read_app_meta_json("owner_switches", {})
+    if lic_status.feature_overrides:
+        merged_switches = {**lic_status.feature_overrides, **switches}
+    else:
+        merged_switches = switches
+    resolved = effective_features(hw, lic_status.plan, merged_switches)
+    resource_governor.apply_profile(resolved)
+    setup_state = _read_app_meta_json("setup_state", {"completed": False, "language": "hinglish"})
+    return {
+        "success": True,
+        "hardware": hw.to_dict(),
+        "license": lic_status.to_dict(),
+        "resolved": resolved,
+        "setup_state": setup_state,
+    }
+
+
+@app.get("/api/system/capabilities")
+async def get_system_capabilities():
+    return _build_capabilities_snapshot()
+
+
+@app.post("/api/system/setup")
+async def save_system_setup(payload: Dict[str, Any] = Body(...)):
+    switches = dict(_read_app_meta_json("owner_switches", {}))
+    if isinstance(payload.get("owner_switches"), dict):
+        switches.update({str(k): bool(v) for k, v in payload["owner_switches"].items()})
+    mode_choice = payload.get("mode_choice")  # "keyboard" | "voice" | "all"
+    if mode_choice == "keyboard":
+        switches["voice_enabled"] = False
+        resource_governor.unload_voice_model()
+    elif mode_choice in ("voice", "all"):
+        switches["voice_enabled"] = True
+    if switches.get("voice_enabled") is False:
+        resource_governor.unload_voice_model()
+    _write_app_meta_json("owner_switches", switches)
+
+    setup_prev = _read_app_meta_json("setup_state", {"completed": False, "language": "hinglish"})
+    setup_next = {
+        "completed": bool(payload.get("completed", setup_prev.get("completed", True))),
+        "language": str(payload.get("language", setup_prev.get("language", "hinglish"))),
+        "mode_choice": str(mode_choice or setup_prev.get("mode_choice", "keyboard")),
+        "data_source_choice": str(payload.get("data_source_choice", setup_prev.get("data_source_choice", "demo"))),
+    }
+    _write_app_meta_json("setup_state", setup_next)
+    return _build_capabilities_snapshot()
+
+
+@app.post("/api/license/activate")
+async def activate_license(license_doc: Dict[str, Any] = Body(...)):
+    data_dir = RUNTIME_DIR / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    hw = probe_hardware(data_dir=data_dir)
+    status = verify_offline_license(license_doc, machine_code=hw.machine_code)
+    if not status.valid:
+        raise HTTPException(status_code=400, detail=status.reason)
+    (data_dir / "license.json").write_text(json.dumps(license_doc, indent=2), encoding="utf-8")
+    return _build_capabilities_snapshot()
+
+
+@app.get("/api/system/support-report")
+async def export_support_report():
+    """Export E9 redacted diagnostics zip (hardware, versions, redacted logs, migration state — NO customer data)."""
+    snap = _build_capabilities_snapshot()
+    log_path = RUNTIME_DIR / "logs" / "dukaan_sarthi.log"
+    redacted_lines: List[str] = []
+    if log_path.exists():
+        flt = PIIRedactingFilter()
+        for line in log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-500:]:
+            rec = logging.LogRecord("support", logging.INFO, "", 0, line, (), None)
+            flt.filter(rec)
+            redacted_lines.append(rec.msg)
+    mig_ver = op_store.current_version() if op_store else 0
+    versions = {
+        "python": sys.version,
+        "platform": sys.platform,
+        "migration_version": mig_ver,
+        "app_version": "1.0.0",
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("hardware_probe.json", json.dumps(snap["hardware"], indent=2))
+        zf.writestr("license_status.json", json.dumps(snap["license"], indent=2))
+        zf.writestr("resolved_profile.json", json.dumps(snap["resolved"], indent=2))
+        zf.writestr("versions.json", json.dumps(versions, indent=2))
+        zf.writestr("migration_state.json", json.dumps({"sqlite_schema_version": mig_ver}, indent=2))
+        zf.writestr("redacted_logs.txt", "\n".join(redacted_lines) or "No logs recorded yet.")
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="dukaan_sarthi_support_report.zip"'},
+    )
 
 
 @app.get("/api/asistent/action-log")

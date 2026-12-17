@@ -1,0 +1,363 @@
+import React, { useEffect, useState } from 'react';
+import { FiCpu, FiDownload, FiHardDrive, FiKey, FiMic, FiMicOff, FiRefreshCw, FiShield, FiX } from 'react-icons/fi';
+import { useApi } from '../hooks/useApi';
+
+export interface CapabilitiesSnapshot {
+  hardware: {
+    os_name: string;
+    os_build: number;
+    bitness: number;
+    os_supported: boolean;
+    cpu_model: string;
+    cpu_cores: number;
+    installed_ram_gb: number;
+    available_ram_gb: number;
+    free_disk_gb: number;
+    disk_type: string;
+    audio_input_count: number;
+    installed_printers: string[];
+    private_ipv4_list: string[];
+    clock_sane: boolean;
+    machine_code: string;
+    unsupported_reason?: string | null;
+  };
+  license: {
+    valid: boolean;
+    plan: string;
+    reason: string;
+    is_trial: boolean;
+    expires_at?: string | null;
+  };
+  resolved: {
+    plan: string;
+    plan_display_name: string;
+    hardware_tier: 'S' | 'M' | 'L';
+    hardware_label: 'Dhimi' | 'Theek' | 'Tez';
+    hardware_reasons: string[];
+    recommended_plan: string;
+    recommended_shell: string;
+    recommended_voice_model: string;
+    duckdb_memory_limit: string;
+    effective_features: Record<string, boolean>;
+    warnings: string[];
+  };
+  setup_state: {
+    completed: boolean;
+    language: string;
+    mode_choice?: string;
+    data_source_choice?: string;
+  };
+}
+
+interface SetupAssistantProps {
+  onClose?: () => void;
+  onCapabilitiesUpdated?: (snap: CapabilitiesSnapshot) => void;
+}
+
+export const SetupAssistant: React.FC<SetupAssistantProps> = ({ onClose, onCapabilitiesUpdated }) => {
+  const { request, client } = useApi();
+  const [snap, setSnap] = useState<CapabilitiesSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [language, setLanguage] = useState('hinglish');
+  const [modeChoice, setModeChoice] = useState<'keyboard' | 'voice' | 'all'>('keyboard');
+  const [dataSourceChoice, setDataSourceChoice] = useState<'fresh' | 'import' | 'demo'>('demo');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [licenseInput, setLicenseInput] = useState('');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadCaps = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await request<CapabilitiesSnapshot & { success: boolean }>('get', '/api/system/capabilities');
+      setSnap(res);
+      setLanguage(res.setup_state?.language || 'hinglish');
+      const curMode = res.setup_state?.mode_choice;
+      if (curMode === 'keyboard' || curMode === 'voice' || curMode === 'all') {
+        setModeChoice(curMode);
+      } else {
+        setModeChoice(res.resolved.effective_features.voice_pc ? 'voice' : 'keyboard');
+      }
+      onCapabilitiesUpdated?.(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not check computer capabilities');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCaps();
+  }, []);
+
+  const handleSaveSetup = async () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await request<CapabilitiesSnapshot & { success: boolean }>('post', '/api/system/setup', {
+        completed: true,
+        language,
+        mode_choice: modeChoice,
+        data_source_choice: dataSourceChoice,
+      });
+      setSnap(res);
+      setStatusMsg('Settings saved! Computer profile & active features updated.');
+      onCapabilitiesUpdated?.(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save setup');
+    }
+  };
+
+  const handleToggleVoice = async (enable: boolean) => {
+    setErrorMsg(null);
+    try {
+      const res = await request<CapabilitiesSnapshot & { success: boolean }>('post', '/api/system/setup', {
+        completed: true,
+        mode_choice: enable ? 'voice' : 'keyboard',
+        owner_switches: { voice_enabled: enable },
+      });
+      setSnap(res);
+      setModeChoice(enable ? 'voice' : 'keyboard');
+      setStatusMsg(enable ? 'Voice mode enabled (lazy load on mic click).' : 'Voice switched OFF; memory freed.');
+      onCapabilitiesUpdated?.(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle voice');
+    }
+  };
+
+  const handleActivateLicense = async () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const parsed = JSON.parse(licenseInput);
+      const res = await request<CapabilitiesSnapshot & { success: boolean }>('post', '/api/license/activate', parsed);
+      setSnap(res);
+      setStatusMsg(`Licence activated: ${res.resolved.plan_display_name}`);
+      onCapabilitiesUpdated?.(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid offline licence JSON');
+    }
+  };
+
+  const handleDownloadSupportZip = async () => {
+    setErrorMsg(null);
+    try {
+      const resp = await client.get('/api/system/support-report', { responseType: 'blob' });
+      const blob = new Blob([resp.data], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dukaan_sarthi_support_report.zip';
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg('Support report zip exported (customer PII excluded).');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Support report export failed');
+    }
+  };
+
+  if (loading && !snap) {
+    return <div className="p-6 text-sm text-slate-600 dark:text-slate-300">Computer check chal raha hai...</div>;
+  }
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-blue-200/70 bg-white/80 p-5 shadow-sm backdrop-blur dark:border-blue-900/60 dark:bg-slate-900/80">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Computer aur Plan Setup</h2>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Apne PC ki speed ke hisaab se best offline mode chunein (100% local, no internet needed)
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadCaps}
+            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300"
+          >
+            <FiRefreshCw className="h-3.5 w-3.5" /> Re-check PC
+          </button>
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Close setup" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+              <FiX className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {snap && (
+        <>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <FiCpu className="h-4 w-4" /> Computer Speed Check
+              </div>
+              <div className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                {snap.resolved.hardware_label} <span className="text-sm font-normal text-slate-500">(Tier {snap.resolved.hardware_tier})</span>
+              </div>
+              <ul className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+                {snap.resolved.hardware_reasons.map((r, i) => <li key={i}>• {r}</li>)}
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <FiShield className="h-4 w-4" /> Active Plan & Shell
+              </div>
+              <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">{snap.resolved.plan_display_name}</div>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{snap.license.reason}</p>
+              <p className="mt-1 text-[11px] text-slate-500">Recommended: {snap.resolved.recommended_plan.toUpperCase()} ({snap.resolved.recommended_shell})</p>
+            </div>
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                <FiHardDrive className="h-4 w-4" /> Voice & Memory
+              </div>
+              <div className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                Voice Model: {snap.resolved.recommended_voice_model.toUpperCase()}
+              </div>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">DuckDB Cap: {snap.resolved.duckdb_memory_limit}</p>
+              <button
+                type="button"
+                onClick={() => handleToggleVoice(!snap.resolved.effective_features.voice_pc)}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                {snap.resolved.effective_features.voice_pc ? <><FiMicOff className="h-3.5 w-3.5" /> Voice Off (Free RAM)</> : <><FiMic className="h-3.5 w-3.5" /> Try Voice On</>}
+              </button>
+            </div>
+          </div>
+
+          {snap.resolved.warnings.length > 0 && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {snap.resolved.warnings.map((w, i) => <div key={i}>⚠ {w}</div>)}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">1. Bhasha (Language)</label>
+              <div className="mt-1.5 flex gap-2">
+                {(['hinglish', 'english', 'hindi'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setLanguage(lang)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${language === lang ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
+                  >
+                    {lang === 'hinglish' ? 'Hinglish' : lang === 'english' ? 'English' : 'हिंदी'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">2. Kaise Chalana Hai?</label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModeChoice('keyboard')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${modeChoice === 'keyboard' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
+                >
+                  Sirf Mouse-Keyboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModeChoice('voice')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${modeChoice === 'voice' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
+                >
+                  Awaaz Bhi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModeChoice('all')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${modeChoice === 'all' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
+                >
+                  Sab Kuch
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">3. Shuruaat Data</label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {(['demo', 'import', 'fresh'] as const).map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => setDataSourceChoice(src)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium border ${dataSourceChoice === src ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
+                  >
+                    {src === 'demo' ? 'Demo Data' : src === 'import' ? 'Tally / Excel' : 'Bilkul Naya'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSaveSetup}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Setup Save Karein
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+              >
+                {showAdvanced ? 'Hide Advanced' : 'Advanced Details'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSupportZip}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+              >
+                <FiDownload className="h-3.5 w-3.5" /> Export Support Report (.zip)
+              </button>
+            </div>
+            <span className="text-xs font-mono text-slate-500">Machine Code: {snap.hardware.machine_code}</span>
+          </div>
+
+          {showAdvanced && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                <div>OS: {snap.hardware.os_name} Build {snap.hardware.os_build} ({snap.hardware.bitness}-bit)</div>
+                <div>RAM: {snap.hardware.available_ram_gb} / {snap.hardware.installed_ram_gb} GB free</div>
+                <div>Disk: {snap.hardware.free_disk_gb} GB ({snap.hardware.disk_type})</div>
+                <div>Mic / Printers: {snap.hardware.audio_input_count} / {snap.hardware.installed_printers.length}</div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
+                  <FiKey className="h-3.5 w-3.5" /> Offline Licence Activation (Paste `.lic` JSON)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={licenseInput}
+                    onChange={(e) => setLicenseInput(e.target.value)}
+                    placeholder='{"payload":{"plan":"pro",...},"signature":"..."}'
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleActivateLicense}
+                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                  >
+                    Activate
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {statusMsg && <div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">{statusMsg}</div>}
+          {errorMsg && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{errorMsg}</div>}
+        </>
+      )}
+    </div>
+  );
+};

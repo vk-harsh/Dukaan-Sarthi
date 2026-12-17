@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T12:18:50.533501+00:00",
-  "commit": "671f69953e38a81a5207d8ef39f9e5310cd54efc",
+  "generated_at": "2026-12-17T12:24:19.589114+00:00",
+  "commit": "958a85cf4f3a81f2487351988ce5924bfbec3eb0",
   "results": {
     "electron_security_audit": {
       "all_passed": true,
@@ -179,6 +179,18 @@
       "interval_80_calibration_pct": 38.2,
       "calibration_samples": 144,
       "summary": "Rolling 3-fold backtest: best single method = seasonal_naive (WAPE 67.93%, bias 29.01%), auto_select WAPE = 76.4% -> default = seasonal_naive."
+    },
+    "lowend_sim": {
+      "status": "SIMULATED (2 cores affinity + BelowNormal priority + 1.5GB MaxWorkingSet; real weak PC is BLOCKED-ON-HUMAN)",
+      "simulated_constraints": {
+        "cores": 2,
+        "priority": "BelowNormal",
+        "max_working_set_mb": 1536,
+        "duckdb_mem_limit": "256MB"
+      },
+      "cold_ingest_2yr_ms": 172.9,
+      "nl2sql_median_ms": 6.97,
+      "nl2sql_p95_ms": 43.62
     },
     "nl2sql_heldout": {
       "parser_commit": "789abde491a8ecbab0d136a23e1a8c4037f12674",
@@ -1186,16 +1198,16 @@
       "journal_mode": "WAL",
       "synchronous": "FULL",
       "all_passed": true,
-      "final_acked": 750,
-      "final_db_entries": 753,
+      "final_acked": 758,
+      "final_db_entries": 764,
       "cycles_detail": [
         {
           "cycle": 1,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 65,
-          "db_entries": 66,
-          "db_audits": 66,
+          "acked_commits": 79,
+          "db_entries": 80,
+          "db_audits": 80,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1203,9 +1215,9 @@
           "cycle": 2,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 200,
-          "db_entries": 201,
-          "db_audits": 201,
+          "acked_commits": 196,
+          "db_entries": 198,
+          "db_audits": 198,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1213,9 +1225,9 @@
           "cycle": 3,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 372,
-          "db_entries": 374,
-          "db_audits": 374,
+          "acked_commits": 387,
+          "db_entries": 390,
+          "db_audits": 390,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1223,9 +1235,9 @@
           "cycle": 4,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 458,
-          "db_entries": 461,
-          "db_audits": 461,
+          "acked_commits": 462,
+          "db_entries": 466,
+          "db_audits": 466,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1233,9 +1245,9 @@
           "cycle": 5,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 584,
-          "db_entries": 587,
-          "db_audits": 587,
+          "acked_commits": 579,
+          "db_entries": 584,
+          "db_audits": 584,
           "missing_acked": 0,
           "half_entries": false
         },
@@ -1243,20 +1255,55 @@
           "cycle": 6,
           "integrity_ok": true,
           "integrity_msg": "ok",
-          "acked_commits": 750,
-          "db_entries": 753,
-          "db_audits": 753,
+          "acked_commits": 758,
+          "db_entries": 764,
+          "db_audits": 764,
           "missing_acked": 0,
           "half_entries": false
         }
       ]
+    },
+    "profile_benchmarks": {
+      "lite_startup_ms": 63.1,
+      "lite_heavy_modules_imported": [],
+      "lite_peak_rss_mb": 18.4,
+      "idle_cpu_pct_3s": 0.0,
+      "budgets": {
+        "backend_cold_import_ms_max": 3500,
+        "nl2sql_10k_p95_ms_max": 120,
+        "nl2sql_100k_p95_ms_max": 150,
+        "idle_cpu_pct_max": 2.0,
+        "lite_peak_rss_mb_max": 400.0
+      },
+      "within_budget": true
+    },
+    "shell_benchmark": {
+      "shared_react_bundle_mb": 1.3,
+      "edge_app_shell": {
+        "available": true,
+        "executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "extra_installer_disk_mb": 0.0,
+        "silent_print_supported": false,
+        "recommended_for": [
+          "lite",
+          "plus (Tier S/M)"
+        ]
+      },
+      "electron_shell": {
+        "available": true,
+        "runtime_disk_mb": 258.0,
+        "silent_print_supported": true,
+        "recommended_for": [
+          "pro (Tier L)"
+        ]
+      }
     },
     "url_scan": {
       "total_urls_found": 17,
       "non_loopback_urls": [
         {
           "file": "backend/main.py",
-          "line": 202,
+          "line": 211,
           "url": "http://(localhost|127\\.0\\.0\\.1"
         }
       ],
@@ -1308,7 +1355,7 @@
         },
         {
           "file": "backend/main.py",
-          "line": 202,
+          "line": 211,
           "url": "http://(localhost|127\\.0\\.0\\.1"
         },
         {

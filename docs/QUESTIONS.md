@@ -1,8 +1,6 @@
-# Open Questions & Clarifications
+# Open Questions for Project Owner (`docs/QUESTIONS.md`)
 
-*(No blocking questions yet. Any ambiguous requirement or blocked external dependency encountered during Phases 1–8 will be logged here.)*
-
-## Step 0 (Pre-Final-Hardening) — Truncated Prompt & Missing Inputs
-1. **Truncated Specification After Phase 15 G3:** The latest specification ended mid-sentence at `G3 UX: the phone page has one big push-to-talk button, a visible mic indicator, a connected/disconnected`. **Phases 16–19** (referenced in Rule R5 `feat/p9-... to feat/p19-...`) and any remaining Phase 15 G3 requirements were cut off.
-2. **Missing 31 Held-Out Questions (Phase 9 A1):** Phase 9 A1 instructs: *"Create tests/nl2sql_heldout.jsonl from the 31 questions at the end of this prompt (verbatim; also merge tests/human_questions.txt if it exists)."* Neither the 31 questions at the end of the prompt nor `backend/tests/human_questions.txt` / `backend/tests/human_intents.txt` exist yet.
-3. **Human Pricing / Legal / Device Decisions (Phase 13 E4, E8, Phase 14 F4):** Plan prices, EULA, data-after-expiry policy, CA review of GST/tax-invoice vs bill-of-supply format, and real low-end Windows PC / real printer testing require owner input (also to be tracked in `docs/HUMAN_TODO.md`).
+1. **Plan Pricing (`E4`):** What INR prices (monthly / annual / one-time) do you want set for `Lite`, `Plus`, and `Pro` in commercial packaging? Left out intentionally so code never invents commercial pricing.
+2. **EULA & Data-After-Expiry Policy (`E4`):** Currently expired/invalid licences fall back cleanly to `Lite` while keeping 100% of billing, khata, daybook, and export features usable. Should trial length remain 14 days? Confirm final EULA wording before commercial distribution.
+3. **Project Licence (`J3`):** Under what open-source or proprietary commercial licence will you distribute `dukaan-sarthi` itself? Confirm compatibility with all third-party MIT/BSD/Apache-2.0/MPL-2.0 packages listed in `THIRD_PARTY_NOTICES.md`.
+4. **GST & Tax Invoice Format (`F4`):** Confirm with a Chartered Accountant whether specific HSN/SAC columns, composition-scheme bill headers, or state code fields are required for your target kirana shopkeepers before live GST filing use.

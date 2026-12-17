@@ -3,6 +3,7 @@ Voice Command Skill - Low-latency voice input with Faster-Whisper STT
 and fast regex intent matching for instant commands.
 """
 
+import importlib.util
 import logging
 import os
 import re
@@ -14,12 +15,8 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-try:
-    from faster_whisper import WhisperModel
-    WHISPER_AVAILABLE = True
-except ImportError:
-    WHISPER_AVAILABLE = False
-    logger.warning("faster-whisper not available - voice will use mock mode")
+# E6: Check availability cleanly without importing faster_whisper / ctranslate2 at startup (Lite safe)
+WHISPER_AVAILABLE = importlib.util.find_spec("faster_whisper") is not None
 
 
 @dataclass
@@ -113,6 +110,7 @@ class VoiceCommandSkill:
         else:
             candidates = [self.device, "cpu"] if self.device != "cpu" else ["cpu"]
 
+        from faster_whisper import WhisperModel
         for size in ([self.model_size, "base"] if self.model_size != "base" else ["base"]):
             for dev in candidates:
                 try:

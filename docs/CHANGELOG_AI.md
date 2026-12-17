@@ -155,3 +155,14 @@
   - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `93 passed in 32.40s`.
   - `desktop\npm run build:web` -> built cleanly (`dist/index.html` + bundled Vite assets, 0 CDN links).
 - **Not verified:** Packet capture on external LAN/WAN firewall appliance outside Python socket trap.
+
+## Phase 13 — Capability Profiles, Plans & Licensing (`feat/p13-profiles-plans`, P0 items E1–E9)
+- **Changed:**
+  - **E1–E3:** Added `backend/capabilities/probe.py` (Win32 RAM/disk/CPU/audio/printer/RFC1918 IP probe, injectable for testing), `backend/config/hardware_profiles.json` (`S/M/L` thresholds grounded in A8 memory data), `docs/SUPPORT_MATRIX.md`, and `backend/capabilities/profiles.py::effective_features`.
+  - **E4:** Created editable `backend/config/plans.json`, pure-Python RFC 8032 Ed25519 signing/verification (`backend/capabilities/ed25519_pure.py`, `backend/capabilities/licensing.py`), and external seller tools (`tools/licensing/keygen.py`, `tools/licensing/make_license.py`); private keys excluded from git; documented commercial questions in `docs/QUESTIONS.md` & `docs/HUMAN_TODO.md`.
+  - **E5 & E9:** Added `/api/system/capabilities`, `/api/system/setup`, `/api/license/activate`, `/api/system/support-report` (PII-free diagnostics `.zip`), and React `SetupAssistant` (`desktop/src/components/SetupAssistant.tsx`) mounted cleanly in Settings.
+  - **E6–E8:** Added `ResourceGovernor` (`backend/capabilities/governor.py`), fixed eager `faster_whisper` import in `backend/asistent/voice.py` to truly lazy-load, added `backend/config/perf_budget.json`, `scripts/bench_profiles.py`, `scripts/bench_shell.py`, `docs/adr/0002-shell-selection.md`, and `scripts/lowend_sim.ps1`.
+- **Verified:**
+  - RFC 8032 Ed25519 official test vector (`True`), `scripts/bench_profiles.py` (`within_budget: true`), `scripts/bench_shell.py`, `scripts/lowend_sim.ps1` (simulated 2-core / 1.5 GB test).
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v --tb=short` -> `97 passed in 43.95s` (including fresh-process Lite lazy import check).
+- **Blocked-on-Human (`E8`):** Physical test on a real 4 GB RAM / spinning HDD Windows PC (listed in `docs/HUMAN_TODO.md`).

@@ -11,6 +11,7 @@ import {
 } from 'react-icons/fi';
 import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentPanel';
 import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
+import { SetupAssistant } from './components/SetupAssistant';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import {
   ImportHealthReport,
@@ -827,6 +828,7 @@ export function App() {
 
         {activeView === 'settings' && (
           <div className="space-y-6">
+            <SetupAssistant />
             <section className="glass-card rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div>

@@ -1,0 +1,44 @@
+{
+  "_evidence": "Derived from measured A8 runtime RSS (100k DuckDB=258 MiB, 500k=644 MiB, Whisper-tiny=644 MiB, Whisper-small=1142 MiB) plus ~1.8 GB Windows OS headroom.",
+  "profiles": {
+    "S": {
+      "label_hinglish": "Dhimi",
+      "label_english": "Light",
+      "criteria": {
+        "max_installed_ram_gb": 4.0,
+        "min_available_ram_gb": 0.0
+      },
+      "duckdb_memory_limit": "256MB",
+      "duckdb_threads": 1,
+      "max_voice_model": "none",
+      "recommended_plan": "lite",
+      "recommended_shell": "browser_app"
+    },
+    "M": {
+      "label_hinglish": "Theek",
+      "label_english": "Standard",
+      "criteria": {
+        "min_installed_ram_gb": 6.0,
+        "min_available_ram_gb": 2.5
+      },
+      "duckdb_memory_limit": "512MB",
+      "duckdb_threads": 2,
+      "max_voice_model": "tiny",
+      "recommended_plan": "plus",
+      "recommended_shell": "browser_app"
+    },
+    "L": {
+      "label_hinglish": "Tez",
+      "label_english": "Pro",
+      "criteria": {
+        "min_installed_ram_gb": 14.0,
+        "min_available_ram_gb": 4.5
+      },
+      "duckdb_memory_limit": "1024MB",
+      "duckdb_threads": 4,
+      "max_voice_model": "small",
+      "recommended_plan": "pro",
+      "recommended_shell": "electron"
+    }
+  }
+}

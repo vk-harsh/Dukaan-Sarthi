@@ -1,0 +1,10 @@
+{
+  "_note": "Explicit budgets grounded in A8 measurements + headroom for regression enforcement in E6 & verify_all.",
+  "budgets": {
+    "backend_cold_import_ms_max": 3500,
+    "nl2sql_10k_p95_ms_max": 120,
+    "nl2sql_100k_p95_ms_max": 150,
+    "idle_cpu_pct_max": 2.0,
+    "lite_peak_rss_mb_max": 400.0
+  }
+}

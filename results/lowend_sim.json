@@ -1,0 +1,12 @@
+{
+  "status": "SIMULATED (2 cores affinity + BelowNormal priority + 1.5GB MaxWorkingSet; real weak PC is BLOCKED-ON-HUMAN)",
+  "simulated_constraints": {
+    "cores": 2,
+    "priority": "BelowNormal",
+    "max_working_set_mb": 1536,
+    "duckdb_mem_limit": "256MB"
+  },
+  "cold_ingest_2yr_ms": 172.9,
+  "nl2sql_median_ms": 6.97,
+  "nl2sql_p95_ms": 43.62
+}
