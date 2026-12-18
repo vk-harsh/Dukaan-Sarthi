@@ -9,20 +9,34 @@ import {
   FiMoon,
   FiRefreshCw,
   FiSettings,
+  FiShoppingBag,
   FiSun,
 } from 'react-icons/fi';
 import { UI_STRINGS, UILanguage, sanitizeUiError } from './i18n/strings';
 import { AsistentPanel, ChatMessage } from './components/AsistentPanel/AsistentPanel';
+import { BillingPOS } from './components/BillingPOS';
 import { ColumnInfo, Dashboard, KpiCard } from './components/Dashboard/Dashboard';
 import { SetupAssistant } from './components/SetupAssistant';
 import { ShopOperations } from './components/ShopOperations';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
+import { VirtualCursor, VirtualCursorState } from './components/SkydiveOverlay/VirtualCursor';
 import {
+  SARTHI_ACTION_REGISTRY,
+  SarthiActionStep,
+  SarthiDomId,
+  findSarthiElement,
+  isRoleAllowedForAction,
+} from './registry/actionRegistry';
+import {
+  CommandCheatCategory,
+  DashboardSummaryResponse,
   ImportHealthReport,
   MLAlertsResponse,
   MLPricingResponse,
   WS_BASE,
+  useAiConfig,
   useAsistent,
+  useDashboardSummary,
   useExports,
   useHealth,
   useIngest,
@@ -34,7 +48,19 @@ import {
 import { useOverlay } from './hooks/useOverlay';
 import { AgentId, isValidAgentId } from './registry/semanticIds';
 
-type NavView = 'dashboard' | 'shop' | 'data' | 'insights' | 'settings' | 'help';
+type NavView = 'dashboard' | 'billing' | 'shop' | 'data' | 'insights' | 'settings' | 'help';
+
+const MODE_STORAGE_KEY = 'dukaan_sarthi_copilot_mode';
+
+function readSavedCopilotMode(): 'guide' | 'approve' | 'handsfree' {
+  try {
+    const raw = window.localStorage.getItem(MODE_STORAGE_KEY);
+    if (raw === 'guide' || raw === 'approve' || raw === 'handsfree') return raw;
+  } catch {
+    // ignore storage restriction
+  }
+  return 'guide';
+}
 
 export function App() {
   const isOverlayWindow =
@@ -77,10 +103,33 @@ export function App() {
     summary_english: string;
   } | null>(null);
 
-  const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>('guide');
+  const [mode, setModeState] = useState<'guide' | 'approve' | 'handsfree'>(() => readSavedCopilotMode());
+  const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
+  const [commandCategories, setCommandCategories] = useState<CommandCheatCategory[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryResponse | null>(null);
+  const [fallbackToast, setFallbackToast] = useState<string | null>(null);
   const [submissionMode, setSubmissionMode] = useState<boolean>(import.meta.env.VITE_SUBMISSION_MODE !== '0');
   const [localMode, setLocalModeState] = useState(true);
   const [takeoverTriggered, setTakeoverTriggered] = useState(false);
+  const [wakeSignal, setWakeSignal] = useState(0);
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [cursorState, setCursorState] = useState<VirtualCursorState>({
+    active: false,
+    phase: 'idle',
+    mode: 'guide',
+    targetId: null,
+    targetRect: null,
+    label: '',
+    hinglishLabel: '',
+  });
+  const pendingPlanRef = useRef<{ steps: SarthiActionStep[]; index: number; downgradedFromAuto: boolean }>({
+    steps: [],
+    index: 0,
+    downgradedFromAuto: false,
+  });
+  const cursorPhaseRef = useRef<VirtualCursorState['phase']>('idle');
+  cursorPhaseRef.current = cursorState.phase;
   const [skillsInfo, setSkillsInfo] = useState<Array<{ name: string; description: string }>>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -94,6 +143,8 @@ export function App() {
 
   const overlay = useOverlay();
   const healthApi = useHealth();
+  const aiConfigApi = useAiConfig();
+  const dashSummaryApi = useDashboardSummary();
   const ingestApi = useIngest();
   const nlApi = useNLToSQL();
   const insightsApi = useInsights();
@@ -102,6 +153,35 @@ export function App() {
   const exportsApi = useExports();
   const mlApi = useML();
   const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    const onSetMode = (ev: Event) => {
+      const m = (ev as CustomEvent<{ mode?: 'guide' | 'approve' | 'handsfree' }>).detail?.mode;
+      if (m === 'guide' || m === 'approve' || m === 'handsfree') {
+        void handleModeChange(m);
+      }
+    };
+    const onSetRole = (ev: Event) => {
+      const r = (ev as CustomEvent<{ role?: 'owner' | 'staff' }>).detail?.role;
+      if (r === 'owner' || r === 'staff') {
+        void handleSwitchRole(r);
+      }
+    };
+    const onSetLang = (ev: Event) => {
+      const l = (ev as CustomEvent<{ lang?: 'hi' | 'hinglish' }>).detail?.lang;
+      if (l === 'hi' || l === 'hinglish') {
+        setUiLang(l);
+      }
+    };
+    window.addEventListener('sarthi:set-mode', onSetMode);
+    window.addEventListener('sarthi:set-role', onSetRole);
+    window.addEventListener('sarthi:set-lang', onSetLang);
+    return () => {
+      window.removeEventListener('sarthi:set-mode', onSetMode);
+      window.removeEventListener('sarthi:set-role', onSetRole);
+      window.removeEventListener('sarthi:set-lang', onSetLang);
+    };
+  });
 
   useEffect(() => {
     if (isOverlayWindow) {
@@ -133,14 +213,42 @@ export function App() {
         if (typeof h.submission_mode === 'boolean') {
           setSubmissionMode(h.submission_mode);
         }
-        const [samples, m, sk] = await Promise.all([
+        const { getAiConfig, getCommandCheatSheet } = aiConfigApi;
+        const [samples, m, sk, caps, aiCfg, cmdRes, dashSum] = await Promise.all([
           ingestApi.listSampleDatasets(),
           asistentApi.getMode(),
           asistentApi.listSkills(),
+          asistentApi.getCapabilities().catch(() => null),
+          getAiConfig().catch(() => null),
+          getCommandCheatSheet().catch(() => null),
+          dashSummaryApi.getSummary().catch(() => null),
         ]);
         setSampleDatasets(samples.datasets);
-        setModeState(m.mode);
+        const savedLocal = (() => {
+          try {
+            const v = window.localStorage.getItem(MODE_STORAGE_KEY);
+            return v === 'guide' || v === 'approve' || v === 'handsfree' ? v : null;
+          } catch {
+            return null;
+          }
+        })();
+        if (savedLocal) {
+          setModeState(savedLocal);
+          if (m.mode !== savedLocal) {
+            void asistentApi.setMode(savedLocal).catch(() => {});
+          }
+        } else {
+          setModeState(m.mode || 'guide');
+        }
+        if (aiCfg) setAiProvider(aiCfg.effective_provider || 'local');
+        if (cmdRes?.categories) setCommandCategories(cmdRes.categories);
+        if (dashSum) setDashboardSummary(dashSum);
         setSkillsInfo(sk.skills);
+        if (caps) {
+          setWakeWordEnabled(
+            Boolean(caps.resolved?.effective_features?.voice_pc && caps.owner_switches?.wake_word_enabled)
+          );
+        }
         await refreshTables();
       } catch {
         setBackendOnline(false);
@@ -212,6 +320,8 @@ export function App() {
         );
       } else if (payload.type === 'hide_approval') {
         overlay.hideApproval();
+      } else if (payload.type === 'wake_triggered') {
+        setWakeSignal((n) => n + 1);
       }
     },
     [asistentApi, overlay]
@@ -275,9 +385,11 @@ export function App() {
     setExplainData(null);
   };
 
-  const runQuestion = async (overrideQuestion?: string) => {
+  const runQuestion = async (
+    overrideQuestion?: string
+  ): Promise<{ rows: Record<string, unknown>[]; insights: string[] } | null> => {
     const q = (overrideQuestion ?? question).trim();
-    if (!q || tables.length === 0) return;
+    if (!q || tables.length === 0) return null;
     setLoading(true);
     setError(null);
     try {
@@ -295,7 +407,9 @@ export function App() {
       const ins = await insightsApi.generateInsights(res.rows, q, 'INR', 'none');
       setChartSpec(ins.chart_spec);
       setKpiCards(ins.kpi_cards);
-      setInsights(res.ml_summary ? [res.ml_summary, ...ins.insights] : ins.insights);
+      const finalInsights = res.ml_summary ? [res.ml_summary, ...ins.insights] : ins.insights;
+      setInsights(finalInsights);
+      return { rows: res.rows, insights: finalInsights };
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Query failed');
       setSql('');
@@ -306,6 +420,7 @@ export function App() {
       setInsights([]);
       setInterpretedAs(null);
       setDataPeriod(null);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -586,8 +701,313 @@ export function App() {
 
   const appendMessage = (msg: ChatMessage) => setMessages((prev) => [...prev, msg]);
 
+  const resetCursor = () => {
+    pendingPlanRef.current = { steps: [], index: 0, downgradedFromAuto: false };
+    setCursorState({
+      active: false,
+      phase: 'idle',
+      mode,
+      targetId: null,
+      targetRect: null,
+      label: '',
+      hinglishLabel: '',
+    });
+  };
+
+  const launchStepCursor = (steps: SarthiActionStep[], idx: number) => {
+    if (idx >= steps.length) {
+      resetCursor();
+      return;
+    }
+    const step = steps[idx];
+    if (!isRoleAllowedForAction(step.target_id, sessionRole, step.allowed_roles)) {
+      resetCursor();
+      appendMessage({
+        id: `rbac-${Date.now()}`,
+        sender: 'asistent',
+        text: `RBAC Blocked: Staff mode mein "${step.label}" (Owner-only) allow nahi hai.`,
+        tier: 'tier_1_in_app',
+      });
+      return;
+    }
+
+    // If this is step 0 of a multi-step pre-fill write (e.g. open nav.billing -> form.khata_add)
+    // in Approve or Auto mode, navigate safely first so the target form mounts in the DOM.
+    const nextStep = steps[idx + 1];
+    if (
+      (mode === 'approve' || mode === 'handsfree') &&
+      step.risk === 'safe_read_nav' &&
+      nextStep &&
+      nextStep.risk === 'write_confirm'
+    ) {
+      const navEl = findSarthiElement(step.target_id);
+      if (navEl) {
+        SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(navEl, step.payload);
+      }
+      window.setTimeout(() => launchStepCursor(steps, idx + 1), 90);
+      return;
+    }
+
+    const el = findSarthiElement(step.target_id);
+    if (!el) {
+      resetCursor();
+      appendMessage({
+        id: `a-missing-${Date.now()}`,
+        sender: 'asistent',
+        text: `"${step.label}" abhi screen par visible nahi hai. Pehle relevant tab kholein.`,
+        tier: 'tier_1_in_app',
+      });
+      return;
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    const effectiveDowngrade = mode === 'handsfree' && step.risk === 'write_confirm';
+    if (mode === 'approve' || effectiveDowngrade) {
+      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.prefill?.(el, step.payload);
+    }
+
+    const rect = el.getBoundingClientRect();
+    pendingPlanRef.current = { steps, index: idx, downgradedFromAuto: effectiveDowngrade };
+    setCursorState({
+      active: true,
+      phase: 'animating',
+      mode,
+      downgradedFromAuto: effectiveDowngrade,
+      targetId: step.target_id,
+      targetRect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      label: step.label,
+      hinglishLabel: step.hinglish_label,
+      step,
+    });
+  };
+
+  const handleCursorArrived = () => {
+    const { steps, index, downgradedFromAuto } = pendingPlanRef.current;
+    const step = steps[index];
+    if (!step) {
+      resetCursor();
+      return;
+    }
+    const el = findSarthiElement(step.target_id);
+    if (!el) {
+      resetCursor();
+      return;
+    }
+
+    if (mode === 'guide') {
+      // Guide Mode: highlight with Hinglish tooltip ONLY — NEVER click or submit
+      setCursorState((prev) => ({ ...prev, phase: 'guiding' }));
+      appendMessage({
+        id: `guide-${Date.now()}`,
+        sender: 'asistent',
+        text: `Guide Mode: "${step.hinglish_label}" (${step.target_id}) highlight kiya gaya hai. Khud click karein.`,
+        tier: 'tier_1_in_app',
+      });
+      return;
+    }
+
+    if (mode === 'approve' || step.risk === 'write_confirm' || downgradedFromAuto) {
+      // Approve Mode (or Auto->Approve safety downgrade on writes): wait for Confirm [Enter] / Cancel [Esc]
+      setCursorState((prev) => ({ ...prev, phase: 'waiting_approval' }));
+      return;
+    }
+
+    // Auto Mode + safe_read_nav: execute safe click / scroll / export / navigation automatically
+    SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+    appendMessage({
+      id: `auto-${Date.now()}`,
+      sender: 'asistent',
+      text: `Auto Mode: "${step.label}" safely execute ho gaya.`,
+      tier: 'tier_1_in_app',
+    });
+    if (index + 1 < steps.length) {
+      window.setTimeout(() => launchStepCursor(steps, index + 1), 120);
+    } else {
+      resetCursor();
+    }
+  };
+
+  const handleCursorConfirm = () => {
+    const { steps, index } = pendingPlanRef.current;
+    const step = steps[index];
+    if (!step) {
+      resetCursor();
+      return;
+    }
+    const el = findSarthiElement(step.target_id);
+    if (el) {
+      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+      appendMessage({
+        id: `confirm-${Date.now()}`,
+        sender: 'asistent',
+        text: `Confirmed: "${step.label}" execute ho gaya.`,
+        tier: 'tier_1_in_app',
+      });
+    }
+    if (index + 1 < steps.length) {
+      window.setTimeout(() => launchStepCursor(steps, index + 1), 100);
+    } else {
+      resetCursor();
+    }
+  };
+
+  const handleCursorCancel = () => {
+    resetCursor();
+    appendMessage({
+      id: `cancel-${Date.now()}`,
+      sender: 'asistent',
+      text: 'Pending action cancel kar diya gaya hai.',
+      tier: 'tier_1_in_app',
+    });
+  };
+
+  const handleCursorKillSwitch = (reason: 'double_esc' | 'mouse_move' | 'typing') => {
+    resetCursor();
+    appendMessage({
+      id: `kill-${Date.now()}`,
+      sender: 'asistent',
+      text: `Sarthi Kill Switch (${reason}): Sabhi animations aur pending actions turant rok diye gaye.`,
+      tier: 'tier_1_in_app',
+    });
+  };
+
+  const formatChatQuerySummary = (q: string, out: { rows: Record<string, unknown>[]; insights: string[] } | null): string => {
+    if (!out || out.rows.length === 0) {
+      return `"${q}" ke liye koi matching record nahi mila (0 rows).`;
+    }
+    const topLines = out.rows.slice(0, 5).map((row, i) => {
+      const keys = Object.keys(row).filter((k) => sessionRole !== 'staff' || !/cost|profit|margin/i.test(k));
+      const labelKey =
+        keys.find((k) => /product_name|product|item|customer_name|customer|category|month|slab/i.test(k)) ||
+        keys.find((k) => typeof row[k] === 'string') ||
+        keys[0];
+      const valKey =
+        keys.find((k) => /^(total_sales|total_amount|sales|revenue|due_amount)$/i.test(k)) ||
+        keys.find((k) => /^(units_sold|quantity|current_stock|unit_price)$/i.test(k));
+      const lbl = labelKey ? String(row[labelKey] ?? 'Item') : `Item ${i + 1}`;
+      if (valKey && row[valKey] !== undefined && row[valKey] !== null) {
+        const isMoney = /sales|amount|revenue|price|due_amount/i.test(valKey);
+        return `${i + 1}. ${lbl} (${isMoney ? '₹' : ''}${row[valKey]})`;
+      }
+      return `${i + 1}. ${lbl}`;
+    });
+    return `Result (${out.rows.length} rows):\n${topLines.join('\n')}`;
+  };
+
+  const runRoutedUtterance = async (text: string): Promise<boolean> => {
+    try {
+      const routed = await asistentApi.routeIntent(text);
+      if ((routed as { fallback_to_local?: boolean; fallback_reason?: string }).fallback_to_local) {
+        const reason = (routed as { fallback_reason?: string }).fallback_reason || 'Gemini unavailable — using Local Offline.';
+        setFallbackToast(reason);
+        window.setTimeout(() => setFallbackToast(null), 5000);
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'confirm_pending') {
+        if (cursorPhaseRef.current === 'waiting_approval' && pendingPlanRef.current.steps.length > 0) {
+          handleCursorConfirm();
+        } else {
+          appendMessage({
+            id: `confirm-none-${Date.now()}`,
+            sender: 'asistent',
+            text: 'Abhi koi pending action confirm karne ke liye open nahi hai.',
+            tier: 'tier_1_in_app',
+          });
+        }
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'cancel_pending') {
+        if (cursorPhaseRef.current !== 'idle') {
+          handleCursorCancel();
+        } else {
+          appendMessage({
+            id: `cancel-none-${Date.now()}`,
+            sender: 'asistent',
+            text: 'Abhi koi pending action active nahi hai.',
+            tier: 'tier_1_in_app',
+          });
+        }
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'update_khata_draft' && routed.patch) {
+        if (activeView !== 'shop') {
+          setActiveView('shop');
+        }
+        const p = routed.patch;
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('sarthi:khata-patch', { detail: p }));
+        }, 40);
+        const parts: string[] = [];
+        if (p.customer) parts.push(`Name: ${p.customer}`);
+        if (p.amount) parts.push(`Amount: ₹${p.amount}`);
+        if (p.entry_type) parts.push(`Type: ${p.entry_type === 'credit' ? 'Credit (Jama/Lena)' : 'Debit (Udhaar/Dena)'}`);
+        if (p.note) parts.push(`Description: ${p.note}`);
+        if (p.replace_from && p.replace_to) parts.push(`Replace: ${p.replace_from} -> ${p.replace_to}`);
+        appendMessage({
+          id: `khata-patch-${Date.now()}`,
+          sender: 'asistent',
+          text: `Khata draft update kar diya (${parts.join(' · ')}). Save karne ke liye "Confirm kar do" bolein ya [Enter] dabayein.`,
+          tier: 'tier_1_in_app',
+        });
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'wake_greeting') {
+        appendMessage({
+          id: `wake-hi-${Date.now()}`,
+          sender: 'asistent',
+          text: 'Haan ji! Main sun raha hoon — boliye kya check karna hai ya kaun sa bill/khata kholna hai?',
+          tier: 'tier_1_in_app',
+        });
+        return true;
+      }
+      if (routed.ui_plan && routed.ui_plan.length > 0 && (routed.intent_type === 'CONTROL' || routed.intent_type === 'WRITE')) {
+        launchStepCursor(routed.ui_plan as SarthiActionStep[], 0);
+        return true;
+      }
+      if (routed.intent_type === 'READ') {
+        if (tables.length === 0) {
+          appendMessage({
+            id: `a-nodata-${Date.now()}`,
+            sender: 'asistent',
+            text: 'Pehle left sidebar se "Reset Demo" dabayein ya Data Sources mein CSV/Excel load karein, phir main data sawal solve karunga.',
+            tier: 'tier_1_in_app',
+          });
+          return true;
+        }
+        const q = routed.clean_text || text;
+        if (activeView !== 'insights') {
+          setActiveView('insights');
+        }
+        setQuestion(q);
+        const out = await runQuestion(q);
+        findSarthiElement('scroll.main')?.scrollTo({ top: 0, behavior: 'smooth' });
+        appendMessage({
+          id: `a-${Date.now()}`,
+          sender: 'asistent',
+          text: formatChatQuerySummary(q, out),
+          tier: 'tier_1_in_app',
+        });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Action blocked';
+      if (/owner permission required|403/i.test(msg)) {
+        appendMessage({
+          id: `rbac-err-${Date.now()}`,
+          sender: 'asistent',
+          text: `RBAC Blocked: ${msg}`,
+          tier: 'tier_1_in_app',
+        });
+        return true;
+      }
+      return false;
+    }
+  };
+
   const handleSendChat = async (message: string) => {
     appendMessage({ id: `u-${Date.now()}`, sender: 'user', text: message });
+    const handledUnified = await runRoutedUtterance(message);
+    if (handledUnified) return;
     try {
       const res = await asistentApi.chat(message);
       const action = String(res.result?.action || '');
@@ -660,15 +1080,16 @@ export function App() {
             text: `Fast-path voice action executed: ${res.fast_path_action}`,
             tier: 'tier_1_in_app',
           });
-        } else if (tables.length > 0) {
-          setQuestion(res.transcript);
-          await runQuestion(res.transcript);
-          appendMessage({
-            id: `a-${Date.now()}`,
-            sender: 'asistent',
-            text: `Answered your voice question: "${res.transcript}"`,
-            tier: 'tier_1_in_app',
-          });
+        } else {
+          const handledVoicePlan = await runRoutedUtterance(res.transcript);
+          if (!handledVoicePlan) {
+            appendMessage({
+              id: `a-unk-v-${Date.now()}`,
+              sender: 'asistent',
+              text: `"${res.transcript}" samajh nahi aaya — 'top 5 products batao', 'billing kholo', ya 'Sharma ji ke 500 udhaar likh do' bolkar try karein.`,
+              tier: 'tier_1_in_app',
+            });
+          }
         }
       } else {
         appendMessage({
@@ -685,8 +1106,18 @@ export function App() {
   const handleModeChange = async (newMode: 'guide' | 'approve' | 'handsfree') => {
     setModeState(newMode);
     try {
+      window.localStorage.setItem(MODE_STORAGE_KEY, newMode);
+    } catch {
+      // ignore storage error
+    }
+    if (submissionMode) {
+      setTakeoverTriggered(false);
+    }
+    try {
       await asistentApi.setMode(newMode);
-      window.dukaanAPI?.setAutomating?.(newMode === 'handsfree');
+      // In SUBMISSION_MODE (Option A), Auto stays strictly in-app; VirtualCursor owns the kill switch
+      // so moving the real mouse around the dashboard never triggers "Human Takeover Active".
+      window.dukaanAPI?.setAutomating?.(!submissionMode && newMode === 'handsfree');
     } catch {
       // Ignore offline toggle failure
     }
@@ -799,12 +1230,13 @@ export function App() {
 
           <nav className="space-y-1">
             {[
-              { id: 'dashboard', label: UI_STRINGS[uiLang].navDashboard, icon: FiHome, agent: 'nav-dashboard' },
-              { id: 'shop', label: UI_STRINGS[uiLang].navBilling, icon: FiBarChart2, agent: 'nav-shop' },
-              { id: 'data', label: UI_STRINGS[uiLang].navData, icon: FiDatabase, agent: 'nav-data' },
-              { id: 'insights', label: UI_STRINGS[uiLang].navInsights, icon: FiBarChart2, agent: 'nav-insights' },
-              { id: 'settings', label: UI_STRINGS[uiLang].navSetup, icon: FiSettings, agent: 'nav-settings' },
-              { id: 'help', label: UI_STRINGS[uiLang].navHelp, icon: FiHelpCircle, agent: 'nav-help' },
+              { id: 'dashboard', label: UI_STRINGS[uiLang].navDashboard, icon: FiHome, agent: 'nav-dashboard', sarthi: 'nav.dashboard' as SarthiDomId },
+              { id: 'billing', label: 'Billing POS', icon: FiShoppingBag, agent: 'nav-billing', sarthi: 'nav.billing' as SarthiDomId },
+              { id: 'shop', label: 'Khata & Udhaar', icon: FiBookOpen, agent: 'nav-shop', sarthi: 'nav.khata' as SarthiDomId },
+              { id: 'data', label: UI_STRINGS[uiLang].navData, icon: FiDatabase, agent: 'nav-data', sarthi: 'nav.data_sources' as SarthiDomId },
+              { id: 'insights', label: UI_STRINGS[uiLang].navInsights, icon: FiBarChart2, agent: 'nav-insights', sarthi: 'nav.insights' as SarthiDomId },
+              { id: 'settings', label: UI_STRINGS[uiLang].navSetup, icon: FiSettings, agent: 'nav-settings', sarthi: 'nav.settings' as SarthiDomId },
+              { id: 'help', label: UI_STRINGS[uiLang].navHelp, icon: FiHelpCircle, agent: 'nav-help', sarthi: 'nav.help' as SarthiDomId },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeView === item.id;
@@ -813,6 +1245,7 @@ export function App() {
                   key={item.id}
                   type="button"
                   data-agent-id={item.agent}
+                  data-sarthi-id={item.sarthi}
                   onClick={() => setActiveView(item.id as NavView)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                     active
@@ -897,7 +1330,7 @@ export function App() {
       </aside>
 
       {/* Main Content Workspace */}
-      <main className="main-content mr-96 p-6">
+      <main data-sarthi-id="scroll.main" className="main-content mr-96 p-6">
         {showTour && (
           <div
             role="dialog"
@@ -945,7 +1378,9 @@ export function App() {
             onIngestLocalPath={handleIngestLocalPath}
             question={question}
             onQuestionChange={setQuestion}
-            onRunQuestion={runQuestion}
+            onRunQuestion={async (q) => {
+              await runQuestion(q);
+            }}
             sql={sql}
             executionMs={executionMs}
             queryRows={queryRows}
@@ -972,7 +1407,22 @@ export function App() {
             onRunUdhaar={handleRunUdhaar}
             isStaff={sessionRole === 'staff'}
             submissionMode={submissionMode}
+            dashboardSummary={dashboardSummary}
+            onQuickNavigate={(target) => {
+              if (target === 'billing') setActiveView('billing');
+              else if (target === 'insights') setActiveView('insights');
+              else if (target === 'khata' || target === 'daybook') {
+                setActiveView('shop');
+                window.setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('sarthi:shop-tab', { detail: { tab: target } }));
+                }, 40);
+              }
+            }}
           />
+        )}
+
+        {activeView === 'billing' && (
+          <BillingPOS activeTable={selectedTable} role={sessionRole} uiLang={uiLang} />
         )}
 
         {activeView === 'shop' && (
@@ -980,7 +1430,7 @@ export function App() {
             activeTable={selectedTable}
             submissionMode={submissionMode}
             onNavigateScreen={(scr) => {
-              if (scr === 'dashboard' || scr === 'data' || scr === 'settings' || scr === 'insights') {
+              if (scr === 'dashboard' || scr === 'billing' || scr === 'data' || scr === 'settings' || scr === 'insights') {
                 setActiveView(scr);
               }
             }}
@@ -989,7 +1439,17 @@ export function App() {
 
         {activeView === 'settings' && (
           <div className="space-y-6">
-            <SetupAssistant submissionMode={submissionMode} />
+            <SetupAssistant
+              submissionMode={submissionMode}
+              onCapabilitiesUpdated={(caps) =>
+                setWakeWordEnabled(
+                  Boolean(caps.resolved?.effective_features?.voice_pc && caps.owner_switches?.wake_word_enabled)
+                )
+              }
+              onAiConfigUpdated={() => {
+                void aiConfigApi.getAiConfig().then((cfg) => setAiProvider(cfg.effective_provider || 'local')).catch(() => {});
+              }}
+            />
             <section className="glass-card rounded-2xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -1063,6 +1523,8 @@ export function App() {
         submissionMode={submissionMode}
         onModeChange={handleModeChange}
         localMode={localMode}
+        aiProvider={aiProvider}
+        commandCategories={commandCategories}
         takeoverTriggered={takeoverTriggered}
         onResetTakeover={async () => {
           await asistentApi.takeoverReset();
@@ -1075,9 +1537,51 @@ export function App() {
         onSpotlightGuide={(id, title, inst) => overlay.showSpotlight(id, title, inst, 'circle')}
         onTestApprovalBar={handleTestApprovalBar}
         busy={loading}
+        wakeSignal={wakeSignal}
+        wakeWordEnabled={wakeWordEnabled}
+        onListeningChange={setVoiceListening}
+        onWakeSpot={asistentApi.wakeSpot}
+        onWakeCommandText={async (cmd) => {
+          appendMessage({ id: `u-wake-${Date.now()}`, sender: 'user', text: `[Voice] Sarthi ${cmd}` });
+          const ok = await runRoutedUtterance(cmd);
+          if (!ok) {
+            appendMessage({
+              id: `a-wake-unk-${Date.now()}`,
+              sender: 'asistent',
+              text: `"${cmd}" samajh nahi aaya — 'top 5 products batao', 'billing kholo', ya 'Sharma ji ke 500 udhaar likh do' bolein.`,
+              tier: 'tier_1_in_app',
+            });
+          }
+        }}
       />
 
-      {/* In-App Skydive Overlay */}
+      {fallbackToast && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-4 z-50 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 shadow-lg"
+        >
+          {fallbackToast}
+        </div>
+      )}
+
+      {voiceListening && (
+        <>
+          <div data-testid="sarthi-listening-border" className="sarthi-listening-border" aria-hidden="true" />
+          <div className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-[61] inline-flex items-center gap-2 rounded-full border border-blue-400/45 bg-blue-500/15 px-3.5 py-1 text-xs font-semibold text-blue-800 backdrop-blur-md shadow-sm dark:text-blue-200">
+            <span className="h-2 w-2 rounded-full bg-blue-500 animate-ping" />
+            Sarthi sun raha hai — ab bolein...
+          </div>
+        </>
+      )}
+
+      {/* In-App Virtual Cursor + Skydive Overlay */}
+      <VirtualCursor
+        cursor={cursorState}
+        onAnimationArrived={handleCursorArrived}
+        onConfirmApproval={handleCursorConfirm}
+        onCancelApproval={handleCursorCancel}
+        onKillSwitch={handleCursorKillSwitch}
+      />
       <SkydiveOverlay
         spotlights={overlay.spotlights}
         approvalRequest={overlay.approvalRequest}

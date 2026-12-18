@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FiBookOpen, FiCommand, FiPrinter, FiShoppingBag, FiUserPlus } from 'react-icons/fi';
 import { useApi } from '../hooks/useApi';
 
-type ShopTab = 'billing' | 'customers' | 'daybook';
+type ShopTab = 'billing' | 'customers' | 'daybook' | 'khata';
 
 export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: boolean; onNavigateScreen?: (s: string) => void }> = ({
   activeTable,
@@ -10,7 +10,7 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
   onNavigateScreen,
 }) => {
   const { request } = useApi();
-  const [tab, setTab] = useState<ShopTab>('billing');
+  const [tab, setTab] = useState<ShopTab>('khata');
   const [fontScale, setFontScale] = useState<'normal' | 'large'>('normal');
   const [quickCmd, setQuickCmd] = useState('');
   const [cmdResult, setCmdResult] = useState<string | null>(null);
@@ -46,16 +46,27 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
     is_closed: boolean;
     entries: Array<{ id: number; direction: string; amount: number; mode: string; category: string; note: string }>;
   } | null>(null);
+
+  // Khata / Udhaar state (for form.khata_add)
+  const [khataCust, setKhataCust] = useState('');
+  const [khataItem, setKhataItem] = useState('Udhaar / General');
+  const [khataQty] = useState('1');
+  const [khataAmt, setKhataAmt] = useState('');
+  const [khataAction, setKhataAction] = useState<'udhaar_debit' | 'payment_credit'>('udhaar_debit');
+  const [khataEntries, setKhataEntries] = useState<Array<{ id: number; customer: string; item: string; amount: number; action: string; timestamp?: string }>>([]);
+
   const [status, setStatus] = useState<string | null>(null);
 
   const loadShopData = async () => {
     try {
-      const [cRes, dRes] = await Promise.all([
+      const [cRes, dRes, kRes] = await Promise.all([
         request<{ customers: typeof customers }>('get', '/api/customers'),
         request<typeof daySummary>('get', '/api/daybook/summary'),
+        request<{ entries: typeof khataEntries }>('get', '/api/khata/entries'),
       ]);
       setCustomers(cRes.customers || []);
       setDaySummary(dRes);
+      setKhataEntries(kRes.entries || []);
     } catch {
       // ignore initial offline race
     }
@@ -73,18 +84,139 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
         cmdInputRef.current?.focus();
       } else if (e.altKey && e.key === '1') {
         e.preventDefault();
-        setTab('billing');
+        if (onNavigateScreen) onNavigateScreen('billing');
+        else setTab('billing');
       } else if (e.altKey && e.key === '2') {
         e.preventDefault();
         setTab('customers');
       } else if (e.altKey && e.key === '3') {
         e.preventDefault();
         setTab('daybook');
+      } else if (e.altKey && e.key === '4') {
+        e.preventDefault();
+        setTab('khata');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Sarthi Hands-Free DOM Action Events (tab switch, prefill, confirmed commit)
+  useEffect(() => {
+    const onTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, unknown>>).detail || {};
+      const t = String(detail.tab || '');
+      if (t === 'billing' || t === 'customers' || t === 'daybook' || t === 'khata') {
+        setTab(t);
+      }
+      if (t === 'billing' && typeof detail.raw_text === 'string') {
+        setBillText(detail.raw_text);
+      } else if (t === 'customers') {
+        if (typeof detail.customer === 'string') setCustName(detail.customer);
+        if (typeof detail.mobile === 'string') setCustMobile(detail.mobile);
+      } else if (t === 'daybook') {
+        if (detail.direction === 'in' || detail.direction === 'out') setDayDir(detail.direction);
+        if (typeof detail.amount === 'number' && detail.amount > 0) setDayAmt(String(detail.amount));
+        if (typeof detail.note === 'string') setDayNote(detail.note);
+      }
+    };
+    const onKhataPrefill = (ev: Event) => {
+      const d = (ev as CustomEvent<Record<string, unknown>>).detail || {};
+      setTab('khata');
+      if (typeof d.customer === 'string') setKhataCust(d.customer);
+      if (typeof d.amount === 'number' && d.amount > 0) setKhataAmt(String(d.amount));
+      else if (typeof d.amount === 'string') setKhataAmt(d.amount);
+      if (d.entry_type === 'credit' || d.entry_type === 'payment_credit' || d.entry_type === 'udhaar_credit') setKhataAction('payment_credit');
+      else setKhataAction('udhaar_debit');
+      if (typeof d.note === 'string') setKhataItem(d.note.trim().slice(0, 80));
+      setStatus('Khata form pre-filled! Koi change ho toh bolein, ya "Confirm kar do" / [Enter] bolein.');
+    };
+    const onKhataPatch = (ev: Event) => {
+      const d = (ev as CustomEvent<Record<string, unknown>>).detail || {};
+      setTab('khata');
+      const changed: string[] = [];
+      if (typeof d.customer === 'string' && d.customer.trim()) {
+        setKhataCust(d.customer.trim());
+        changed.push(`Naam: ${d.customer.trim()}`);
+      }
+      if (typeof d.amount === 'number' && d.amount > 0) {
+        setKhataAmt(String(d.amount));
+        changed.push(`Amount: ₹${d.amount}`);
+      }
+      if (d.entry_type === 'credit' || d.entry_type === 'payment_credit' || d.entry_type === 'udhaar_credit') {
+        setKhataAction('payment_credit');
+        changed.push('Type: Jama / Credit (Lena)');
+      } else if (d.entry_type === 'debit' || d.entry_type === 'udhaar_debit') {
+        setKhataAction('udhaar_debit');
+        changed.push('Type: Udhaar / Debit (Dena)');
+      }
+      if (typeof d.note === 'string' && d.note.trim()) {
+        setKhataItem(d.note.trim().slice(0, 80));
+        changed.push(`Description: ${d.note.trim()}`);
+      }
+      if (typeof d.replace_from === 'string' && typeof d.replace_to === 'string' && d.replace_from.trim()) {
+        const fromL = d.replace_from.trim().toLowerCase();
+        const toVal = d.replace_to.trim();
+        const curCust = khataCust.trim();
+        if (curCust && (curCust.toLowerCase().includes(fromL) || curCust.toLowerCase().slice(0, 3) === fromL.slice(0, 3))) {
+          setKhataCust(toVal);
+          changed.push(`Naam: ${curCust} -> ${toVal}`);
+        } else if (khataItem.toLowerCase().includes(fromL)) {
+          setKhataItem((prev) => prev.replace(new RegExp(fromL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), toVal));
+          changed.push(`Description: ${toVal}`);
+        } else if (!curCust) {
+          setKhataCust(toVal);
+          changed.push(`Naam: ${toVal}`);
+        }
+      }
+      if (changed.length > 0) {
+        setStatus(`Draft updated (${changed.join(' · ')}) — Save ke liye "Confirm kar do" ya [Enter] bolein.`);
+      }
+    };
+    const onKhataSubmit = async (ev: Event) => {
+      const d = (ev as CustomEvent<Record<string, unknown>>).detail || {};
+      const cust = String(d.customer ?? khataCust).trim();
+      const amtNum = Number(d.amount ?? khataAmt);
+      const act = (d.entry_type === 'credit' || d.entry_type === 'payment_credit' || d.entry_type === 'udhaar_credit' || khataAction === 'payment_credit')
+        ? 'payment_credit'
+        : 'udhaar_debit';
+      const rawNote = String(d.note ?? khataItem ?? '').trim();
+      const itemText = (rawNote || 'General Udhaar').slice(0, 80);
+      if (!cust || !Number.isFinite(amtNum) || amtNum <= 0) {
+        setStatus('Customer name aur valid amount bharein.');
+        return;
+      }
+      try {
+        await request('post', '/api/khata/commit', {
+          customer: cust,
+          item: itemText,
+          quantity: Number(khataQty) || 1,
+          unit: 'unit',
+          action: act,
+          amount: amtNum,
+          confirmed: true,
+          idempotency_key: `khata-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        });
+        setStatus(`Khata saved (SQLite WAL): ${cust} — ₹${amtNum} (${act})`);
+        setKhataCust('');
+        setKhataAmt('');
+        setKhataItem('');
+        await loadShopData();
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : 'Khata save error');
+      }
+    };
+    window.addEventListener('sarthi:shop-tab', onTab);
+    window.addEventListener('sarthi:khata-prefill', onKhataPrefill);
+    window.addEventListener('sarthi:khata-patch', onKhataPatch);
+    window.addEventListener('sarthi:khata-submit', onKhataSubmit);
+    return () => {
+      window.removeEventListener('sarthi:shop-tab', onTab);
+      window.removeEventListener('sarthi:khata-prefill', onKhataPrefill);
+      window.removeEventListener('sarthi:khata-patch', onKhataPatch);
+      window.removeEventListener('sarthi:khata-submit', onKhataSubmit);
+    };
+  }, [khataCust, khataAmt, khataAction, khataItem, khataQty]);
 
   const runQuickCommand = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,6 +301,33 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
     }
   };
 
+  const handleCommitKhata = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const amtNum = Number(khataAmt);
+    if (!khataCust.trim() || !Number.isFinite(amtNum) || amtNum <= 0) {
+      setStatus('Customer name aur sahi amount (₹ > 0) bharein.');
+      return;
+    }
+    try {
+      await request('post', '/api/khata/commit', {
+        customer: khataCust.trim(),
+        item: khataItem.trim() || 'Udhaar / General',
+        quantity: Number(khataQty) || 1,
+        unit: 'unit',
+        action: khataAction,
+        amount: amtNum,
+        confirmed: true,
+        idempotency_key: `khata-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      });
+      setStatus(`Khata entry saved: ${khataCust.trim()} ₹${amtNum}`);
+      setKhataCust('');
+      setKhataAmt('');
+      await loadShopData();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Khata save error');
+    }
+  };
+
   return (
     <div className={`space-y-4 ${fontScale === 'large' ? 'text-base' : 'text-sm'}`}>
       {/* Quick Command Bar (F1 Keyboard-First) */}
@@ -198,8 +357,8 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
       {status && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{status}</div>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setTab('billing')} className={tab === 'billing' ? 'btn-primary text-xs' : 'btn-secondary text-xs'}>
-          <FiShoppingBag className="mr-1 inline" /> Billing (Alt+1)
+        <button type="button" onClick={() => setTab('khata')} className={tab === 'khata' ? 'btn-primary text-xs' : 'btn-secondary text-xs'}>
+          <FiBookOpen className="mr-1 inline" /> Khata / Udhaar (Alt+4)
         </button>
         <button type="button" onClick={() => setTab('customers')} className={tab === 'customers' ? 'btn-primary text-xs' : 'btn-secondary text-xs'}>
           <FiUserPlus className="mr-1 inline" /> Customers (Alt+2)
@@ -207,6 +366,11 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
         <button type="button" onClick={() => setTab('daybook')} className={tab === 'daybook' ? 'btn-primary text-xs' : 'btn-secondary text-xs'}>
           <FiBookOpen className="mr-1 inline" /> Daybook (Alt+3)
         </button>
+        {onNavigateScreen && (
+          <button type="button" onClick={() => onNavigateScreen('billing')} className="btn-secondary text-xs">
+            <FiShoppingBag className="mr-1 inline" /> Open Billing POS (Alt+1)
+          </button>
+        )}
       </div>
 
       {tab === 'billing' && (
@@ -246,7 +410,12 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
                   {!submissionMode && <option value="80mm">80 mm</option>}
                   <option value="a4">A4 (PDF)</option>
                 </select>
-                <button type="button" onClick={handlePrintPreview} className="btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs">
+                <button
+                  type="button"
+                  data-sarthi-id="btn.print_bill"
+                  onClick={handlePrintPreview}
+                  className="btn-secondary inline-flex items-center gap-1 px-3 py-2 text-xs"
+                >
                   <FiPrinter /> Print Preview ({lastInvoice})
                 </button>
               </>
@@ -314,6 +483,91 @@ export const ShopOperations: React.FC<{ activeTable?: string; submissionMode?: b
               Save Entry
             </button>
           </div>
+        </section>
+      )}
+
+      {tab === 'khata' && (
+        <section className="glass-card space-y-3 rounded-2xl p-5" data-sarthi-id="form.khata_add">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold">Customer Khata / Udhaar Register (SQLite WAL)</h3>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Edit via voice: &ldquo;Uske baare mein likho chini&rdquo;, &ldquo;Credit kar do&rdquo;, &ldquo;Naam Ramesh kar do&rdquo;
+            </span>
+          </div>
+          <form onSubmit={(e) => void handleCommitKhata(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-3">
+              <input
+                id="khata-cust-field"
+                data-testid="khata-customer-input"
+                value={khataCust}
+                onChange={(e) => setKhataCust(e.target.value)}
+                placeholder="e.g. Sharma ji"
+                className="input-field"
+              />
+              <label htmlFor="khata-cust-field" className="mt-1 block px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Name / Naam
+              </label>
+            </div>
+            <div className="lg:col-span-2">
+              <input
+                id="khata-amt-field"
+                data-testid="khata-amount-input"
+                type="number"
+                min="1"
+                step="any"
+                value={khataAmt}
+                onChange={(e) => setKhataAmt(e.target.value)}
+                placeholder="e.g. 500"
+                className="input-field"
+              />
+              <label htmlFor="khata-amt-field" className="mt-1 block px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Amount ₹ / Raashi
+              </label>
+            </div>
+            <div className="lg:col-span-3">
+              <select
+                id="khata-type-field"
+                data-testid="khata-action-select"
+                value={khataAction}
+                onChange={(e) => setKhataAction(e.target.value as 'udhaar_debit' | 'payment_credit')}
+                className="input-field"
+              >
+                <option value="udhaar_debit">Udhaar Dena (Debit)</option>
+                <option value="payment_credit">Jama / Lena (Credit)</option>
+              </select>
+              <label htmlFor="khata-type-field" className="mt-1 block px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Lena / Dena (Credit / Debit)
+              </label>
+            </div>
+            <div className="lg:col-span-2">
+              <input
+                id="khata-desc-field"
+                data-testid="khata-note-input"
+                value={khataItem}
+                onChange={(e) => setKhataItem(e.target.value)}
+                placeholder="e.g. 2 kilo chini, tel..."
+                className="input-field"
+              />
+              <label htmlFor="khata-desc-field" className="mt-1 block px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Uske Baare Mein / Description
+              </label>
+            </div>
+            <div className="lg:col-span-2">
+              <button type="submit" data-testid="khata-submit-btn" className="btn-primary w-full px-3 py-2.5 text-xs">
+                Save Khata
+              </button>
+            </div>
+          </form>
+          {khataEntries.length > 0 && (
+            <ul className="space-y-1 text-xs pt-2">
+              {khataEntries.slice(0, 8).map((k) => (
+                <li key={k.id} className="flex justify-between border-b border-slate-200/60 dark:border-slate-800 py-1">
+                  <span>{k.customer} — {k.item}</span>
+                  <span className="font-mono font-semibold">₹{k.amount} ({k.action})</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </div>

@@ -13,7 +13,7 @@ import {
   FiTrendingUp,
   FiUploadCloud,
 } from 'react-icons/fi';
-import { ImportHealthReport, MLAlertsResponse, MLPricingResponse } from '../../hooks/useApi';
+import { DashboardSummaryResponse, ImportHealthReport, MLAlertsResponse, MLPricingResponse } from '../../hooks/useApi';
 
 export interface ColumnInfo {
   name: string;
@@ -76,6 +76,8 @@ export interface DashboardProps {
   onRunUdhaar?: () => Promise<void>;
   isStaff?: boolean;
   submissionMode?: boolean;
+  dashboardSummary?: DashboardSummaryResponse | null;
+  onQuickNavigate?: (target: 'billing' | 'khata' | 'daybook' | 'insights') => void;
 }
 
 const SAMPLE_LABELS: Record<string, string> = {
@@ -136,6 +138,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onRunUdhaar,
   isStaff = false,
   submissionMode = true,
+  dashboardSummary,
+  onQuickNavigate,
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [chartOverride, setChartOverride] = useState<'auto' | 'bar' | 'line' | 'pie'>('auto');
@@ -205,7 +209,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
-      {(activeView === 'dashboard' || activeView === 'data') && (
+      {activeView === 'data' && (
         <section className="glass-card rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -464,12 +468,172 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </section>
         )}
 
-      {(activeView === 'dashboard' || activeView === 'insights') && (
-        <section className="glass-card rounded-2xl p-5 space-y-4">
+      {activeView === 'dashboard' && (
+        <div className="space-y-4" data-sarthi-id="section.dashboard_kpis">
+          <section className="glass-card rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Aaj ki Dukaan — Daily Shop Command Center</h2>
+                <p className="text-xs text-slate-500">
+                  Today&apos;s live counter numbers, urgent stock &amp; udhaar alerts, and fast counter shortcuts
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('billing')}
+                  className="btn-primary py-1.5 px-3 text-xs"
+                >
+                  + New Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('khata')}
+                  className="btn-secondary py-1.5 px-3 text-xs"
+                >
+                  + Add Udhaar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('daybook')}
+                  className="btn-secondary py-1.5 px-3 text-xs"
+                >
+                  + Log Expense
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('insights')}
+                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                >
+                  Vyapaar Analysis (Charts &amp; Q&amp;A) →
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="kpi-card">
+                <div className="text-xs text-slate-500">Today&apos;s Sales (Aaj ki Bikri)</div>
+                <div className="text-2xl font-bold mt-2 text-blue-700">
+                  {dashboardSummary?.todays_sales_formatted ?? '₹0.00'}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  {dashboardSummary?.todays_bills_count ?? 0} bills saved today
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div className="text-xs text-slate-500">Cash in Galla</div>
+                <div className="text-2xl font-bold mt-2 text-emerald-700">
+                  {dashboardSummary?.cash_in_galla_formatted ?? '₹0.00'}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Today&apos;s Daybook closing balance</div>
+              </div>
+              <div className="kpi-card">
+                <div className="text-xs text-slate-500">Total Pending Udhaar</div>
+                <div className="text-2xl font-bold mt-2 text-amber-700">
+                  {dashboardSummary?.pending_udhaar_formatted ?? '₹0.00'}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Net customer credit receivable</div>
+              </div>
+              <div className="kpi-card">
+                <div className="text-xs text-slate-500">Critical Low-Stock Items</div>
+                <div className="text-2xl font-bold mt-2 text-red-600">
+                  {dashboardSummary?.critical_low_stock_count ?? alertsData?.counts?.critical ?? 0}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Needs urgent reorder check</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="glass-card rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <FiAlertTriangle className="text-amber-500" />
+                  Urgent Action Alerts (Stock &amp; Overdue Udhaar)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('khata')}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Open Khata / WhatsApp →
+                </button>
+              </div>
+              {alertsData && alertsData.alerts.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {alertsData.alerts.slice(0, 6).map((a, idx) => (
+                    <div
+                      key={`${a.title}-${idx}`}
+                      className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between font-semibold text-slate-800">
+                        <span>{a.title}</span>
+                        <span className="uppercase text-[10px] px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">
+                          {a.severity}
+                        </span>
+                      </div>
+                      <p className="text-slate-600 mt-1">{a.detail}</p>
+                      {a.kyun && <p className="text-[11px] font-medium text-blue-700 mt-0.5">Kyun? {a.kyun}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 py-6 text-center">
+                  No urgent stock or payment alerts right now.
+                </div>
+              )}
+            </div>
+
+            <div className="glass-card rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Recent Today&apos;s Activity &amp; Bills</h3>
+                <button
+                  type="button"
+                  onClick={() => onQuickNavigate?.('billing')}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Open Billing →
+                </button>
+              </div>
+              {dashboardSummary && dashboardSummary.recent_activity.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {dashboardSummary.recent_activity.map((act, idx) => (
+                    <div
+                      key={`${act.title}-${idx}`}
+                      className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/75 px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-800">{act.title}</div>
+                        <div className="text-[11px] text-slate-500">{act.subtitle}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold text-slate-900">{act.amount_formatted}</div>
+                        <div className="text-[10px] uppercase text-slate-400">{act.type}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 py-6 text-center">
+                  Abhi tak aaj ka koi bill ya khata activity nahi hai. &quot;+ New Bill&quot; se shuru karein!
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeView === 'insights' && (
+        <section className="glass-card rounded-2xl p-5 space-y-4" data-sarthi-id="section.insights_charts">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FiBarChart2 className="text-brand-500" />
-              <h2 className="text-base font-semibold">Ask Your Business Data (English or Hinglish)</h2>
+              <div>
+                <h2 className="text-base font-semibold">Vyapaar Analysis — Charts, Trends &amp; Hinglish Q&amp;A</h2>
+                <p className="text-[11px] text-slate-500">
+                  Deep sales trends, category breakdown, GST summary &amp; verified SQLGlot business queries
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -488,6 +652,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button
                 type="button"
                 data-agent-id="export-pdf"
+                data-sarthi-id="btn.export_pdf"
                 disabled={displayRows.length === 0 || loading}
                 onClick={() => void onExport('pdf')}
                 className="btn-secondary py-1.5 px-3 text-xs"
@@ -498,6 +663,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button
                 type="button"
                 data-agent-id="export-excel"
+                data-sarthi-id="btn.export_excel"
                 disabled={displayRows.length === 0 || loading}
                 onClick={() => void onExport('xlsx')}
                 className="btn-secondary py-1.5 px-3 text-xs"
@@ -508,6 +674,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button
                 type="button"
                 data-agent-id="export-csv"
+                data-sarthi-id="btn.export_csv"
                 disabled={displayRows.length === 0 || loading}
                 onClick={() => void onExport('csv')}
                 className="btn-secondary py-1.5 px-3 text-xs"
@@ -528,6 +695,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <input
               type="text"
               data-agent-id="nl-query-input"
+              data-sarthi-id="input.ask_business"
               value={question}
               onChange={(e) => onQuestionChange(e.target.value)}
               placeholder="e.g., Top selling products, Low stock alerts, Kul bikri by category..."
@@ -722,18 +890,93 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {(insights.length > 0 || (hasQueryResult && queryRows.length === 0)) && (
             <div
               data-agent-id="inline-direct-answer"
-              className="animate-blur-reveal rounded-xl border border-blue-200 bg-blue-50/80 backdrop-blur-md p-3.5 text-xs font-medium text-blue-950 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-100"
+              className="animate-blur-reveal rounded-xl border border-blue-200 bg-blue-50/85 backdrop-blur-md p-4 text-xs text-blue-950 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-100 space-y-2.5"
             >
-              <span className="font-bold uppercase tracking-wide text-[10px] text-blue-700 dark:text-brand-300 mr-2">
-                Answer:
-              </span>
-              {queryRows.length === 0 && hasQueryResult
-                ? 'No matching records found (0 rows) for this query.'
-                : insights[0].replace(/\*\*/g, '')}
-              {queryRows.length > 0 && (
-                <span className="ml-2 text-[11px] opacity-75">
-                  ({queryRows.length} items)
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-medium">
+                  <span className="font-bold uppercase tracking-wide text-[10px] text-blue-700 dark:text-brand-300 mr-2">
+                    Saral Jawab (Simple Answer):
+                  </span>
+                  {queryRows.length === 0 && hasQueryResult
+                    ? 'No matching records found (0 rows) for this query.'
+                    : insights[0].replace(/\*\*/g, '')}
+                </div>
+                {(activeView === 'insights' || activeView === 'data') && displayRows.length > 0 && (
+                  <span className="text-[11px] font-semibold text-blue-700 dark:text-brand-300">
+                    {displayRows.length <= 5
+                      ? `All ${displayRows.length} items shown below`
+                      : `Top 5 of ${displayRows.length} items (scroll down for full table)`}
+                  </span>
+                )}
+              </div>
+
+              {(activeView === 'insights' || activeView === 'data') && displayRows.length > 0 && (
+                <div data-testid="shopkeeper-numbered-results" className="grid grid-cols-1 gap-1.5 pt-1">
+                  {displayRows.slice(0, 5).map((row, idx) => {
+                    const keys = Object.keys(row).filter(
+                      (k) => !isStaff || !/cost|profit|margin/i.test(k)
+                    );
+                    const labelKey =
+                      keys.find((k) =>
+                        /product_name|product|item|customer_name|customer|category|month|slab|store/i.test(k)
+                      ) ||
+                      keys.find((k) => typeof row[k] === 'string') ||
+                      keys[0];
+                    const salesPriority = ['total_sales', 'predicted_sales', 'total_amount', 'sales', 'revenue', 'due_amount'];
+                    const salesKey = salesPriority
+                      .map((p) => keys.find((k) => k.toLowerCase() === p))
+                      .find((k): k is string => Boolean(k));
+                    const unitsKey = keys.find((k) =>
+                      /^(units_sold|total_units|predicted_units|quantity|qty)$/i.test(k)
+                    );
+                    const priceKey = keys.find((k) => /^(unit_price|price|selling_price)$/i.test(k));
+                    const stockKey = keys.find((k) => /^(current_stock|stock_qty|stock)$/i.test(k));
+
+                    const metricParts: string[] = [];
+                    if (salesKey && row[salesKey] !== null && row[salesKey] !== undefined) {
+                      const n = Number(row[salesKey]);
+                      metricParts.push(
+                        `Sales: ${Number.isFinite(n) ? `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : String(row[salesKey])}`
+                      );
+                    }
+                    if (unitsKey && row[unitsKey] !== null && row[unitsKey] !== undefined) {
+                      metricParts.push(`${row[unitsKey]} units`);
+                    }
+                    if (priceKey && row[priceKey] !== null && row[priceKey] !== undefined) {
+                      metricParts.push(`Rate: ₹${row[priceKey]}`);
+                    }
+                    if (stockKey && row[stockKey] !== null && row[stockKey] !== undefined) {
+                      metricParts.push(`Stock: ${row[stockKey]}`);
+                    }
+                    if (metricParts.length === 0) {
+                      keys
+                        .filter((k) => k !== labelKey)
+                        .slice(0, 3)
+                        .forEach((k) => {
+                          if (row[k] !== null && row[k] !== undefined && String(row[k]) !== '') {
+                            metricParts.push(`${k.replace(/_/g, ' ')}: ${String(row[k])}`);
+                          }
+                        });
+                    }
+
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/70 bg-white/85 px-3 py-2 text-xs shadow-sm dark:border-blue-500/30 dark:bg-surface-900/70"
+                      >
+                        <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
+                          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
+                            {idx + 1}
+                          </span>
+                          <span>{labelKey ? String(row[labelKey] ?? '—') : `Item ${idx + 1}`}</span>
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          {metricParts.join(' · ')}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
@@ -749,7 +992,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {loading && activeView !== 'data' && (
+      {loading && activeView === 'insights' && (
         <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Loading skeleton">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="glass-card rounded-2xl p-5 space-y-3 animate-pulse">
@@ -770,9 +1013,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {!loading && kpiCards.length > 0 && activeView !== 'data' && (
+      {!loading && kpiCards.length > 0 && activeView === 'insights' && (
         <section className={`grid grid-cols-1 sm:grid-cols-2 ${kpiCards.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-4`}>
-          {kpiCards.map((kpi, idx) => (
+          {kpiCards.filter((kpi) => !isStaff || !/margin|profit|cost/i.test(kpi.title)).map((kpi, idx) => (
             <div
               key={kpi.id}
               data-agent-id="kpi-card"
@@ -804,7 +1047,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {activeView !== 'data' && (effectiveChartOption || insights.length > 0) && (
+      {activeView === 'insights' && (effectiveChartOption || insights.length > 0) && (
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="chart-container lg:col-span-2">
             <h3 className="text-sm font-semibold mb-3">Visual Analytics</h3>
@@ -850,7 +1093,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {!submissionMode && activeView !== 'data' && pricingData && pricingData.suggestions.length > 0 && (
+      {!submissionMode && activeView === 'insights' && pricingData && pricingData.suggestions.length > 0 && (
         <section className="glass-card rounded-2xl p-5 space-y-3" data-agent-id="pricing-optimizer-panel">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold flex items-center gap-2">
@@ -930,7 +1173,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {hasQueryResult && queryRows.length === 0 && (
+      {(activeView === 'insights' || activeView === 'data') && hasQueryResult && queryRows.length === 0 && (
         <section className="glass-card rounded-2xl p-5 text-xs text-slate-600 dark:text-surface-400" data-agent-id="table-preview">
           Query Results (0 rows) — No records matched your filter.
           {healthReport && healthReport.warnings.length > 0 && (
@@ -945,7 +1188,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      {displayRows.length > 0 && (
+      {(activeView === 'insights' || activeView === 'data') && displayRows.length > 0 && (
         <section className="glass-card rounded-2xl p-5 overflow-hidden" data-agent-id="table-preview">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold">

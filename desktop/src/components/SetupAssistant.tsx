@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FiCpu, FiDownload, FiHardDrive, FiKey, FiMic, FiMicOff, FiRefreshCw, FiShield, FiSmartphone, FiX } from 'react-icons/fi';
-import { useApi } from '../hooks/useApi';
+import { useAiConfig, useApi } from '../hooks/useApi';
 
 export interface CapabilitiesSnapshot {
   hardware: {
@@ -47,6 +47,8 @@ export interface CapabilitiesSnapshot {
     mode_choice?: string;
     data_source_choice?: string;
   };
+  owner_switches?: Record<string, boolean>;
+  wake_word_active?: boolean;
 }
 
 interface SetupAssistantProps {
@@ -55,12 +57,23 @@ interface SetupAssistantProps {
   onCapabilitiesUpdated?: (snap: CapabilitiesSnapshot) => void;
 }
 
-export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode = true, onClose, onCapabilitiesUpdated }) => {
+export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?: () => void }> = ({
+  submissionMode = true,
+  onClose,
+  onCapabilitiesUpdated,
+  onAiConfigUpdated,
+}) => {
   const { request, client } = useApi();
+  const { getAiConfig, setAiConfig } = useAiConfig();
+  const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
+  const [geminiKeyInput, setGeminiKeyInput] = useState('');
+  const [maskedKey, setMaskedKey] = useState('');
+  const [hasKey, setHasKey] = useState(false);
   const [snap, setSnap] = useState<CapabilitiesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [language, setLanguage] = useState('hinglish');
   const [modeChoice, setModeChoice] = useState<'keyboard' | 'voice' | 'all'>('keyboard');
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [dataSourceChoice, setDataSourceChoice] = useState<'fresh' | 'import' | 'demo'>('demo');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [licenseInput, setLicenseInput] = useState('');
@@ -77,6 +90,52 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
     qr_svg?: string;
     firewall_note?: string;
   }>({});
+
+  useEffect(() => {
+    void getAiConfig()
+      .then((cfg) => {
+        setAiProvider(cfg.effective_provider || cfg.ai_provider || 'local');
+        setHasKey(Boolean(cfg.has_key));
+        setMaskedKey(cfg.masked_key || '');
+      })
+      .catch(() => {});
+  }, [getAiConfig]);
+
+  const handleSaveAiConfig = async (provider: 'local' | 'gemini', clearKey = false) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const api = (window as unknown as { dukaanAPI?: { setAiKey?: (k: string) => Promise<unknown> } }).dukaanAPI;
+      if (clearKey) {
+        if (api?.setAiKey) await api.setAiKey('');
+        const res = await setAiConfig({ ai_provider: 'local', clear_key: true });
+        setAiProvider(res.effective_provider);
+        setHasKey(res.has_key);
+        setMaskedKey(res.masked_key);
+        setGeminiKeyInput('');
+        setStatusMsg('Gemini key cleared. Switched to Local Offline mode.');
+      } else {
+        const payload: { ai_provider: 'local' | 'gemini'; api_key?: string } = { ai_provider: provider };
+        if (geminiKeyInput.trim()) {
+          payload.api_key = geminiKeyInput.trim();
+          if (api?.setAiKey) await api.setAiKey(geminiKeyInput.trim());
+        }
+        const res = await setAiConfig(payload);
+        setAiProvider(res.effective_provider);
+        setHasKey(res.has_key);
+        setMaskedKey(res.masked_key);
+        setGeminiKeyInput('');
+        setStatusMsg(
+          res.effective_provider === 'gemini'
+            ? 'Gemini AI enabled (BYOK). Safe fallback to Local Offline stays active.'
+            : 'Local Offline mode saved (0 cloud calls).'
+        );
+      }
+      onAiConfigUpdated?.();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const loadCaps = async () => {
     setLoading(true);
@@ -99,6 +158,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
       } else {
         setModeChoice(res.resolved.effective_features.voice_pc ? 'voice' : 'keyboard');
       }
+      setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not check computer capabilities');
@@ -120,8 +180,10 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
         language,
         mode_choice: modeChoice,
         data_source_choice: dataSourceChoice,
+        wake_word_enabled: modeChoice === 'keyboard' ? false : wakeWordEnabled,
       });
       setSnap(res);
+      setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
       setStatusMsg('Settings saved! Computer profile & active features updated.');
       onCapabilitiesUpdated?.(res);
     } catch (err) {
@@ -139,10 +201,32 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
       });
       setSnap(res);
       setModeChoice(enable ? 'voice' : 'keyboard');
+      setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
       setStatusMsg(enable ? 'Voice mode enabled (lazy load on mic click).' : 'Voice switched OFF; memory freed.');
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle voice');
+    }
+  };
+
+  const handleToggleWakeWord = async (enable: boolean) => {
+    setErrorMsg(null);
+    try {
+      const res = await request<CapabilitiesSnapshot & { success: boolean }>('post', '/api/system/setup', {
+        completed: true,
+        wake_word_enabled: enable,
+      });
+      setSnap(res);
+      const saved = Boolean(res.owner_switches?.wake_word_enabled);
+      setWakeWordEnabled(saved);
+      setStatusMsg(
+        saved
+          ? 'Local "Sarthi" wake word ON! Bas "Sarthi" bolein -> neeli border light aur chime ke baad apna command bolein.'
+          : 'Local Wake Word switched OFF.'
+      );
+      onCapabilitiesUpdated?.(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle wake word');
     }
   };
 
@@ -298,6 +382,27 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
               >
                 {snap.resolved.effective_features.voice_pc ? <><FiMicOff className="h-3.5 w-3.5" /> Voice Off (Free RAM)</> : <><FiMic className="h-3.5 w-3.5" /> Try Voice On</>}
               </button>
+
+              <label className="mt-2.5 flex items-start gap-2 rounded-lg border border-blue-200/70 bg-white/70 p-2 text-[11px] dark:border-blue-800/60 dark:bg-slate-900/50">
+                <input
+                  type="checkbox"
+                  data-testid="wake-word-toggle"
+                  disabled={!snap.resolved.effective_features.voice_pc}
+                  checked={snap.resolved.effective_features.voice_pc && wakeWordEnabled}
+                  onChange={(e) => void handleToggleWakeWord(e.target.checked)}
+                  className="mt-0.5 rounded border-blue-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50"
+                />
+                <span>
+                  <strong className="block text-slate-800 dark:text-slate-100">
+                    Enable &quot;Sarthi&quot; Wake Word (Local Offline Voice)
+                  </strong>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {snap.resolved.effective_features.voice_pc
+                      ? 'Plus/Pro only (OFF by default). On karne ke baad sirf "Sarthi" bolein -> blue border light aayegi aur command sun kar auto-execute hoga.'
+                      : 'Lite mode: Keyboard-only + Virtual Cursor (Enable Plus/Pro Voice first).'}
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -431,6 +536,78 @@ export const SetupAssistant: React.FC<SetupAssistantProps> = ({ submissionMode =
 
           {statusMsg && <div className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">{statusMsg}</div>}
           {errorMsg && <div className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{errorMsg}</div>}
+
+          {/* Dual-Engine AI Switch: Local Offline (Default) vs Optional Gemini AI (BYOK) */}
+          <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 text-xs space-y-2.5 dark:border-blue-800/40 dark:bg-slate-900/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                <FiKey className="h-4 w-4 text-blue-600" />
+                <span>Connections &rarr; AI Engine (Local Offline Default vs. Optional Gemini BYOK)</span>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  aiProvider === 'gemini'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                Active: {aiProvider === 'gemini' ? 'Gemini AI' : 'Local Offline'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              Queries are sent to Google Gemini <strong>only while Gemini Mode is ON</strong>. All SQL reads still pass through SQLGlot AST guard, and bills/khata still require Approve confirmation.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSaveAiConfig('local')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+                  aiProvider === 'local'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                Local Offline (Default)
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveAiConfig('gemini')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+                  aiProvider === 'gemini'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                Gemini AI (BYOK)
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                data-testid="gemini-api-key-input"
+                value={geminiKeyInput}
+                onChange={(e) => setGeminiKeyInput(e.target.value)}
+                placeholder={hasKey ? `Saved: ${maskedKey} (enter new key to replace)` : 'Paste Gemini API key (AIza...)'}
+                className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => void handleSaveAiConfig('gemini')}
+                className="rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Save &amp; Enable Gemini
+              </button>
+              {hasKey && (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAiConfig('local', true)}
+                  className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Clear Key
+                </button>
+              )}
+            </div>
+          </div>
 
           {/* Phase 15 G2/G3: Phone as Microphone (Hidden in SUBMISSION_MODE=1) */}
           {!submissionMode && (

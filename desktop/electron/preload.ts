@@ -42,4 +42,10 @@ contextBridge.exposeInMainWorld('dukaanAPI', {
   openExternalSafe: (url: string): Promise<boolean> => {
     return ipcRenderer.invoke('app:open-external', url);
   },
+  getAiKey: (): Promise<string> => {
+    return ipcRenderer.invoke('ai:get-key');
+  },
+  setAiKey: (apiKey: string): Promise<{ saved: boolean; encrypted: boolean }> => {
+    return ipcRenderer.invoke('ai:set-key', apiKey);
+  },
 });

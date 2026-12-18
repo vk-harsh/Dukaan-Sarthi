@@ -7,19 +7,15 @@
       "passed": true
     },
     {
-      "step": "submission_mode_hidden_dashboard_and_auto_verified",
+      "step": "submission_mode_hidden_dashboard_verified",
       "passed": true
     },
     {
-      "step": "keyboard_check_stock_dashboard",
+      "step": "keyboard_check_stock_insights",
       "passed": true
     },
     {
       "step": "keyboard_samjhao_explanation",
-      "passed": true
-    },
-    {
-      "step": "keyboard_nav_shop_operations",
       "passed": true
     },
     {
@@ -28,6 +24,10 @@
     },
     {
       "step": "keyboard_bill_print_preview",
+      "passed": true
+    },
+    {
+      "step": "keyboard_nav_shop_operations",
       "passed": true
     },
     {
@@ -43,7 +43,35 @@
       "passed": true
     },
     {
-      "step": "keyboard_staff_role_redaction_verified",
+      "step": "handsfree_guide_no_click",
+      "passed": true
+    },
+    {
+      "step": "handsfree_approve_prefill_and_confirm",
+      "passed": true
+    },
+    {
+      "step": "auto_mode_persists_across_reload",
+      "passed": true
+    },
+    {
+      "step": "commands_cheatsheet_drawer_visible",
+      "passed": true
+    },
+    {
+      "step": "handsfree_auto_nav_downgrade_and_esc_kill",
+      "passed": true
+    },
+    {
+      "step": "handsfree_spoken_patch_and_confirm_kar_do",
+      "passed": true
+    },
+    {
+      "step": "handsfree_data_query_auto_shifts_to_insights",
+      "passed": true
+    },
+    {
+      "step": "keyboard_staff_role_redaction_and_handsfree_rbac_verified",
       "passed": true,
       "leaks_cost_or_profit": false
     }

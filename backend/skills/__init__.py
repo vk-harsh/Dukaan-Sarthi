@@ -323,8 +323,13 @@ class SkillRegistry:
             import numpy as np
             raw_b64 = params.get("audio_stream_chunk") or params.get("audio_base64", "")
             audio_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+            if len(audio_bytes) % 2 == 1:
+                audio_bytes = audio_bytes[:-1]
             audio_arr = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-            res = self.skills["voice_skill"].transcribe_audio(audio_arr, params.get("language", "auto"))
+            if params.get("wake_fast"):
+                res = self.skills["voice_skill"].spot_wake_word(audio_arr)
+            else:
+                res = self.skills["voice_skill"].transcribe_audio(audio_arr, params.get("language", "auto"))
             return self._serialize(res)
 
         if skill_name == SkillName.APPROVAL_GATE:

@@ -1,0 +1,260 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { SarthiActionStep } from '../../registry/actionRegistry';
+
+export interface VirtualCursorState {
+  active: boolean;
+  phase: 'idle' | 'animating' | 'guiding' | 'waiting_approval';
+  mode: 'guide' | 'approve' | 'handsfree';
+  downgradedFromAuto?: boolean;
+  targetId: string | null;
+  targetRect: { left: number; top: number; width: number; height: number } | null;
+  label: string;
+  hinglishLabel: string;
+  step?: SarthiActionStep;
+}
+
+interface VirtualCursorProps {
+  cursor: VirtualCursorState;
+  onAnimationArrived: () => void;
+  onConfirmApproval: () => void;
+  onCancelApproval: () => void;
+  onKillSwitch: (reason: 'double_esc' | 'mouse_move' | 'typing') => void;
+}
+
+export const VirtualCursor: React.FC<VirtualCursorProps> = ({
+  cursor,
+  onAnimationArrived,
+  onConfirmApproval,
+  onCancelApproval,
+  onKillSwitch,
+}) => {
+  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 320, y: 240 });
+  const posRef = useRef<{ x: number; y: number }>({ x: 320, y: 240 });
+  const rafRef = useRef<number | null>(null);
+  const lastEscTimeRef = useRef<number>(0);
+  const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
+
+  const arrivedCbRef = useRef(onAnimationArrived);
+  arrivedCbRef.current = onAnimationArrived;
+  const confirmCbRef = useRef(onConfirmApproval);
+  confirmCbRef.current = onConfirmApproval;
+  const cancelCbRef = useRef(onCancelApproval);
+  cancelCbRef.current = onCancelApproval;
+  const killCbRef = useRef(onKillSwitch);
+  killCbRef.current = onKillSwitch;
+
+  // Quadratic Bezier glide along (1-t)^2 P0 + 2(1-t)t P1 + t^2 P2
+  useEffect(() => {
+    if (!cursor.active || !cursor.targetRect || cursor.phase !== 'animating') {
+      return;
+    }
+    const start = { ...posRef.current };
+    const end = {
+      x: cursor.targetRect.left + cursor.targetRect.width / 2,
+      y: cursor.targetRect.top + cursor.targetRect.height / 2,
+    };
+    const midX = (start.x + end.x) / 2;
+    const midY = Math.min(start.y, end.y) - Math.min(90, Math.abs(end.x - start.x) * 0.25 + 24);
+    const durationMs = 340;
+    const startedAt = performance.now();
+
+    const tick = (now: number) => {
+      const rawT = Math.min(1, (now - startedAt) / durationMs);
+      // Smooth ease-out cubic
+      const t = 1 - Math.pow(1 - rawT, 3);
+      const omt = 1 - t;
+      const x = omt * omt * start.x + 2 * omt * t * midX + t * t * end.x;
+      const y = omt * omt * start.y + 2 * omt * t * midY + t * t * end.y;
+      posRef.current = { x, y };
+      setPos({ x, y });
+      if (rawT < 1) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        arrivedCbRef.current();
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [cursor.active, cursor.phase, cursor.targetRect]);
+
+  // Keyboard & Kill-switch handlers:
+  // - Double Esc (<650ms) aborts at any active stage.
+  // - Single Esc cancels pending Approve pill.
+  // - Enter confirms pending Approve pill.
+  // - Physical mouse move (>8px) during active animation aborts.
+  // - Typing in another input aborts active cursor animation/guide.
+  useEffect(() => {
+    if (!cursor.active) {
+      lastMouseRef.current = null;
+      return;
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const now = Date.now();
+        if (now - lastEscTimeRef.current <= 650) {
+          e.preventDefault();
+          lastEscTimeRef.current = 0;
+          killCbRef.current('double_esc');
+          return;
+        }
+        lastEscTimeRef.current = now;
+        if (cursor.phase === 'waiting_approval' || cursor.phase === 'guiding') {
+          e.preventDefault();
+          cancelCbRef.current();
+        }
+        return;
+      }
+
+      const activeEl = document.activeElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+      const activeTag = (activeEl?.tagName || '').toLowerCase();
+      const hasPendingInput =
+        (activeTag === 'input' || activeTag === 'textarea') && Boolean(activeEl && 'value' in activeEl && activeEl.value.trim().length > 0);
+      const isSelect = activeTag === 'select';
+      if (e.key === 'Enter' && cursor.phase === 'waiting_approval' && !hasPendingInput && !isSelect) {
+        e.preventDefault();
+        confirmCbRef.current();
+        return;
+      }
+
+      // Abort if user starts typing manually during cursor animation
+      if (cursor.phase === 'animating' && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        killCbRef.current('typing');
+      }
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (cursor.phase !== 'animating') {
+        return;
+      }
+      if (!lastMouseRef.current) {
+        lastMouseRef.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      const dx = Math.abs(e.clientX - lastMouseRef.current.x);
+      const dy = Math.abs(e.clientY - lastMouseRef.current.y);
+      if (dx > 8 || dy > 8) {
+        killCbRef.current('mouse_move');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('mousemove', onMouseMove, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('mousemove', onMouseMove, true);
+    };
+  }, [cursor.active, cursor.phase]);
+
+  if (!cursor.active || !cursor.targetRect) {
+    return null;
+  }
+
+  const rect = cursor.targetRect;
+  const tooltipTop = Math.min(window.innerHeight - 110, Math.max(12, rect.top + rect.height + 10));
+  const tooltipLeft = Math.min(window.innerWidth - 340, Math.max(12, rect.left));
+
+  return (
+    <div
+      data-testid="sarthi-virtual-cursor-layer"
+      data-phase={cursor.phase}
+      data-target={cursor.targetId || ''}
+      className="fixed inset-0 z-50 pointer-events-none select-none"
+    >
+      {/* Pulsing Target Highlight */}
+      <div
+        data-testid="sarthi-cursor-highlight"
+        style={{
+          left: rect.left - 4,
+          top: rect.top - 4,
+          width: rect.width + 8,
+          height: rect.height + 8,
+        }}
+        className={`fixed rounded-xl border-2 transition-all duration-200 ${
+          cursor.phase === 'waiting_approval'
+            ? 'border-amber-500 bg-amber-400/10 ring-4 ring-amber-400/30'
+            : 'border-blue-500 bg-blue-500/10 ring-4 ring-blue-400/30 animate-pulse'
+        }`}
+      />
+
+      {/* Animated SVG Virtual Cursor */}
+      <svg
+        data-testid="sarthi-virtual-cursor"
+        width="28"
+        height="28"
+        viewBox="0 0 28 28"
+        style={{
+          transform: `translate3d(${Math.round(pos.x - 4)}px, ${Math.round(pos.y - 3)}px, 0)`,
+        }}
+        className="fixed top-0 left-0 drop-shadow-md transition-none"
+      >
+        <path
+          d="M4 3 L22 13 L14 16 L11 24 Z"
+          fill={cursor.phase === 'waiting_approval' ? '#f59e0b' : '#2563eb'}
+          stroke="#ffffff"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+
+      {/* Guide Tooltip OR Compact Approve Confirmation Pill */}
+      <div
+        data-testid="sarthi-cursor-pill"
+        style={{ top: tooltipTop, left: tooltipLeft }}
+        className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-xs shadow-xl backdrop-blur-md dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
+      >
+        <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
+          <span>{cursor.hinglishLabel || cursor.label}</span>
+          {cursor.downgradedFromAuto && (
+            <span
+              data-testid="sarthi-auto-downgraded-badge"
+              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
+            >
+              Auto -&gt; Approve
+            </span>
+          )}
+        </div>
+
+        {cursor.phase === 'guiding' && (
+          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-blue-700 dark:text-blue-300">
+            <span>Guide Mode: Khud click karein (No auto-click)</span>
+            <button
+              type="button"
+              onClick={onCancelApproval}
+              className="rounded px-1.5 py-0.5 text-[10px] font-medium hover:bg-blue-50 dark:hover:bg-slate-800"
+            >
+              Dismiss [Esc]
+            </button>
+          </div>
+        )}
+
+        {cursor.phase === 'waiting_approval' && (
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="sarthi-confirm-btn"
+              onClick={onConfirmApproval}
+              className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              Confirm [Enter]
+            </button>
+            <button
+              type="button"
+              data-testid="sarthi-cancel-btn"
+              onClick={onCancelApproval}
+              className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Cancel [Esc]
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

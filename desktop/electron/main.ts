@@ -7,7 +7,7 @@
  *   4) Global Esc-Esc & >6px Mouse-Move Kill Switch
  */
 
-import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shell } from 'electron';
 import { ChildProcess, spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -102,21 +102,28 @@ async function startEmbeddedBackend(): Promise<void> {
       backendProcess = spawn(exePath, [], { env, windowsHide: true, stdio: 'ignore' });
       attachCrashHandler(backendProcess);
     }
-    return;
+  } else {
+    const repoRoot = path.resolve(__dirname, '..', '..');
+    const venvPython = path.join(repoRoot, 'backend', '.venv', 'Scripts', 'python.exe');
+    const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
+    const mainPy = path.join(repoRoot, 'backend', 'main.py');
+    if (fs.existsSync(mainPy)) {
+      backendProcess = spawn(pythonBin, [mainPy], {
+        cwd: path.join(repoRoot, 'backend'),
+        env,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      attachCrashHandler(backendProcess);
+    }
   }
 
-  const repoRoot = path.resolve(__dirname, '..', '..');
-  const venvPython = path.join(repoRoot, 'backend', '.venv', 'Scripts', 'python.exe');
-  const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
-  const mainPy = path.join(repoRoot, 'backend', 'main.py');
-  if (fs.existsSync(mainPy)) {
-    backendProcess = spawn(pythonBin, [mainPy], {
-      cwd: path.join(repoRoot, 'backend'),
-      env,
-      windowsHide: true,
-      stdio: 'ignore',
-    });
-    attachCrashHandler(backendProcess);
+  // Wait up to ~8s for embedded backend to bind so initial renderer requests don't hit ECONNREFUSED
+  for (let i = 0; i < 40; i++) {
+    if (await isBackendHealthy()) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 200));
   }
 }
 
@@ -161,11 +168,12 @@ function createMainWindow(): void {
   });
   hardenWebContents(mainWindow);
 
-  const target = getAppUrl();
+  const apiParam = `api_base=${encodeURIComponent(`http://127.0.0.1:${BACKEND_PORT}`)}`;
+  const target = getAppUrl(apiParam);
   if (target.startsWith('http')) {
     mainWindow.loadURL(target);
   } else {
-    mainWindow.loadFile(target);
+    mainWindow.loadFile(target, { query: { api_base: `http://127.0.0.1:${BACKEND_PORT}` } });
   }
 
   mainWindow.on('closed', () => {
@@ -204,11 +212,12 @@ function createOverlayWindow(): void {
   // Click-through by default so Skydive overlay never blocks normal desktop interaction
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
 
-  const target = getAppUrl('overlay=1');
+  const apiBase = `http://127.0.0.1:${BACKEND_PORT}`;
+  const target = getAppUrl(`overlay=1&api_base=${encodeURIComponent(apiBase)}`);
   if (target.startsWith('http')) {
     overlayWindow.loadURL(target);
   } else {
-    overlayWindow.loadFile(target, { query: { overlay: '1' } });
+    overlayWindow.loadFile(target, { query: { overlay: '1', api_base: apiBase } });
   }
 
   overlayWindow.on('closed', () => {
@@ -263,6 +272,36 @@ function registerIPC(): void {
       return true;
     }
     return false;
+  });
+
+  ipcMain.handle('ai:get-key', async () => {
+    try {
+      const keyFile = path.join(app.getPath('appData'), 'DukaanSarthi', 'gemini_key.enc');
+      if (!fs.existsSync(keyFile) || !safeStorage.isEncryptionAvailable()) {
+        return '';
+      }
+      const enc = fs.readFileSync(keyFile);
+      return safeStorage.decryptString(enc);
+    } catch {
+      return '';
+    }
+  });
+
+  ipcMain.handle('ai:set-key', async (_event, apiKey: string) => {
+    const dataDir = path.join(app.getPath('appData'), 'DukaanSarthi');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const keyFile = path.join(dataDir, 'gemini_key.enc');
+    const cleaned = typeof apiKey === 'string' ? apiKey.trim() : '';
+    if (!cleaned) {
+      if (fs.existsSync(keyFile)) fs.unlinkSync(keyFile);
+      return { saved: true, encrypted: true };
+    }
+    if (!safeStorage.isEncryptionAvailable()) {
+      return { saved: false, encrypted: false };
+    }
+    const enc = safeStorage.encryptString(cleaned);
+    fs.writeFileSync(keyFile, enc);
+    return { saved: true, encrypted: true };
   });
 
   ipcMain.on('overlay:set-interactive', (_event, interactive: boolean) => {

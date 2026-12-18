@@ -410,8 +410,10 @@ Rather than building separate codebases for weak and capable shop PCs, runtime c
 ### 7.1 Data Ingestion & Health Validator (`backend/bi_engine/ingest.py`)
 Tally and legacy counter spreadsheets commonly arrive with header banners occupying rows 1-5, UTF-8 byte-order marks, Windows-1252 encoded symbols, Indian currency prefixes (`Rs.`, Rupee signs), commas in numeric quantities, mixed `DD/MM/YYYY` strings, or Excel integer serial dates. `ingest.py` automatically detects header offsets, normalizes column names cleanly into canonical SQL identifiers, coerces monetary numbers deterministically, and outputs a structured **Data Health Report** (duplicate invoices, negative stock SKU rows, missing unit/cost price entries, bad dates) before registering the analytical table inside DuckDB.
 
-### 7.2 Hinglish NL-to-SQL Parser & SQLGlot AST Firewall (`backend/bi_engine/`)
+### 7.2 Hinglish NL-to-SQL Parser, Spoken Kirana Lexicon & SQLGlot AST Firewall (`backend/bi_engine/`)
 Rule templates normalize romanized Hindi vocabulary (*pichle mahine*, *sabse zyada*, *kam bikne*, *mehnga*, *sasta*, *udhaar*, *kamai*) paired with user-editable alias dictionaries (`cheeni -> Sugar`, `atta -> Wheat Flour`) and Levenshtein fuzzy matching across loaded SKU and customer strings. When fuzzy fallback resolves an intent, the response attaches a `"did you mean"` interpretation badge so the owner verifies the assumed filter.
+
+For hands-free counter operation, `backend/bi_engine/hinglish_lexicon.py` strips Indian conversational fillers (*bhai*, *yaar*, *zara*, *ek kaam kar*), normalizes Devanagari and phonetic Whisper variants, converts spoken Indian numbers/units (*dedh*, *dhai*, *paanch sau*, *hazaar*), and maps 100+ kirana phrases across Navigation, Billing, Khata, Daybook, Analytics, and App Controls (exposed in-app via the clickable **"Bolne ke Tarike / Commands"** cheat sheet). Additionally, an optional **Dual-Engine BYOK Switch** (`backend/asistent/gemini_planner.py`) lets owners plug in a Gemini API key stored via Electron `safeStorage` (`gemini_key.enc`) while keeping **`Local Offline`** as the zero-outbound-network default with automatic fallback on timeout or error; Gemini outputs are strictly constrained to structured JSON routed through the DOM allowlist, Staff RBAC, SQLGlot guard, and `Approve` confirmation.
 
 Every candidate SQL string undergoes strict validation before DuckDB execution:
 1. **Single-Statement AST Check:** `sqlglot.parse()` must return exactly one `exp.Select` root node; chained semicolons or embedded CTE `INSERT/UPDATE/DELETE` expressions are rejected immediately.
@@ -443,8 +445,10 @@ Operational persistence in SQLite (`WAL` + `synchronous=FULL`) guarantees atomic
 | Invoice Cancel, Price Override, Day Reopen, Auto Mode | Allowed | Blocked (`HTTP 403`) | Server session role check (`require_owner`) |
 | PIN Change, Plan/Licence Upload, Backup/Restore | Allowed | Blocked (`HTTP 403`) | Server session role check (`require_owner`) |
 
-### 7.6 Speech Engine, Phone Mic Gateway & Print Pipeline
-Local microphone capture runs purely on push-to-talk or tap-to-record (zero wake words) using lazy-loaded `Faster-Whisper` (`tiny/base/small` selected per hardware tier) plus domain phonetic cleanup. Mobile number dictation parses Indian English/Hindi spoken sequences (*"double nine"*, *"shunya"*, digits `6-9`) and validates length before draft preview. The standalone **Phone Mic Gateway (`Phase 15`)** exposes solely `/status` and `/audio` over an owner-selected RFC1918 LAN IPv4 using one-time QR pairing tokens and self-signed TLS (or explicit opt-in HTTP text-input warning). Printing renders `58mm`, `80mm`, and `A4` layouts via bundled Devanagari fonts (`Noto Sans Devanagari`) using browser/Electron graphics printing alongside direct PDF saving.
+### 7.6 Speech Engine, Separated POS/Analytics UI & Print Pipeline
+Local microphone capture runs purely on push-to-talk, tap-to-record, or opt-in local `"Sarthi"` wake spotting using lazy-loaded `Faster-Whisper` (`tiny/base/small` selected per hardware tier) plus domain phonetic cleanup. Mobile number dictation parses Indian English/Hindi spoken sequences (*"double nine"*, *"shunya"*, digits `6-9`) and validates length before draft preview.
+
+The React 18 frontend separates daily operations from deep analytics: **Dashboard ("Aaj ki Dukaan")** displays Today's Sales, Cash in Galla, Total Pending Udhaar, Critical Low-Stock count, Urgent Action Alerts, Quick Counter Actions, and Recent Today's Activity; **Billing POS (`BillingPOS.tsx`)** provides counter search with MRP price-cap checks, integer-paise CGST+SGST split, Cash/UPI/Khata modes, idempotent bill commit, and A4 receipt preview; **Khata & Udhaar (`ShopOperations.tsx`)** manages customer credit, ledger entries, and daybook; and **Insights & Charts ("Vyapaar Analysis")** houses visual charts, Hinglish NL2SQL Q&A, `Samjhao`, and PDF/Excel/CSV exports (with Staff RBAC redacting cost/profit/margin). Under Option A `SUBMISSION_MODE=1`, in-app `Auto` mode (`handsfree`) persists across reloads (`localStorage` + `app_meta`), executes `safe_read_nav` actions, and downgrades all money writes to `Approve`. The standalone **Phone Mic Gateway (`Phase 15`)** and `58mm/80mm` thermal options remain gated at `404` under `SUBMISSION_MODE=1`. Printing renders `A4` layouts via bundled Devanagari fonts (`Noto Sans Devanagari`) alongside direct PDF saving.
 
 <!-- PAGE_BREAK -->
 
@@ -571,7 +575,7 @@ All shop bills, customer phone numbers, khata balances, and support diagnostics 
 
 ## 11. Testing Strategy and Forced Power-Cut Resilience
 
-Quality assurance relies on six complementary verification layers (`139 passed` across `backend/tests/` at Step 6, `0` skipped tests):
+Quality assurance relies on six complementary verification layers (`190 passed` across `backend/tests/` including `44` v2 upgrade tests in `test_upgrades_v2.py`, `0` skipped tests):
 
 1. **Financial & Conformal Property Tests:** Validates random invoice tax totals in integer paise, inclusive/exclusive GST modes, MRP ceiling & cost-margin floor clamps, split-conformal coverage bounds (`0 <= lo <= pt <= hi`, monotonic interval width across `50% <= 80% <= 90%`), and zero future leakage.
 2. **Adversarial SQL & XSS Security Suite:** Verifies `60` corpus attacks + `10` fresh DuckDB file/CTE/stacked-statement attacks (`0` false negatives), plus HTML payload escaping (`<img src=x onerror=alert(1)>`) across React views, PDF exports, and receipt templates.
@@ -581,7 +585,7 @@ Quality assurance relies on six complementary verification layers (`139 passed` 
 
 {chr(10).join(pw_tbl)}
 
-6. **Keyboard-Only Playwright E2E:** Validates real browser focus traversal, shortcut billing, customer entry, daybook posting, receipt preview, and Staff UI redaction against the compiled Vite bundle (`docs/screenshots/01..06_*.png`).
+6. **Keyboard-Only Playwright E2E:** Validates real browser focus traversal, separated `Dashboard` vs `Insights & Charts`, dedicated `Billing POS` + A4 receipt preview, `Auto` mode persistence across reload, `"Bolne ke Tarike"` cheat sheet, `Guide`/`Approve`/`Auto`/`Esc` kill switch, and Staff UI redaction against the compiled Vite bundle (`18 steps` passed; `docs/screenshots/01..06_*.png`).
 
 <!-- PAGE_BREAK -->
 

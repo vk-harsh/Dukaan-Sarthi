@@ -70,9 +70,13 @@ def test_submission_mode_defaults_on_and_gates_hidden_routes_with_404(tmp_path, 
         assert c.post("/api/phone-mic/disconnect").status_code == 404
         assert c.post("/api/phone-mic/stop").status_code == 404
 
-        # 2) Auto mode + desktop UI automation -> 404 (while Guide & Approve remain 200)
-        assert c.post("/api/asistent/mode", json={"mode": "handsfree", "confirmed": True, "source": "ui"}).status_code == 404
-        assert c.post("/api/asistent/mode", json={"mode": "auto", "confirmed": True, "source": "ui"}).status_code == 404
+        # 2) Option A: Safe in-app Auto mode (handsfree/auto) allowed ONLY via confirmed UI click (200);
+        #    unconfirmed/voice still 403; external desktop UIA/vision/takeover remain 404.
+        assert c.post("/api/asistent/mode", json={"mode": "handsfree", "confirmed": False, "source": "ui"}).status_code == 403
+        assert c.post("/api/asistent/mode", json={"mode": "handsfree", "confirmed": True, "source": "voice"}).status_code == 403
+        m_hf = c.post("/api/asistent/mode", json={"mode": "handsfree", "confirmed": True, "source": "ui"})
+        assert m_hf.status_code == 200 and m_hf.json()["in_app_only"] is True
+        assert c.post("/api/asistent/mode", json={"mode": "auto", "confirmed": True, "source": "ui"}).status_code == 200
         assert c.post("/api/asistent/uia", json={"window_title_regex": "Notepad", "action": "inspect"}).status_code == 404
         assert c.get("/api/asistent/uia/windows").status_code == 404
         assert c.post("/api/asistent/vision", json={"goal": "inspect"}).status_code == 404

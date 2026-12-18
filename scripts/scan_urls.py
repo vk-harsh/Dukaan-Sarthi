@@ -24,6 +24,8 @@ ALLOWED_PREFIXES = (
     "https://{st.bind_ip}",
     "http://{st.bind_ip}",
     "https://${selectedlanip}:8443",
+    # Optional BYOK Google Gemini API (zero outbound calls in default Local Offline mode)
+    "https://generativelanguage.googleapis.com/",
 )
 
 EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".css", ".html", ".json"}

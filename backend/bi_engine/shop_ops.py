@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.ingestion import DataIngestionSkill
-from bi_engine.intent_router import format_inr, parse_indian_mobile, validate_assistant_name
+from bi_engine.hinglish_lexicon import normalize_indian_numbers_and_units
+from bi_engine.intent_router import format_inr, normalize_hinglish_spoken_numbers, parse_indian_mobile, validate_assistant_name
 from bi_engine.money import compute_invoice_line_paise, paise_to_rupees, to_paise
 from bi_engine.op_store import OperationalStore
 from bi_engine.security import escape_html_text
@@ -93,9 +94,17 @@ class ShopOperationsService:
                     is_cancelled INTEGER NOT NULL DEFAULT 0,
                     cancel_reason TEXT,
                     print_count INTEGER NOT NULL DEFAULT 0,
+                    idempotency_key TEXT,
                     created_at REAL NOT NULL
                 );
                 """
+            )
+            try:
+                self.op_store.conn.execute("ALTER TABLE bills ADD COLUMN idempotency_key TEXT")
+            except sqlite3.OperationalError:
+                pass
+            self.op_store.conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_bills_idem ON bills(idempotency_key) WHERE idempotency_key IS NOT NULL"
             )
 
     # ------------------------------------------------------------------
@@ -437,53 +446,126 @@ class ShopOperationsService:
         yr = d.year if d.month >= 4 else d.year - 1
         return f"{str(yr)[2:]}{str(yr + 1)[2:]}"
 
+    def _load_product_catalog_map(self, active_table: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+        catalog: Dict[str, Dict[str, Any]] = {}
+        if not self.ingestion or not active_table:
+            return catalog
+        try:
+            schema = self.ingestion.get_table_schema(active_table)
+            cols = {c["name"].lower(): c["name"] for c in schema}
+            prod_col = cols.get("product_name") or cols.get("product") or cols.get("item")
+            price_col = cols.get("unit_price") or cols.get("selling_price") or cols.get("price")
+            gst_col = cols.get("gst_rate") or cols.get("gst")
+            stock_col = cols.get("stock") or cols.get("current_stock") or cols.get("stock_qty")
+            mrp_col = cols.get("mrp")
+            if not prod_col or not price_col:
+                return catalog
+            mrp_sel = f'MAX(CAST("{mrp_col}" AS DOUBLE)) AS mrp_val' if mrp_col else "NULL AS mrp_val"
+            gst_sel = f'MAX(CAST("{gst_col}" AS DOUBLE)) AS gst' if gst_col else "5.0 AS gst"
+            stk_sel = f'MIN(CAST("{stock_col}" AS DOUBLE)) AS s' if stock_col else "20.0 AS s"
+            rows = self.ingestion.execute_query(
+                f'SELECT "{prod_col}" AS pname, MAX(CAST("{price_col}" AS DOUBLE)) AS p, {gst_sel}, {stk_sel}, {mrp_sel} '
+                f'FROM "{active_table}" GROUP BY "{prod_col}" LIMIT 300'
+            )
+            for r in rows:
+                pname = str(r.get("pname") or "").strip()
+                if not pname:
+                    continue
+                up = float(r.get("p") or 50.0)
+                raw_mrp = r.get("mrp_val")
+                mrp_val = float(raw_mrp) if raw_mrp is not None and float(raw_mrp) > 0 else None
+                catalog[pname] = {
+                    "price": round(up, 2),
+                    "mrp": round(mrp_val, 2) if mrp_val is not None else None,
+                    "gst": round(float(r.get("gst") if r.get("gst") is not None else 5.0), 2),
+                    "stock": round(float(r.get("s") if r.get("s") is not None else 20.0), 2),
+                }
+        except Exception:
+            pass
+        return catalog
+
+    def list_bill_catalog(self, active_table: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Public catalog for Billing POS (never includes wholesale cost_price or profit margin)."""
+        cmap = self._load_product_catalog_map(active_table)
+        return [
+            {
+                "product_name": k,
+                "unit_price": v["price"],
+                "mrp": v["mrp"],
+                "gst_rate": v["gst"],
+                "stock": v["stock"],
+            }
+            for k, v in sorted(cmap.items(), key=lambda kv: kv[0].lower())
+        ]
+
     def build_bill_draft(self, text: str, active_table: Optional[str] = None) -> Dict[str, Any]:
         aliases = {}
         ap = CONFIG_DIR / "product_aliases.json"
         if ap.exists():
             aliases = json.loads(ap.read_text(encoding="utf-8"))
         q = text.strip()
-        ql = q.lower()
+        ql = normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(q.lower())).lower()
         cust = "Walk-in Customer"
         m_cust = re.match(r"^(.+?)\s+(?:ke liye|ko|for)\b", ql)
-        if m_cust:
+        if m_cust and not re.search(r"\b\d+\b", m_cust.group(1)):
             cust = re.sub(r"\bji\b", "", m_cust.group(1)).strip().title()
 
-        catalog: Dict[str, Dict[str, float]] = {}
-        if self.ingestion and active_table:
-            try:
-                rows = self.ingestion.execute_query(
-                    f'SELECT product_name, MAX(unit_price) AS p, MAX(gst_rate) AS gst, MIN(stock) AS s FROM "{active_table}" GROUP BY product_name LIMIT 200'
-                )
-                for r in rows:
-                    catalog[str(r["product_name"])] = {
-                        "price": float(r.get("p") or 50.0),
-                        "gst": float(r.get("gst") or 0.0),
-                        "stock": float(r.get("s") or 10.0),
-                    }
-            except Exception:
-                pass
+        catalog = self._load_product_catalog_map(active_table)
 
         items_out: List[Dict[str, Any]] = []
         ambiguous: List[str] = []
         segments = re.split(r",|\band\b|\baur\b", ql)
         for seg in segments:
-            seg = re.sub(r"\b(bill banao|bill bana|make bill|ke liye|ji)\b", "", seg).strip()
-            qm = re.search(r"(\d+(?:\.\d+)?)\s*(?:kilo|kg|pack|packet|pcs|piece)?\s+([a-zA-Z0-9\s]+)$", seg)
+            seg = re.sub(
+                r"\b(?:ka\s+bill\s+banao|bill\s+mein\s+daalo|bill\s+banao|bill\s+bana|make\s+bill|create\s+bill|ke\s+liye|ji|jodo|daalo|likho)\b",
+                "",
+                seg,
+            ).strip()
+            if not seg:
+                continue
+            # Case A: amount-based phrasing ("50 rupay ka tel")
+            amt_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:rupaye|rupay|rs|inr)\s+(?:ka|ke|ki)\s+([a-zA-Z0-9\s]+)$", seg)
+            if amt_m:
+                fixed_amt = float(amt_m.group(1))
+                raw_item = amt_m.group(2).strip()
+                hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
+                cands = [p for p in catalog if hint.lower() in p.lower()]
+                pname = cands[0] if cands else hint.title()
+                meta = catalog.get(pname, {"price": fixed_amt, "mrp": None, "gst": 5.0, "stock": 10.0})
+                items_out.append({
+                    "product_name": pname,
+                    "quantity": 1.0,
+                    "unit_price": fixed_amt,
+                    "mrp": meta.get("mrp"),
+                    "gst_rate": meta["gst"],
+                    "discount_pct": 0.0,
+                    "available_stock": meta["stock"],
+                })
+                continue
+
+            qm = re.search(
+                r"(\d+(?:\.\d+)?)\s*(?:kilo|kg|kgs|gram|gm|litre|ltr|pack|packet|packets|pcs|pc|piece|pieces|bottle|box|bag)?\s+([a-zA-Z0-9][a-zA-Z0-9\s]{1,40})$",
+                seg,
+            )
             if not qm:
                 continue
             qty = float(qm.group(1))
-            raw_item = qm.group(2).strip()
+            raw_item = re.sub(r"\b(?:ka|ke|ki)\b$", "", qm.group(2).strip()).strip()
+            if not raw_item:
+                continue
             hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
             cands = [p for p in catalog if hint.lower() in p.lower()]
+            if not cands and len(raw_item) >= 3:
+                cands = difflib.get_close_matches(hint, list(catalog.keys()), n=3, cutoff=0.55)
             if len(cands) > 1:
-                ambiguous.append(f"{raw_item}: {', '.join(cands)}")
+                ambiguous.append(f"{raw_item}: {', '.join(cands[:4])}")
             pname = cands[0] if cands else hint.title()
-            meta = catalog.get(pname, {"price": 50.0, "gst": 5.0, "stock": 10.0})
+            meta = catalog.get(pname, {"price": 50.0, "mrp": None, "gst": 5.0, "stock": 10.0})
             items_out.append({
                 "product_name": pname,
                 "quantity": qty,
                 "unit_price": meta["price"],
+                "mrp": meta.get("mrp"),
                 "gst_rate": meta["gst"],
                 "discount_pct": 0.0,
                 "available_stock": meta["stock"],
@@ -509,6 +591,7 @@ class ShopOperationsService:
         gst_inclusive: bool = False,
         confirmed: bool = False,
         active_table: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         if not confirmed:
             raise ValueError("Bill save requires explicit confirmation (cannot print or save unconfirmed draft).")
@@ -518,28 +601,65 @@ class ShopOperationsService:
         if pm not in ("cash", "upi", "udhaar", "bank"):
             raise ValueError("Invalid payment mode.")
 
+        if idempotency_key:
+            with self.op_store._lock:
+                existing = self.op_store.conn.execute(
+                    "SELECT * FROM bills WHERE idempotency_key = ?", (str(idempotency_key),)
+                ).fetchone()
+                if existing:
+                    ex_items = json.loads(existing["items_json"])
+                    return {
+                        "saved": True,
+                        "idempotent_replay": True,
+                        "id": int(existing["id"]),
+                        "invoice_no": str(existing["invoice_no"]),
+                        "fy_label": str(existing["fy_label"]),
+                        "doc_type": str(existing["doc_type"]),
+                        "taxable": paise_to_rupees(int(existing["taxable_paise"])),
+                        "gst": paise_to_rupees(int(existing["gst_paise"])),
+                        "total": paise_to_rupees(int(existing["total_paise"])),
+                        "total_formatted": format_inr(paise_to_rupees(int(existing["total_paise"]))),
+                        "items": ex_items,
+                        "stock_warnings": [],
+                    }
+
+        catalog = self._load_product_catalog_map(active_table)
         stock_warnings: List[str] = []
         taxable_p = 0
         gst_p = 0
+        cgst_p = 0
+        sgst_p = 0
         total_p = 0
         computed_items: List[Dict[str, Any]] = []
 
         for it in items:
-            pname = str(it.get("product_name", "")).strip() or "Item"
-            qty = float(it.get("quantity", 1.0))
+            pname = str(it.get("product_name") or it.get("item") or "").strip() or "Item"
+            qty = float(it.get("quantity") if it.get("quantity") is not None else it.get("qty", 1.0))
             if qty <= 0:
                 raise ValueError(f"Quantity for '{pname}' must be > 0.")
-            up = float(it.get("unit_price", 0.0))
+            up = float(it.get("unit_price") if it.get("unit_price") is not None else it.get("rate", 0.0))
+            if up < 0:
+                raise ValueError(f"Unit price for '{pname}' cannot be negative.")
+            # MRP cap enforcement (when MRP is known on line item or catalog)
+            item_mrp = it.get("mrp")
+            if item_mrp is None and pname in catalog:
+                item_mrp = catalog[pname].get("mrp")
+            if item_mrp is not None and float(item_mrp) > 0 and up > float(item_mrp) + 1e-6:
+                raise ValueError(f"Unit price ₹{up:.2f} exceeds MRP ₹{float(item_mrp):.2f} for '{pname}'.")
+
             rate = float(it.get("gst_rate", 0.0))
             disc = float(it.get("discount_pct", 0.0))
             line = compute_invoice_line_paise(up, qty, rate, disc, gst_inclusive=gst_inclusive)
             taxable_p += line["taxable_paise"]
             gst_p += line["gst_paise"]
+            cgst_p += line["cgst_paise"]
+            sgst_p += line["sgst_paise"]
             total_p += line["total_paise"]
             computed_items.append({
                 "product_name": pname,
                 "quantity": qty,
                 "unit_price": up,
+                "mrp": float(item_mrp) if item_mrp is not None else None,
                 "gst_rate": rate,
                 "discount_pct": disc,
                 "taxable_paise": line["taxable_paise"],
@@ -550,9 +670,7 @@ class ShopOperationsService:
 
             if self.ingestion and active_table:
                 try:
-                    s_rows = self.ingestion.execute_query(
-                        f'SELECT MIN(stock) AS s FROM "{active_table}" WHERE LOWER(CAST(product_name AS VARCHAR)) = ?',
-                    ) if False else self.ingestion.conn.execute(
+                    s_rows = self.ingestion.conn.execute(
                         f'SELECT MIN(stock) FROM "{active_table}" WHERE LOWER(CAST(product_name AS VARCHAR)) = ?',
                         [pname.lower()],
                     ).fetchone()
@@ -583,12 +701,13 @@ class ShopOperationsService:
                 INSERT INTO bills (
                     invoice_no, fy_label, customer_name, payment_mode, doc_type,
                     taxable_paise, gst_paise, total_paise, items_json, shop_snapshot_json,
-                    is_cancelled, print_count, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+                    is_cancelled, print_count, idempotency_key, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
                 """,
                 (
                     inv_no, fy, customer_name.strip() or "Walk-in", pm, doc_type,
-                    taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop), now,
+                    taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop),
+                    str(idempotency_key) if idempotency_key else None, now,
                 ),
             )
             bid = int(cur.lastrowid)
@@ -600,16 +719,127 @@ class ShopOperationsService:
 
         return {
             "saved": True,
+            "idempotent_replay": False,
             "id": bid,
             "invoice_no": inv_no,
             "fy_label": fy,
             "doc_type": doc_type,
             "taxable": paise_to_rupees(taxable_p),
             "gst": paise_to_rupees(gst_p),
+            "cgst": paise_to_rupees(cgst_p),
+            "sgst": paise_to_rupees(sgst_p),
             "total": paise_to_rupees(total_p),
             "total_formatted": format_inr(paise_to_rupees(total_p)),
             "items": computed_items,
             "stock_warnings": stock_warnings,
+        }
+
+    def list_bills(self, limit: int = 50) -> List[Dict[str, Any]]:
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute(
+                "SELECT * FROM bills ORDER BY id DESC LIMIT ?", (max(1, min(200, int(limit))),)
+            ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            items = json.loads(r["items_json"])
+            cgst_p = sum(int(it.get("cgst_paise", 0)) for it in items)
+            sgst_p = sum(int(it.get("sgst_paise", 0)) for it in items)
+            tot_r = paise_to_rupees(int(r["total_paise"]))
+            out.append({
+                "id": int(r["id"]),
+                "invoice_no": str(r["invoice_no"]),
+                "fy_label": str(r["fy_label"]),
+                "customer_name": str(r["customer_name"]),
+                "payment_mode": str(r["payment_mode"]),
+                "doc_type": str(r["doc_type"]),
+                "taxable": paise_to_rupees(int(r["taxable_paise"])),
+                "gst": paise_to_rupees(int(r["gst_paise"])),
+                "cgst": paise_to_rupees(cgst_p),
+                "sgst": paise_to_rupees(sgst_p),
+                "total": tot_r,
+                "total_formatted": format_inr(tot_r),
+                "items_count": len(items),
+                "is_cancelled": bool(r["is_cancelled"]),
+                "cancel_reason": r["cancel_reason"],
+                "print_count": int(r["print_count"]),
+                "created_at": float(r["created_at"]),
+            })
+        return out
+
+    def get_dashboard_summary(self, active_table: Optional[str] = None, ml_engine: Any = None) -> Dict[str, Any]:
+        """Operational 'Aaj ki Dukaan' live summary (zero cost/profit PII)."""
+        bdate = self._today_str()
+        now_dt = datetime.now()
+        day_start = datetime(now_dt.year, now_dt.month, now_dt.day).timestamp()
+        with self.op_store._lock:
+            bill_rows = self.op_store.conn.execute(
+                "SELECT * FROM bills WHERE is_cancelled = 0 AND created_at >= ? ORDER BY id DESC",
+                (day_start,),
+            ).fetchall()
+            recent_bill_rows = self.op_store.conn.execute(
+                "SELECT * FROM bills ORDER BY id DESC LIMIT 6"
+            ).fetchall()
+            khata_rows = self.op_store.conn.execute(
+                "SELECT * FROM khata_entries WHERE is_undone = 0 ORDER BY id DESC"
+            ).fetchall()
+        todays_sales_p = sum(int(r["total_paise"]) for r in bill_rows)
+        db_sum = self.daybook_summary(business_date=bdate)
+
+        # Net pending udhaar from SQLite Khata ledger (debit - payment_credit)
+        khata_net_p = sum(
+            int(r["amount_paise"]) if str(r["action"]) == "udhaar_debit" else -int(r["amount_paise"])
+            for r in khata_rows
+        )
+        khata_net_r = max(0.0, paise_to_rupees(khata_net_p))
+        table_due_r = 0.0
+        critical_low_stock = 0
+        if ml_engine and active_table:
+            try:
+                al = ml_engine.compute_alerts_and_reorder(active_table)
+                critical_low_stock = int(al.get("counts", {}).get("critical", 0)) + int(al.get("counts", {}).get("high", 0))
+                table_due_r = sum(float(p.get("due_amount", 0.0)) for p in al.get("overdue_payments", []))
+            except Exception:
+                pass
+
+        total_pending_udhaar = round(khata_net_r + table_due_r, 2)
+        recent_activity: List[Dict[str, Any]] = []
+        for r in recent_bill_rows:
+            recent_activity.append({
+                "kind": "bill",
+                "title": f"{r['invoice_no']} · {r['customer_name']}",
+                "subtitle": f"{str(r['payment_mode']).upper()}{' · CANCELLED' if r['is_cancelled'] else ''}",
+                "amount_formatted": format_inr(paise_to_rupees(int(r["total_paise"]))),
+                "created_at": float(r["created_at"]),
+            })
+        for r in khata_rows[:4]:
+            recent_activity.append({
+                "kind": "khata",
+                "title": f"{r['customer']} · {r['item']}",
+                "subtitle": "Udhaar (Debit)" if r["action"] == "udhaar_debit" else "Jama (Credit)",
+                "amount_formatted": format_inr(paise_to_rupees(int(r["amount_paise"]))),
+                "created_at": float(r["created_at"]),
+            })
+        for e in (db_sum.get("entries") or [])[:4]:
+            recent_activity.append({
+                "kind": "daybook",
+                "title": f"{e.get('category', 'expense').title()} · {e.get('note') or e.get('party_name') or 'Cash'}",
+                "subtitle": "Cash In" if e.get("direction") == "in" else "Cash Out",
+                "amount_formatted": format_inr(float(e.get("amount", 0.0))),
+                "created_at": float(e.get("created_at", 0.0)),
+            })
+        recent_activity.sort(key=lambda x: x["created_at"], reverse=True)
+
+        return {
+            "business_date": bdate,
+            "todays_sales": paise_to_rupees(todays_sales_p),
+            "todays_sales_formatted": format_inr(paise_to_rupees(todays_sales_p)),
+            "todays_bills_count": len(bill_rows),
+            "cash_in_galla": float(db_sum.get("closing", 0.0)),
+            "cash_in_galla_formatted": str(db_sum.get("closing_formatted", "Rs 0.00")),
+            "pending_udhaar": total_pending_udhaar,
+            "pending_udhaar_formatted": format_inr(total_pending_udhaar),
+            "critical_low_stock_count": critical_low_stock,
+            "recent_activity": recent_activity[:10],
         }
 
     def cancel_bill(self, invoice_no: str, reason: str) -> Dict[str, Any]:

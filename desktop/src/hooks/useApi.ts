@@ -276,7 +276,53 @@ export function useAsistent() {
   }, [request]);
 
   const setMode = useCallback(async (mode: 'guide' | 'approve' | 'handsfree') => {
-    return request<{ success: boolean; mode: string }>('post', '/api/asistent/mode', { mode });
+    return request<{ success: boolean; mode: string }>('post', '/api/asistent/mode', {
+      mode,
+      confirmed: true,
+      source: 'ui',
+    });
+  }, [request]);
+
+  const wakeSpot = useCallback(async (audioBase64: string, language: 'auto' | 'en' | 'hi' = 'auto') => {
+    return request<{
+      success: boolean;
+      woken: boolean;
+      transcript: string;
+      inline_command?: string;
+    }>('post', '/api/asistent/wake-spot', { audio_base64: audioBase64, language });
+  }, [request]);
+
+  const routeIntent = useCallback(async (text: string) => {
+    return request<{
+      success: boolean;
+      role?: 'owner' | 'staff';
+      intent_type: 'READ' | 'WRITE' | 'CONTROL' | 'UNKNOWN';
+      sub_intent: string;
+      target_screen?: string;
+      target_id?: string;
+      risk?: 'safe_read_nav' | 'write_confirm';
+      allowed_roles?: ('owner' | 'staff')[];
+      ui_plan?: Array<{
+        target_id: string;
+        action: 'click' | 'scroll' | 'fill' | 'focus' | 'prefill_confirm' | 'submit';
+        risk: 'safe_read_nav' | 'write_confirm';
+        allowed_roles: ('owner' | 'staff')[];
+        label: string;
+        hinglish_label: string;
+        payload?: Record<string, unknown>;
+      }>;
+      clean_text: string;
+      requires_confirmation: boolean;
+      message?: string;
+      patch?: {
+        customer?: string;
+        amount?: number;
+        entry_type?: 'debit' | 'credit';
+        note?: string;
+        replace_from?: string;
+        replace_to?: string;
+      };
+    }>('post', '/api/intent/route', { text });
   }, [request]);
 
   const getMode = useCallback(async () => {
@@ -302,6 +348,13 @@ export function useAsistent() {
     }>('get', '/api/skills');
   }, [request]);
 
+  const getCapabilities = useCallback(async () => {
+    return request<{
+      resolved?: { effective_features?: Record<string, boolean> };
+      owner_switches?: Record<string, boolean>;
+    }>('get', '/api/system/capabilities');
+  }, [request]);
+
   return {
     chat,
     triggerGuide,
@@ -314,6 +367,9 @@ export function useAsistent() {
     takeoverStatus,
     takeoverReset,
     listSkills,
+    routeIntent,
+    wakeSpot,
+    getCapabilities,
   };
 }
 
@@ -531,4 +587,136 @@ export function useML() {
   }, [request]);
 
   return { getAlerts, forecast, getPricing, getSegments, getBasket, getFestivals, getClearance, getGST, getUdhaar };
+}
+
+export interface DashboardSummaryResponse {
+  success: boolean;
+  todays_sales_paise: number;
+  todays_sales_formatted: string;
+  todays_bills_count: number;
+  cash_in_galla_paise: number;
+  cash_in_galla_formatted: string;
+  pending_udhaar_paise: number;
+  pending_udhaar_formatted: string;
+  critical_low_stock_count: number;
+  recent_activity: Array<{
+    type: string;
+    title: string;
+    subtitle: string;
+    amount_formatted: string;
+    status: string;
+    ts: string;
+  }>;
+}
+
+export function useDashboardSummary() {
+  const { request } = useApi();
+
+  const getSummary = useCallback(async (tableName?: string) => {
+    const q = tableName ? `?table=${encodeURIComponent(tableName)}` : '';
+    return request<DashboardSummaryResponse>('get', `/api/dashboard/summary${q}`);
+  }, [request]);
+
+  return { getSummary };
+}
+
+export interface BillCatalogItem {
+  item: string;
+  unit_price: number;
+  mrp: number | null;
+  gst_rate: number;
+  stock: number | null;
+}
+
+export interface SavedBillRow {
+  invoice_no: string;
+  customer_name: string;
+  payment_mode: string;
+  subtotal_paise: number;
+  gst_paise: number;
+  total_paise: number;
+  status: string;
+  created_at: string;
+}
+
+export function useBilling() {
+  const { request } = useApi();
+
+  const getCatalog = useCallback(async (tableName?: string) => {
+    const q = tableName ? `?table=${encodeURIComponent(tableName)}` : '';
+    return request<{ success: boolean; items: BillCatalogItem[] }>('get', `/api/bills/catalog${q}`);
+  }, [request]);
+
+  const listBills = useCallback(async (limit = 50) => {
+    return request<{ success: boolean; bills: SavedBillRow[] }>('get', `/api/bills?limit=${limit}`);
+  }, [request]);
+
+  const buildDraft = useCallback(async (text: string, activeTable?: string) => {
+    return request<{
+      success: boolean;
+      customer_name: string;
+      items: Array<{ item: string; qty: number; rate: number; mrp?: number | null; gst_rate: number }>;
+    }>('post', '/api/bills/draft', { text, active_table: activeTable });
+  }, [request]);
+
+  const commitBill = useCallback(async (payload: {
+    customer_name: string;
+    items: Array<{ product_name: string; quantity: number; unit_price: number; mrp?: number | null; gst_rate: number }>;
+    payment_mode: 'cash' | 'upi' | 'udhaar';
+    gst_inclusive?: boolean;
+    confirmed: boolean;
+    active_table?: string;
+    idempotency_key?: string;
+  }) => {
+    return request<{
+      success: boolean;
+      invoice_no: string;
+      taxable: number;
+      gst: number;
+      cgst: number;
+      sgst: number;
+      total: number;
+      total_formatted: string;
+      idempotent_replay?: boolean;
+    }>('post', '/api/bills/commit', payload);
+  }, [request]);
+
+  return { getCatalog, listBills, buildDraft, commitBill };
+}
+
+export interface AiConfigResponse {
+  success: boolean;
+  ai_provider: 'local' | 'gemini';
+  effective_provider: 'local' | 'gemini';
+  has_key: boolean;
+  masked_key: string;
+  privacy_notice?: string;
+}
+
+export interface CommandCheatCategory {
+  category: string;
+  title: string;
+  examples: string[];
+}
+
+export function useAiConfig() {
+  const { request } = useApi();
+
+  const getAiConfig = useCallback(async () => {
+    return request<AiConfigResponse>('get', '/api/ai/config');
+  }, [request]);
+
+  const setAiConfig = useCallback(async (payload: {
+    ai_provider: 'local' | 'gemini';
+    api_key?: string;
+    clear_key?: boolean;
+  }) => {
+    return request<AiConfigResponse>('post', '/api/ai/config', payload);
+  }, [request]);
+
+  const getCommandCheatSheet = useCallback(async () => {
+    return request<{ success: boolean; categories: CommandCheatCategory[] }>('get', '/api/intent/commands');
+  }, [request]);
+
+  return { getAiConfig, setAiConfig, getCommandCheatSheet };
 }

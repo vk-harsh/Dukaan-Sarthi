@@ -1,13 +1,18 @@
 {
-  "total_urls_found": 23,
+  "total_urls_found": 27,
   "non_loopback_urls": [
     {
       "file": "backend/main.py",
-      "line": 230,
+      "line": 312,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     }
   ],
   "findings": [
+    {
+      "file": "backend/asistent/gemini_planner.py",
+      "line": 21,
+      "url": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    },
     {
       "file": "backend/asistent/vision_driver.py",
       "line": 46,
@@ -55,12 +60,12 @@
     },
     {
       "file": "backend/main.py",
-      "line": 230,
+      "line": 312,
       "url": "http://(localhost|127\\.0\\.0\\.1"
     },
     {
       "file": "backend/main.py",
-      "line": 1497,
+      "line": 1773,
       "url": "http://127.0.0.1:11434"
     },
     {
@@ -85,37 +90,52 @@
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 124,
+      "line": 131,
       "url": "http://127.0.0.1:5173"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 260,
+      "line": 171,
+      "url": "http://127.0.0.1:${BACKEND_PORT}"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 176,
+      "url": "http://127.0.0.1:${BACKEND_PORT}"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 215,
+      "url": "http://127.0.0.1:${BACKEND_PORT}"
+    },
+    {
+      "file": "desktop/electron/main.ts",
+      "line": 269,
       "url": "https://wa.me/"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 306,
+      "line": 345,
       "url": "http://127.0.0.1:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 306,
+      "line": 345,
       "url": "http://localhost:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 307,
+      "line": 346,
       "url": "http://127.0.0.1:*"
     },
     {
       "file": "desktop/electron/main.ts",
-      "line": 307,
+      "line": 346,
       "url": "http://localhost:*"
     },
     {
       "file": "desktop/src/components/SetupAssistant.tsx",
-      "line": 192,
+      "line": 276,
       "url": "https://${selectedLanIp}:8443"
     },
     {

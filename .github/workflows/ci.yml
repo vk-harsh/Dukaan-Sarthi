@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, submission]
+  pull_request:
+    branches: [main, submission]
+
+jobs:
+  test-and-lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install backend dependencies
+        shell: pwsh
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/Scripts/python.exe -m pip install --upgrade pip
+          backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+
+      - name: Run backend pytest & security scanners
+        shell: pwsh
+        run: |
+          Set-Location backend
+          .venv/Scripts/python.exe -m pytest tests -q
+          Set-Location ..
+          backend/.venv/Scripts/python.exe scripts/scan_secrets.py
+          backend/.venv/Scripts/python.exe scripts/scan_urls.py
+          backend/.venv/Scripts/python.exe scripts/check_electron_security.py
+
+      - name: Type-check, lint & build desktop
+        shell: pwsh
+        run: |
+          Set-Location desktop
+          npm ci
+          npm run type-check
+          npm run lint
+          npm run build:web
+          npm run build:electron

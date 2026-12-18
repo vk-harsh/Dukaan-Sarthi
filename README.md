@@ -1,69 +1,108 @@
-# Dukaan Sarthi + Assistant (Prototype v1.0)
+# Dukaan Sarthi + Assistant
 
-Offline-first local Business Intelligence, GST billing (A4 / Print Preview / Save PDF), *khata* (credit/debit), *daybook*, and local PC-mic voice assistant for Indian retail shops (`SUBMISSION_MODE=1` enabled by default on the `submission` branch).
+> **Offline-first Windows Desktop Business Intelligence, Counter POS Billing (A4 / PDF), Khata (Udhaar), Daybook & Hinglish Voice/Text Copilot for Indian Kirana Shops.**
 
-## Prototype v1.0 Scope
-- **Desktop Frontend (`desktop/`):** Electron 45 + React 18 + TypeScript + Tailwind CSS + Apache ECharts. Renders BI dashboards, deterministic **Samjhao** SQL breakdowns, **Kyun?** alert rationales, statistical demand forecasting (*approximate range*), ABC-XYZ segments, Market Basket combos, GST summary, *udhaar* risk buckets, keyboard-first POS Billing (`A4`, Print Preview, Save PDF), Customers, Daybook, Staff/Owner RBAC (`cost`/`profit` redacted), and Hardware Speed Check (**recommendation only**).
-- **Local Backend (`backend/`):** FastAPI (`127.0.0.1` loopback + `X-Dukaan-Token`), DuckDB + SQLGlot read-only AST validator, SQLite WAL (`synchronous=FULL`) integer-paise operations ledger, and local PC-microphone speech via Faster-Whisper (`Guide` and `Approve` modes).
-- **Packaging (`packaging/`):** PyInstaller spec (`dukaan-backend.exe`) + Electron Builder config.
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![Build Windows Installer](../../actions/workflows/release-windows.yml/badge.svg)](../../actions/workflows/release-windows.yml)
+
+---
+
+## Download Windows Installer (`.exe`)
+
+1. Go to the **[Releases](../../releases/latest)** page of this repository.
+2. Download the Windows installer (`Dukaan Sarthi Setup *.exe`).
+3. **Windows SmartScreen Note:** Because the prototype installer is unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
+
+> **Want to build the `.exe` on GitHub automatically?** Push a version tag (`git tag v1.0.0 && git push origin v1.0.0`) or trigger **Actions -> Build & Release Windows Installer (.exe) -> Run workflow**.
+
+---
+
+## Key Features (Prototype v1.0 — `SUBMISSION_MODE=1`)
+
+| Module | What It Does |
+|---|---|
+| **Dashboard ("Aaj ki Dukaan")** | Live Today's Sales, Cash in Galla, Pending Udhaar, Critical Low-Stock count, Urgent Action Alerts (`Kyun?` reasons), Quick Counter Shortcuts (`+ New Bill`, `+ Add Udhaar`, `+ Log Expense`), and Recent Today's Activity. |
+| **Counter Billing POS** | Fast product search with stock badges, **MRP price-cap enforcement**, live cart with integer-paise **CGST + SGST** split, `Walk-in Cash` / `UPI` / `Customer Khata`, idempotent bill saving, **A4 Receipt Print Preview** (with Devanagari font support), and immutable Recent Bills reprint. |
+| **Khata & Udhaar + Daybook** | SQLite WAL (`synchronous=FULL`) integer-paise customer credit/debit ledger, customer master, and daily cash *roznamcha* with append-only audit log and latest-entry undo. |
+| **Insights & Charts ("Vyapaar Analysis")** | Visual Analytics (Apache ECharts), Hinglish/English NL-to-SQL via **DuckDB + SQLGlot AST read-only guard**, **"Samjhao (Why?)"** step-by-step SQL explainer, rolling-origin statistical forecasting (*approximate range*), ABC-XYZ segments, Market Basket, GST summary, and PDF/Excel/CSV export. |
+| **Hinglish Voice & Copilot** | 100+ offline kirana spoken/typed phrases (`hinglish_lexicon.py`), clickable **"Bolne ke Tarike / Commands"** cheat sheet, local PC-mic Faster-Whisper + `"Sarthi"` wake word, Virtual Cursor (`Guide` / `Approve` / persistent in-app `Auto` where money writes always ask `Approve`), and `Esc` x2 / mouse-move kill switch. |
+| **Dual-Engine AI Switch (Optional BYOK)** | **`Local Offline` is the default (`0` outbound cloud calls)**. Owners can optionally enable **Gemini AI (BYOK)** in **Computer Check -> Connections** (stored encrypted via Electron `safeStorage`, never in plaintext/git) with automatic fallback to `Local Offline`. |
+| **Role-Based Access (Owner vs. Staff)** | Server-side scrypt PIN sessions. **Staff** role can bill, log khata, and print receipts, but `cost_price`, `profit`, `margin`, bill cancellation, and Settings are strictly hidden/blocked (`HTTP 403`). |
+
+---
+
+## Screenshots
+
+| Aaj ki Dukaan / Insights | Samjhao (SQL Explainer) |
+|---|---|
+| ![Dashboard & Insights](docs/screenshots/01_dashboard.png) | ![Samjhao Explanation](docs/screenshots/02_samjhao_explanation.png) |
+
+| Counter Billing & Operations | A4 Receipt Print Preview |
+|---|---|
+| ![Shop Operations](docs/screenshots/03_shop_operations.png) | ![Bill Print Preview](docs/screenshots/04_bill_print_preview.png) |
+
+| Computer Check & AI Connections | Staff RBAC View (Cost/Profit Hidden) |
+|---|---|
+| ![Setup Assistant](docs/screenshots/05_setup_assistant.png) | ![Staff View](docs/screenshots/06_staff_view.png) |
+
+---
+
+## Honest Measured Benchmarks (From `docs/EVAL.json`)
+
+- **Backend & Security Suite:** `190 passed` (`pytest`), `0` false negatives across `66` SQL/NL + `10` mutation attacks, `0` outbound network calls in default `Local Offline` mode, and `0` lost commits across `6` forced power-cut process kills.
+- **Playwright Keyboard E2E:** `18 steps` passing against the built Vite bundle.
+- **NL-to-SQL Honesty Note:** `48.4% (15/31)` on 31 unseen held-out questions (frozen parser); `96.8% (30/31)` after fixing those same questions (not an independent test).
+- **Statistical Forecast (3-fold rolling-origin):** `seasonal_naive` WAPE `67.93%` on synthetic demo data (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs) and `blended_seasonal` `41.03%` on public UCI Online Retail (#352); 80% split-conformal intervals are labeled **`approximate range (not a guarantee)`**.
+
+Full details: [Dukaan_Sarthi_Full_Report.pdf](docs/Dukaan_Sarthi_Full_Report.pdf) | [Dukaan_Sarthi_Project_Dossier.pdf](docs/Dukaan_Sarthi_Project_Dossier.pdf)
+
+---
 
 ## Development Setup
 
-### 1. Backend
+### 1. Backend (Python 3.10+)
 ```powershell
+python -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Run tests (`SUBMISSION_MODE=1` default returns `404` on unvalidated routes while unit-testing gated modules under `SUBMISSION_MODE=0`):
+Run tests:
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest backend\tests\ -v
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-### 2. Desktop Frontend & Electron
+### 2. Desktop Frontend & Electron (Node 20+)
 ```powershell
 cd desktop
-npm run lint
+npm install
 npm run type-check
+npm run lint
 npm run build:web
 npm run build:electron
 ```
 
-### 3. Build Windows Package
+### 3. Build Windows `.exe` Installer Locally
 ```powershell
-.\packaging\build.ps1
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Plan lite
 ```
+The generated installer will be at `release\Dukaan Sarthi Setup *.exe`.
 
-## Evaluation & Demo
+---
 
-### 1. Run Evaluation & Verification Scripts
-```powershell
-# NL-to-SQL self-written dev benchmark (rule-based offline parser; not independent held-out)
-.\backend\.venv\Scripts\python.exe scripts\eval_nl2sql.py
+## Next Version / Future Scope (`SUBMISSION_MODE=1` Gated — HTTP `404`)
+The following modules exist in the codebase behind `SUBMISSION_MODE=1` and are disabled for Prototype v1.0 until validated on real shop hardware:
+- Phone-Mic LAN Gateway (`backend/voice_gateway/`)
+- External Windows UIA / Vision automation (`backend/asistent/uia_driver.py`, `vision_driver.py`)
+- Direct `58mm` / `80mm` thermal ESC/POS printing
+- Price Optimizer, Festival Planner & Clearance Combos
+- Offline Ed25519 Licence Activation & Commercial Plan Selling (`Lite / Plus / Pro`)
+- Optional Local Ollama Hybrid SQL fallback (`NOT VERIFIED`)
 
-# Held-out 31-question NL-to-SQL evaluation vs independent oracle
-.\backend\.venv\Scripts\python.exe scripts\eval_heldout.py
+---
 
-# Rolling-origin 3-fold statistical forecast backtest + split-conformal calibration
-.\backend\.venv\Scripts\python.exe scripts\eval_forecast.py
-
-# Full-app process-tree startup & RAM benchmark (Electron 45, Edge --app, Uvicorn)
-.\backend\.venv\Scripts\python.exe scripts\bench_full_app.py
-
-# Run complete release verification gate (builds + pytest + all scripts -> docs/EVAL.json)
-powershell -ExecutionPolicy Bypass -File scripts\verify_all.ps1
-```
-
-### 2. Run the Prototype v1.0 Demo
-1. Start the backend (`uvicorn main:app --host 127.0.0.1 --port 8000`) and launch the built desktop app or dev UI (`npm run dev` / Electron).
-2. Click **Reset Demo** or load **2-Yr Supermart** (labeled **Demo Data** — 2,635 synthetic rows, 24 SKUs).
-3. Ask Hinglish/English queries (`Pichle mahine ki sales batao`, `jinka stock kam hai unki list dikhao`), inspect **Samjhao (Why?)**, test **PC Microphone voice**, create an **A4** bill draft, and switch Owner -> Staff to verify cost/profit redaction.
-
-## Next Version / Future Scope (`SUBMISSION_MODE=1` Gated — HTTP `404` & Hidden in UI)
-The following capabilities exist behind `SUBMISSION_MODE=1` (disabled for Prototype v1.0 submission) and are deferred to future validation:
-- **Phone-Mic LAN Gateway (`Phase 15`):** designed and unit-tested over loopback/TestClient, **not validated on real hardware** (physical Android Chrome / iPhone Safari over shop Wi-Fi/hotspot).
-- **Auto Mode & Desktop UI Automation (`Phase 7/10`):** designed and unit-tested with mock OS hooks (`double_esc`, `>6px` mouse halt), **not validated on real hardware**.
-- **Thermal `58 mm` / `80 mm` Direct Printing (`Phase 14`):** CSS receipt layouts designed and unit-tested in HTML endpoints, **not validated on real hardware** (physical thermal receipt printers).
-- **MRP-Capped Price Optimizer, Festival Planner & Clearance Combos:** statistical heuristics designed and unit-tested against synthetic data, **not validated on real hardware** / live kirana pricing trials.
-- **Offline Ed25519 Licence Activation & Commercial Plan Selling (`Lite / Plus / Pro`):** cryptography & gating designed and unit-tested (RFC 8032 §7.1 + PyInstaller check), **not validated on real hardware** / commercial shop deployments (Prototype v1.0 keeps the Setup Assistant PC check as **recommendation only**).
-- **Ollama Hybrid SQL Fallback (`Phase 9 A3`):** optional local LLM interface stub; **NOT VERIFIED** (no live Ollama daemon evaluated).
+## Third-Party Notices & Security
+- See [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) for dependency licences.
+- See [docs/SECURITY.md](docs/SECURITY.md) and [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for threat model and known boundaries.

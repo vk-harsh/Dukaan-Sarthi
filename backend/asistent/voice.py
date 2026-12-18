@@ -164,10 +164,13 @@ class VoiceCommandSkill:
             audio_data = pcm
 
             whisper_prompt = (
-                "Dukaan Sarthi retail business query in Hindi, Hinglish, or English: "
+                "Dukaan Sarthi retail business & hands-free voice command in Hindi, Hinglish, or English: "
+                "billing kholo, khata dikhao, dashboard kholo, data sources kholo, settings kholo, "
+                "neeche scroll karo, upar jao, pdf export karo, excel nikalo, "
+                "Sharma ji ke 500 udhaar likh do, Verma ji ke 250 jama kar do, "
                 "pichle mahine ki sales, agle mahine kya bikega, sabse kam bikne wala product, "
-                "sabse zyada bikne wala item, sabse mehenga, sabse sasta, kam stock, udhaar, overdue payment, "
-                "total sales, least selling product, most expensive, forecast, pricing, GST."
+                "sabse zyada bikne wala item, top 5 products batao, sabse mehenga, sabse sasta, "
+                "kam stock, udhaar, overdue payment, total sales, least selling product, most expensive, forecast, GST."
             )
             try:
                 segments, info = self._model.transcribe(
@@ -175,7 +178,7 @@ class VoiceCommandSkill:
                     language=None if language == "auto" else language,
                     initial_prompt=whisper_prompt,
                     vad_filter=True,
-                    vad_parameters=dict(min_silence_duration_ms=1200, speech_pad_ms=400),
+                    vad_parameters=dict(threshold=0.35, min_speech_duration_ms=120, min_silence_duration_ms=1200, speech_pad_ms=600),
                     condition_on_previous_text=False,
                 )
                 segments = list(segments)
@@ -206,6 +209,34 @@ class VoiceCommandSkill:
                     continue
                 kept_texts.append(stxt)
             transcript = " ".join(kept_texts).strip()
+
+            # Spoken Hindi/Hinglish is often misclassified by Whisper 'auto' as Urdu ('ur', Arabic script).
+            # Re-transcribe with language='hi' whenever Urdu/Arabic script appears under 'auto'.
+            detected_lang = getattr(info, "language", "") if info else ""
+            if language == "auto" and (
+                detected_lang in ("ur", "ar", "fa", "pa", "sd")
+                or bool(re.search(r"[\u0600-\u06FF]", transcript))
+            ):
+                hi_segs, hi_info = self._model.transcribe(
+                    audio_data,
+                    language="hi",
+                    initial_prompt=whisper_prompt,
+                    vad_filter=True,
+                    vad_parameters=dict(threshold=0.35, min_speech_duration_ms=120, min_silence_duration_ms=1200, speech_pad_ms=600),
+                    condition_on_previous_text=False,
+                )
+                hi_kept: List[str] = []
+                for seg in list(hi_segs):
+                    nsp = float(getattr(seg, "no_speech_prob", 0.0) or 0.0)
+                    stxt = seg.text.strip()
+                    if not stxt or nsp > 0.75 or stxt.lower() in _WHISPER_HALLUCINATIONS:
+                        continue
+                    hi_kept.append(stxt)
+                if hi_kept:
+                    transcript = " ".join(hi_kept).strip()
+                    info = hi_info
+
+            transcript = self._clean_whisper_hinglish(transcript)
             fast_action = self._match_fast_path(transcript)
 
             return VoiceResult(
@@ -224,6 +255,66 @@ class VoiceCommandSkill:
                 confidence=0.0,
                 processing_ms=int((time.perf_counter() - start) * 1000),
             )
+
+    def spot_wake_word(self, audio_data: np.ndarray) -> VoiceResult:
+        """
+        Ultra-low-latency (~150-300ms) local wake-word transcription for 'Sarthi':
+        skips language auto-detect, skips Silero VAD (caller already RMS-gated), and uses greedy beam_size=1.
+        """
+        start = time.perf_counter()
+        if audio_data is None or audio_data.size == 0:
+            return VoiceResult(transcript="", fast_path_action=None, language="en", confidence=0.0, processing_ms=0)
+        pcm = audio_data.astype(np.float32) if audio_data.dtype != np.float32 else audio_data
+        if len(pcm.shape) > 1:
+            pcm = pcm.mean(axis=1)
+        rms = float(np.sqrt(np.mean(pcm ** 2)))
+        if rms < self._silence_threshold:
+            return VoiceResult(transcript="", fast_path_action=None, language="en", confidence=0.0, processing_ms=0)
+
+        if WHISPER_AVAILABLE and self._model is None:
+            self._load_model()
+        if not WHISPER_AVAILABLE or self._model is None:
+            return VoiceResult(transcript="", fast_path_action=None, language="en", confidence=0.0, processing_ms=0)
+
+        try:
+            segs, _ = self._model.transcribe(
+                pcm,
+                language="en",
+                beam_size=1,
+                best_of=1,
+                without_timestamps=True,
+                vad_filter=False,
+                condition_on_previous_text=False,
+                initial_prompt="Sarthi, Saarthi, Sarti, Saathi, confirm kar do, billing kholo, top 5 products",
+            )
+            texts = [s.text.strip() for s in list(segs) if s.text.strip() and float(getattr(s, "no_speech_prob", 0.0) or 0.0) <= 0.78]
+            transcript = self._clean_whisper_hinglish(" ".join(texts).strip())
+            return VoiceResult(
+                transcript=transcript,
+                fast_path_action=None,
+                language="en",
+                confidence=0.9,
+                processing_ms=int((time.perf_counter() - start) * 1000),
+            )
+        except Exception:
+            return self.transcribe_audio(pcm, language="en")
+
+    @staticmethod
+    def _clean_whisper_hinglish(text: str) -> str:
+        """Fix frequent Faster-Whisper phonetic glitches for Hinglish speech without altering semantics."""
+        if not text:
+            return text
+        out = re.sub(r"\b(?:to|top)\s+of\s+(\d+)\b", r"top \1", text, flags=re.IGNORECASE)
+        out = re.sub(r"\b(?:dhikharo|dikharo|dikaro|dikao)\b", "dikhao", out, flags=re.IGNORECASE)
+        out = re.sub(r"\b(?:batau|btau)\b", "batao", out, flags=re.IGNORECASE)
+        out = re.sub(r"\b(?:kolo|kulu|khulo)\b", "kholo", out, flags=re.IGNORECASE)
+        out = re.sub(r"\b(?:liktu|likhdu)\b", "likh do", out, flags=re.IGNORECASE)
+        # If Whisper clipped initial "top" before a small count ("5 products batao" -> "top 5 products batao"), restore it safely
+        if not re.search(r"\b(kam|least|low|lowest|sasta|mehenga|stock|due|udhaar)\b", out, flags=re.IGNORECASE):
+            m_top = re.match(r"^(?:show\s+|give\s+me\s+)?(\d{1,2})\s+(products?|items?|cheez(?:en)?|saaman)\b", out.strip(), flags=re.IGNORECASE)
+            if m_top and int(m_top.group(1)) <= 20:
+                out = f"top {out.strip()}"
+        return out
 
     def _mock_transcribe(self, audio_data: np.ndarray) -> VoiceResult:
         duration = len(audio_data) / self._sample_rate

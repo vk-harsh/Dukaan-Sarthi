@@ -10,6 +10,8 @@ import io
 import json
 import logging
 import os
+import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -30,6 +32,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from asistent.gemini_planner import mask_api_key, plan_with_gemini, sanitize_api_error
 from asistent.privacy_router import PrivacyRouterSkill, RequestType, create_privacy_router
 from asistent.router import RouteResult, SpeedRouter, create_speed_router
 from asistent.safety import (
@@ -44,6 +47,7 @@ from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
 from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
 from bi_engine.backup import backup_duckdb, list_backups, restore_duckdb
+from bi_engine.hinglish_lexicon import KIRANA_COMMAND_CATEGORIES
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
 from bi_engine.intent_router import route_utterance
 from bi_engine.khata import KhataSkill
@@ -113,6 +117,18 @@ human_takeover: Optional[HumanTakeover] = None
 speed_router: Optional[SpeedRouter] = None
 skill_registry: Optional[SkillRegistry] = None
 
+# Optional Dual-Engine BYOK Gemini state (in-memory only; never written to disk/logs)
+_GEMINI_API_KEY: str = ""
+_AI_PROVIDER: str = "local"
+
+
+def _get_ai_provider() -> str:
+    return _AI_PROVIDER if _AI_PROVIDER in ("local", "gemini") else "local"
+
+
+def _get_gemini_key() -> str:
+    return _GEMINI_API_KEY or os.getenv("DUKAAN_GEMINI_API_KEY", "").strip()
+
 active_websockets: List[WebSocket] = []
 main_loop: Optional[asyncio.AbstractEventLoop] = None
 
@@ -125,6 +141,31 @@ def _schedule_broadcast(message: Dict[str, Any]) -> None:
         asyncio.run_coroutine_threadsafe(broadcast(message), main_loop)
     except Exception as e:
         logger.debug(f"Could not schedule WS broadcast: {e}")
+
+
+_wake_word_proc: Optional[subprocess.Popen] = None
+
+
+def _stop_wake_word_process() -> None:
+    global _wake_word_proc
+    if _wake_word_proc is not None:
+        try:
+            if _wake_word_proc.poll() is None:
+                _wake_word_proc.terminate()
+                _wake_word_proc.wait(timeout=2)
+        except Exception:
+            try:
+                _wake_word_proc.kill()
+            except Exception:
+                pass
+        finally:
+            _wake_word_proc = None
+
+
+def _sync_wake_word_process(enabled: bool) -> bool:
+    """In-app Faster-Whisper wake spotter (/api/asistent/wake-spot) handles Indian 'Sarthi' directly; stop legacy PS hook if active."""
+    _stop_wake_word_process()
+    return bool(enabled)
 
 
 @asynccontextmanager
@@ -194,10 +235,31 @@ async def lifespan(app: FastAPI):
     if os.getenv("DUKAAN_DISABLE_OS_HOOKS") != "1":
         human_takeover.start()
 
+    try:
+        saved_provider = _read_app_meta_json("ai_provider", "local")
+        if saved_provider in ("local", "gemini"):
+            global _AI_PROVIDER
+            _AI_PROVIDER = saved_provider
+        saved_mode = _read_app_meta_json("preferred_copilot_mode", None)
+        if saved_mode in ("guide", "approve", "handsfree"):
+            speed_router.set_mode(saved_mode, confirmed=True, source="ui")
+    except Exception:
+        pass
+
+    try:
+        saved_switches = _read_app_meta_json("owner_switches", {})
+        if saved_switches.get("wake_word_enabled"):
+            snap0 = _build_capabilities_snapshot()
+            if (snap0.get("resolved") or {}).get("effective_features", {}).get("voice_pc", False):
+                _sync_wake_word_process(True)
+    except Exception:
+        pass
+
     logger.info("Dukaan Sarthi backend ready")
     yield
 
     logger.info("Shutting down Dukaan Sarthi backend...")
+    _stop_wake_word_process()
     if human_takeover:
         human_takeover.stop()
     if op_store:
@@ -225,15 +287,6 @@ async def friendly_unhandled_exception_handler(request: Request, exc: Exception)
         },
     )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session"],
-)
-
-
 @app.middleware("http")
 async def security_guard_middleware(request: Request, call_next):
     """Enforce loopback Host, Origin allowlist, and per-launch token on every HTTP endpoint (B3)."""
@@ -250,6 +303,17 @@ async def security_guard_middleware(request: Request, call_next):
         return JSONResponse(status_code=401, content={"detail": "Missing or invalid launch token"})
 
     return await call_next(request)
+
+
+# Register CORSMiddleware LAST so it wraps outermost and adds Access-Control-Allow-Origin
+# headers even on 401/403 responses from allowed local origins (avoiding opaque browser "Network Error").
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session"],
+)
 
 
 def _current_role(request: Request) -> str:
@@ -853,6 +917,8 @@ def _build_capabilities_snapshot() -> Dict[str, Any]:
         "hardware": hw.to_dict(),
         "license": lic_status.to_dict(),
         "resolved": resolved,
+        "owner_switches": switches,
+        "wake_word_active": bool(_wake_word_proc is not None and _wake_word_proc.poll() is None),
         "setup_state": setup_state,
     }
 
@@ -871,11 +937,15 @@ async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(..
     mode_choice = payload.get("mode_choice")  # "keyboard" | "voice" | "all"
     if mode_choice == "keyboard":
         switches["voice_enabled"] = False
+        switches["wake_word_enabled"] = False
         resource_governor.unload_voice_model()
     elif mode_choice in ("voice", "all"):
         switches["voice_enabled"] = True
+    if "wake_word_enabled" in payload:
+        switches["wake_word_enabled"] = bool(payload.get("wake_word_enabled"))
     if switches.get("voice_enabled") is False:
         resource_governor.unload_voice_model()
+        switches["wake_word_enabled"] = False
     _write_app_meta_json("owner_switches", switches)
 
     setup_prev = _read_app_meta_json("setup_state", {"completed": False, "language": "hinglish"})
@@ -886,6 +956,9 @@ async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(..
         "data_source_choice": str(payload.get("data_source_choice", setup_prev.get("data_source_choice", "demo"))),
     }
     _write_app_meta_json("setup_state", setup_next)
+    snap = _build_capabilities_snapshot()
+    can_voice = bool((snap.get("resolved") or {}).get("effective_features", {}).get("voice_pc", False))
+    _sync_wake_word_process(bool(switches.get("wake_word_enabled", False) and can_voice))
     return _build_capabilities_snapshot()
 
 
@@ -939,12 +1012,95 @@ async def export_support_report():
 
 # ===== Phase 14 Core Shop Endpoints (F0-F6) =====
 
+@app.get("/api/ai/config")
+async def get_ai_config():
+    key = _get_gemini_key()
+    provider = _get_ai_provider()
+    return {
+        "success": True,
+        "ai_provider": provider,
+        "effective_provider": "gemini" if (provider == "gemini" and bool(key)) else "local",
+        "has_key": bool(key),
+        "masked_key": mask_api_key(key) if key else "",
+        "privacy_notice": "Local Offline is default (0 cloud calls). Queries are sent to Google Gemini ONLY while Gemini AI is ON.",
+    }
+
+
+@app.post("/api/ai/config")
+async def set_ai_config(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    global _AI_PROVIDER, _GEMINI_API_KEY
+    _require_owner(http_req)
+    provider = str(payload.get("ai_provider", _AI_PROVIDER)).strip().lower()
+    if provider not in ("local", "gemini"):
+        raise HTTPException(status_code=400, detail="ai_provider must be 'local' or 'gemini'")
+    if "api_key" in payload:
+        new_key = str(payload.get("api_key") or "").strip()
+        _GEMINI_API_KEY = new_key
+    elif payload.get("clear_key"):
+        _GEMINI_API_KEY = ""
+
+    key = _get_gemini_key()
+    if provider == "gemini" and not key:
+        _AI_PROVIDER = "local"
+        _write_app_meta_json("ai_provider", "local")
+        raise HTTPException(status_code=400, detail="Gemini API key required before switching to Gemini AI mode.")
+
+    _AI_PROVIDER = provider
+    _write_app_meta_json("ai_provider", provider)
+    return {
+        "success": True,
+        "ai_provider": _AI_PROVIDER,
+        "effective_provider": "gemini" if (_AI_PROVIDER == "gemini" and bool(key)) else "local",
+        "has_key": bool(key),
+        "masked_key": mask_api_key(key) if key else "",
+    }
+
+
+@app.get("/api/intent/commands")
+async def get_intent_commands():
+    return {"success": True, "categories": KIRANA_COMMAND_CATEGORIES}
+
+
 @app.post("/api/intent/route")
-async def unified_intent_route(payload: Dict[str, Any] = Body(...)):
+async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body(...)):
     text = str(payload.get("text", "")).strip()
     prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
     max_voice = float(payload.get("voice_confirm_max_rupees", 500.0))
-    return {"success": True, **route_utterance(text, assistant_name=prof.get("assistant_name", "Sarthi"), voice_confirm_max_rupees=max_voice)}
+    role = _current_role(http_req)
+    routed = route_utterance(
+        text,
+        assistant_name=prof.get("assistant_name", "Sarthi"),
+        voice_confirm_max_rupees=max_voice,
+    )
+    fallback_to_local = False
+    fallback_reason = ""
+    ai_used = "local"
+
+    if routed.get("intent_type") == "UNKNOWN" and _get_ai_provider() == "gemini":
+        key = _get_gemini_key()
+        if key:
+            gem = plan_with_gemini(text=text, api_key=key, role=role)
+            if gem.get("ok") and gem.get("plan"):
+                routed = gem["plan"]
+                ai_used = "gemini"
+            else:
+                fallback_to_local = True
+                fallback_reason = sanitize_api_error(str(gem.get("error") or "Gemini fallback to Local Offline"), key)
+
+    allowed_roles = routed.get("allowed_roles") or ["owner", "staff"]
+    if role not in allowed_roles:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Owner permission required for action: {routed.get('target_id') or routed.get('sub_intent')}. Staff role cannot open or trigger Owner controls.",
+        )
+    return {
+        "success": True,
+        "role": role,
+        "ai_used": ai_used,
+        "fallback_to_local": fallback_to_local,
+        "fallback_reason": fallback_reason,
+        **routed,
+    }
 
 
 @app.get("/api/shop/profile")
@@ -1146,6 +1302,30 @@ async def daybook_reopen(http_req: Request, payload: Dict[str, Any] = Body(...))
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/dashboard/summary")
+async def dashboard_summary(table: Optional[str] = Query(None)):
+    return {
+        "success": True,
+        **shop_ops.get_dashboard_summary(active_table=table, ml_engine=ml_engine),
+    }
+
+
+@app.get("/api/bills/catalog")
+async def bills_catalog(table: Optional[str] = Query(None)):
+    return {
+        "success": True,
+        "items": shop_ops.list_bill_catalog(active_table=table),
+    }
+
+
+@app.get("/api/bills")
+async def bills_list(limit: int = Query(50, ge=1, le=200)):
+    return {
+        "success": True,
+        "bills": shop_ops.list_bills(limit=limit),
+    }
+
+
 @app.post("/api/bills/draft")
 async def bills_draft(payload: Dict[str, Any] = Body(...)):
     return {"success": True, **shop_ops.build_bill_draft(str(payload.get("text", "")), active_table=payload.get("active_table"))}
@@ -1163,6 +1343,7 @@ async def bills_commit(payload: Dict[str, Any] = Body(...)):
                 gst_inclusive=bool(payload.get("gst_inclusive", False)),
                 confirmed=bool(payload.get("confirmed", False)),
                 active_table=payload.get("active_table"),
+                idempotency_key=payload.get("idempotency_key"),
             ),
         }
     except ValueError as e:
@@ -1306,20 +1487,33 @@ async def asistent_voice(request: VoiceRequest):
             SkillName.VOICE_COMMAND,
             {"audio_stream_chunk": request.audio_base64, "language": request.language},
         )
-        route_result: RouteResult = speed_router.route_voice_command(
-            voice_res.get("transcript", ""),
-            {"fast_path_action": voice_res.get("fast_path_action")},
-        )
-        return {
-            "success": True,
-            **voice_res,
-            "route_result": {
+        # Do NOT invoke Tier-2 UIA / Tier-3 Ollama Vision on ordinary voice transcripts (avoids ~4.2s connect timeout);
+        # App.tsx routes transcripts directly via /api/intent/route + /api/nl2sql.
+        fast_act = voice_res.get("fast_path_action")
+        if fast_act or not is_submission_mode():
+            route_result: RouteResult = speed_router.route_voice_command(
+                voice_res.get("transcript", ""),
+                {"fast_path_action": fast_act},
+            )
+            rr_dict = {
                 "success": route_result.success,
                 "tier": route_result.tier_used.value,
                 "result": route_result.result,
                 "error": route_result.error,
                 "execution_ms": route_result.execution_ms,
-            },
+            }
+        else:
+            rr_dict = {
+                "success": True,
+                "tier": "tier_1_in_app",
+                "result": {"transcript": voice_res.get("transcript", "")},
+                "error": None,
+                "execution_ms": 0,
+            }
+        return {
+            "success": True,
+            **voice_res,
+            "route_result": rr_dict,
         }
     except Exception as e:
         logger.error(f"Voice error: {e}")
@@ -1375,15 +1569,100 @@ async def asistent_vision(request: VisionRequest):
 
 @app.post("/api/asistent/mode")
 async def set_mode(request: ModeRequest):
-    if is_submission_mode() and request.mode.strip().lower() in ("handsfree", "auto"):
-        raise HTTPException(status_code=404, detail="Auto mode is disabled in SUBMISSION_MODE.")
+    req_mode = request.mode.strip().lower()
+    if req_mode == "auto":
+        req_mode = "handsfree"
+    # Option A (SUBMISSION_MODE=1): safe in-app `handsfree` (Auto) is allowed via explicit UI click,
+    # executing ONLY safe_read_nav DOM actions and auto-downgrading writes to Approve mode.
+    # External OS automation/UIA/vision/takeover routes remain gated at 404.
     try:
-        speed_router.set_mode(request.mode, confirmed=request.confirmed, source=request.source)
-        return {"success": True, "mode": request.mode, "auto_mode_enabled": speed_router.auto_mode_enabled}
+        speed_router.set_mode(req_mode, confirmed=request.confirmed, source=request.source)
+        if request.confirmed and request.source == "ui":
+            _write_app_meta_json("preferred_copilot_mode", req_mode)
+        return {
+            "success": True,
+            "mode": req_mode,
+            "auto_mode_enabled": speed_router.auto_mode_enabled,
+            "in_app_only": is_submission_mode(),
+        }
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+_WAKE_WORD_RE = re.compile(
+    r"(?:^|(?<=\s))(?:(?:hey|hello|hi|ok|haan|ji)\s+)?(sarthi|saarthi|sarti|saathi|sarthy|सारथी|सार्थी|सार्ती)(?=\s|[.,!?।]|$)[.,!?\s।]*",
+    flags=re.IGNORECASE,
+)
+
+
+def _extract_sarthi_wake(transcript: str) -> tuple[bool, str]:
+    raw = str(transcript or "").strip()
+    if not raw:
+        return False, ""
+    m = _WAKE_WORD_RE.search(raw)
+    if not m:
+        return False, ""
+    remainder = (raw[:m.start()] + " " + raw[m.end():]).strip(" .,!?।\n\t")
+    if len(remainder) <= 2 or remainder.lower() in {"ji", "haan", "hello", "hey", "hi", "ok"}:
+        remainder = ""
+    return True, remainder
+
+
+@app.post("/api/asistent/wake")
+async def trigger_wake_word(http_req: Request, payload: Optional[Dict[str, Any]] = Body(default=None)):
+    """Opt-in local wake word trigger ('Sarthi') for Plus/Pro tiers."""
+    switches = _read_app_meta_json("owner_switches", {})
+    if not switches.get("wake_word_enabled", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Wake word is disabled. Enable 'Sarthi' wake word in Computer Check first.",
+        )
+    snap = _build_capabilities_snapshot()
+    feats = ((snap.get("resolved") or {}).get("effective_features")) or {}
+    if not feats.get("voice_pc", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Wake word requires Plus/Pro voice capability (not available in Lite mode).",
+        )
+    phrase = str((payload or {}).get("phrase", "Sarthi"))[:60]
+    await broadcast({
+        "type": "wake_triggered",
+        "phrase": phrase,
+        "chime": True,
+    })
+    return {"success": True, "triggered": True, "phrase": phrase}
+
+
+@app.post("/api/asistent/wake-spot")
+async def spot_sarthi_wake_word(request: VoiceRequest):
+    """Offline Faster-Whisper wake-word spotter for 'Sarthi' / 'सारथी' (Plus/Pro opt-in only)."""
+    switches = _read_app_meta_json("owner_switches", {})
+    if not switches.get("wake_word_enabled", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Wake word is disabled. Enable 'Sarthi' wake word in Computer Check first.",
+        )
+    snap = _build_capabilities_snapshot()
+    feats = ((snap.get("resolved") or {}).get("effective_features")) or {}
+    if not feats.get("voice_pc", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Wake word requires Plus/Pro voice capability (not available in Lite mode).",
+        )
+    voice_res = skill_registry.invoke(
+        SkillName.VOICE_COMMAND,
+        {"audio_stream_chunk": request.audio_base64, "language": request.language, "wake_fast": True},
+    )
+    transcript = str(voice_res.get("transcript", "")).strip()
+    woken, inline_cmd = _extract_sarthi_wake(transcript)
+    return {
+        "success": True,
+        "woken": woken,
+        "transcript": transcript,
+        "inline_command": inline_cmd,
+    }
 
 
 @app.post("/api/bill/preview-html")
@@ -1403,10 +1682,7 @@ async def bill_preview_html(payload: Dict[str, Any] = Body(...)):
 
 @app.get("/api/asistent/mode")
 async def get_mode():
-    cur = speed_router.current_mode
-    if is_submission_mode() and cur == "handsfree":
-        cur = "guide"
-    return {"mode": cur}
+    return {"mode": speed_router.current_mode}
 
 
 @app.post("/api/asistent/approval")

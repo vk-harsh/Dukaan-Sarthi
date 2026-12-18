@@ -1,0 +1,529 @@
+"""
+Comprehensive Offline Kirana Spoken Hinglish / Hindi / English Lexicon & Pre-Parser.
+
+Zero external libraries, zero network calls.
+Provides:
+  1. Conversational filler stripping (bhai, yaar, zara, ek kaam kar, sun, sarthi, etc.)
+  2. Romanized Hinglish, Devanagari, and Whisper phonetic typo normalization
+  3. Spoken Indian numbers (ek..das, sau, hazaar, dedh, dhai, aadha) & unit normalization
+  4. Structured 100+ kirana phrase lexicon across Navigation, Billing/Counter, Khata/Udhaar,
+     Daybook/Galla, Business Analytics, and App/Assistant Controls + "Bolne ke Tarike" UI list.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+# Devanagari -> Romanized Hinglish shop vocabulary map
+DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
+    "बिलिंग": "billing",
+    "पर्ची": "parchi",
+    "रसीद": "rasid",
+    "बिल": "bill",
+    "खाता": "khata",
+    "उधार": "udhaar",
+    "उधर": "udhaar",
+    "उधारी": "udhaar",
+    "बाकी": "baki",
+    "जमा": "jama",
+    "वसूली": "vasooli",
+    "डेबुक": "daybook",
+    "गल्ला": "galla",
+    "हिसाब": "hisab",
+    "कस्टमर": "customer",
+    "ग्राहक": "customer",
+    "डैशबोर्ड": "dashboard",
+    "होम": "home",
+    "सेटिंग्स": "settings",
+    "सेटिंग": "settings",
+    "कनेक्शन": "settings",
+    "डेटा सोर्स": "data sources",
+    "डेटा": "data",
+    "इनसाइट्स": "insights",
+    "चार्ट": "charts",
+    "मदद": "help",
+    "हेल्प": "help",
+    "खोलो": "kholo",
+    "खोलिए": "kholo",
+    "दिखाओ": "dikhao",
+    "दिखाइए": "dikhao",
+    "बताओ": "batao",
+    "बताइए": "batao",
+    "निकालो": "nikalo",
+    "जाओ": "jao",
+    "जाइए": "jao",
+    "पीछे": "peeche",
+    "नीचे": "neeche",
+    "ऊपर": "upar",
+    "स्क्रॉल": "scroll",
+    "पीडीएफ": "pdf",
+    "एक्सेल": "excel",
+    "सीएसवी": "csv",
+    "एक्सपोर्ट": "export",
+    "डाउनलोड": "download",
+    "लिख दो": "likh do",
+    "लिखो": "likho",
+    "चढ़ा दो": "chadha do",
+    "डालो": "daalo",
+    "जोड़ो": "jodo",
+    "बनाओ": "banao",
+    "बनाना": "banana",
+    "काटो": "kato",
+    "काट दो": "kato",
+    "साफ": "clear",
+    "क्लियर": "clear",
+    "सेव": "save",
+    "प्रिंट": "print",
+    "कैंसल": "cancel",
+    "कन्फर्म": "confirm",
+    "कंफर्म": "confirm",
+    "कंफ़र्म": "confirm",
+    "कन्फ़र्म": "confirm",
+    "कॉन्फर्म": "confirm",
+    "कॉन्फ़र्म": "confirm",
+    "बंद": "band",
+    "चलाओ": "chalu",
+    "चालू": "chalu",
+    "लगाओ": "lagao",
+    "कर दो": "kar do",
+    "करो": "karo",
+    "हाँ": "haan",
+    "हां": "haan",
+    "नहीं": "nahi",
+    "मत": "mat",
+    "सेल्स": "sales",
+    "बिक्री": "bikri",
+    "कमाई": "kamai",
+    "धंधा": "dhandha",
+    "मुनाफा": "munafa",
+    "फायदा": "munafa",
+    "नुकसान": "loss",
+    "माल": "maal",
+    "सामान": "saman",
+    "स्टॉक": "stock",
+    "खत्म": "khatam",
+    "खर्चा": "kharcha",
+    "खर्च": "kharcha",
+    "चाय": "chai",
+    "पानी": "pani",
+    "बिजली": "bijli",
+    "चीनी": "chini",
+    "शक्कर": "chini",
+    "तेल": "tel",
+    "आटा": "aata",
+    "नमक": "namak",
+    "बटर": "butter",
+    "दूध": "milk",
+    "आज": "aaj",
+    "कल": "kal",
+    "इस हफ्ते": "is hafte",
+    "पिछले": "pichle",
+    "अगले": "agle",
+    "महीने": "mahine",
+    "साल": "saal",
+    "कितने": "kitne",
+    "कितनी": "kitni",
+    "कितना": "kitna",
+    "किसके": "kiske",
+    "पैसे": "paise",
+    "रुपये": "rupaye",
+    "रुपए": "rupaye",
+    "रुपया": "rupaye",
+    "किलो": "kilo",
+    "ग्राम": "gram",
+    "लीटर": "litre",
+    "पैकेट": "packet",
+    "डेढ़": "1.5",
+    "ढाई": "2.5",
+    "आधा": "0.5",
+    "गाइड": "guide",
+    "अप्रूव": "approve",
+    "ऑटो": "auto",
+    "स्टाफ": "staff",
+    "ओनर": "owner",
+    "हिंदी": "hindi",
+    "इंग्लिश": "english",
+    "अंग्रेजी": "english",
+    "जी": "ji",
+    "को": "ko",
+    "के": "ke",
+    "का": "ka",
+    "की": "ki",
+    "से": "se",
+    "में": "mein",
+    "ने": "ne",
+}
+
+# Whisper & everyday phonetic spelling normalization (word-boundary safe)
+PHONETIC_TYPO_MAP: Dict[str, str] = {
+    "udari": "udhaar",
+    "udhari": "udhaar",
+    "udhar": "udhaar",
+    "baaki": "baki",
+    "bakiya": "baki",
+    "kata": "khata",
+    "khatta": "khata",
+    "hisaab": "hisab",
+    "parchi": "parchi",
+    "raseed": "rasid",
+    "dhandha": "bikri",
+    "dhanda": "bikri",
+    "gala": "galla",
+    "saaman": "saman",
+    "kolo": "kholo",
+    "kulu": "kholo",
+    "khulo": "kholo",
+    "khul": "kholo",
+    "dikharo": "dikhao",
+    "dhikharo": "dikhao",
+    "dikaro": "dikhao",
+    "dikao": "dikhao",
+    "batau": "batao",
+    "btau": "batao",
+    "nikalo": "nikalo",
+    "liktu": "likh do",
+    "likhdu": "likh do",
+    "rupay": "rupaye",
+    "rupaiye": "rupaye",
+    "rupi": "rupaye",
+    "rupees": "rupaye",
+    "sels": "sales",
+    "prodct": "product",
+    "sbse": "sabse",
+    "khatm": "khatam",
+    "chada": "chadha",
+    "wasooli": "vasooli",
+    "kharche": "kharcha",
+    "munafa": "munafa",
+    "faayda": "munafa",
+    "fayda": "munafa",
+}
+
+_SPOKEN_NUM_TOKENS: Dict[str, str] = {
+    "ek": "1",
+    "one": "1",
+    "do": "2",
+    "two": "2",
+    "teen": "3",
+    "three": "3",
+    "char": "4",
+    "chaar": "4",
+    "four": "4",
+    "paanch": "5",
+    "panch": "5",
+    "five": "5",
+    "chhe": "6",
+    "cheh": "6",
+    "six": "6",
+    "saat": "7",
+    "seven": "7",
+    "aath": "8",
+    "eight": "8",
+    "nau": "9",
+    "nine": "9",
+    "das": "10",
+    "ten": "10",
+    "bees": "20",
+    "pachas": "50",
+    "pachaas": "50",
+    "dedh": "1.5",
+    "dhai": "2.5",
+    "aadha": "0.5",
+    "adha": "0.5",
+}
+
+# Lead/trail conversational fillers (never strip party suffix "ji" inside "Sharma ji")
+_LEAD_FILLER_RE = re.compile(
+    r"^(?:(?:arey|arre|oye|sun|suno|bhai|bhaiya|bhaiyya|yaar|zara|jara|please|pls|ek kaam kar|ek kaam karo|mujhe|merko|toh|ok|okay|haan|ji)\b[\s,]*)+",
+    flags=re.IGNORECASE,
+)
+_TRAIL_FILLER_RE = re.compile(
+    r"(?:[\s,]+\b(?:bhai|yaar|zara|jara|please|pls|na|toh)\b)+\s*$",
+    flags=re.IGNORECASE,
+)
+
+
+def strip_conversational_fillers(text: str) -> str:
+    out = re.sub(r"[,\u0964!?]+", " ", str(text or "")).strip()
+    out = re.sub(r"\s+", " ", out)
+    # Iteratively strip leading/trailing conversational noise
+    for _ in range(3):
+        prev = out
+        out = _LEAD_FILLER_RE.sub("", out).strip()
+        out = _TRAIL_FILLER_RE.sub("", out).strip()
+        if out == prev:
+            break
+    # Strip internal casual filler words like "zara" / "please" / "yaar" without touching entity names
+    out = re.sub(r"\b(?:zara|jara|please|pls|yaar|bhai|bhaiya)\b", " ", out, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def normalize_devanagari_text(text: str) -> str:
+    out = str(text or "")
+    for hi_w, ro_w in DEVANAGARI_KIRANA_MAP.items():
+        if hi_w in out:
+            out = out.replace(hi_w, f" {ro_w} ")
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def normalize_phonetic_tokens(text: str) -> str:
+    out = str(text or "")
+    for bad, good in PHONETIC_TYPO_MAP.items():
+        out = re.sub(rf"\b{re.escape(bad)}\b", good, out, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def normalize_indian_numbers_and_units(text: str) -> str:
+    """
+    Convert Indian spoken numbers & fractions ("do kilo", "paanch sau", "dedh litre", "do hazaar")
+    safely into canonical numeric tokens for downstream billing/khata/daybook parsing.
+    """
+    out = str(text or "")
+    # "<small> hazaar" -> N*1000
+    for w, d in _SPOKEN_NUM_TOKENS.items():
+        if d.isdigit():
+            val = int(d)
+            out = re.sub(rf"\b{w}\s+(?:hazaar|hazar|thousand)\b", str(val * 1000), out, flags=re.IGNORECASE)
+            out = re.sub(rf"\b{w}\s+(?:sau|hundred)\b", str(val * 100), out, flags=re.IGNORECASE)
+
+    out = re.sub(r"\b(?:ek\s+)?(?:sau|hundred)\b", "100", out, flags=re.IGNORECASE)
+    out = re.sub(r"\b(?:ek\s+)?(?:hazaar|hazar|thousand)\b", "1000", out, flags=re.IGNORECASE)
+
+    # Spoken number before unit or currency or item cue
+    unit_after_pat = (
+        r"(kilo|kg|kgs|gram|grams|gm|g|ltr|liter|litre|l|ml|dozen|darjan|"
+        r"pack|packet|packets|piece|pieces|pcs|pc|bottle|box|bag|quintal|"
+        r"rupaye|rs|inr|ka|ke|ki|amul|tata|fortune|maggi|chini|tel|aata|butter|milk|biscuit)"
+    )
+
+    def _num_repl(m: re.Match) -> str:
+        tok = m.group(1).lower()
+        return f"{_SPOKEN_NUM_TOKENS.get(tok, tok)} {m.group(2)}"
+
+    out = re.sub(
+        rf"\b({'|'.join(_SPOKEN_NUM_TOKENS.keys())})\s+{unit_after_pat}\b",
+        _num_repl,
+        out,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def preprocess_kirana_utterance(text: str) -> str:
+    """Full pre-parser normalizer pipeline (safe, pure, deterministic, <1 ms)."""
+    s = normalize_devanagari_text(text)
+    s = strip_conversational_fillers(s)
+    s = normalize_phonetic_tokens(s)
+    return s
+
+
+# Declarative control phrases covering Navigation, App/Assistant Controls, Daybook Close, Billing Cart
+EXACT_OR_SUBSTRING_CONTROLS: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = [
+    # App Mode Switches (typed/UI confirmed; voice remains checked by SpeedRouter / B6)
+    (("guide mode", "guide lagao", "guide mode lagao", "mode guide"), {
+        "sub_intent": "set_copilot_mode",
+        "target_id": "mode.guide",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch to Guide Mode",
+        "hinglish_label": "Guide Mode chalu karein",
+        "payload": {"mode": "guide"},
+    }),
+    (("approve mode", "approve karo mode", "approve mode lagao", "mode approve"), {
+        "sub_intent": "set_copilot_mode",
+        "target_id": "mode.approve",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch to Approve Mode",
+        "hinglish_label": "Approve Mode lagayein",
+        "payload": {"mode": "approve"},
+    }),
+    (("auto mode chalu", "auto mode lagao", "auto mode karo", "auto mode on", "handsfree mode"), {
+        "sub_intent": "set_copilot_mode",
+        "target_id": "mode.auto",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch to Safe Auto Mode",
+        "hinglish_label": "Safe In-App Auto Mode chalu karein",
+        "payload": {"mode": "handsfree"},
+    }),
+    # Role switches
+    (("staff mode", "staff view", "staff pe jao", "staff ban jao"), {
+        "sub_intent": "switch_role",
+        "target_id": "role.staff",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch to Staff Role",
+        "hinglish_label": "Staff Role mein jayein (Cost/Profit hidden)",
+        "payload": {"role": "staff"},
+    }),
+    (("owner mode", "owner view", "owner pe jao", "malik mode"), {
+        "sub_intent": "switch_role",
+        "target_id": "role.owner",
+        "risk": "write_confirm",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch to Owner Role",
+        "hinglish_label": "Owner Role kholne ke liye Confirm karein",
+        "payload": {"role": "owner"},
+    }),
+    # Language toggles
+    (("hindi mein dikhao", "hindi dikhao", "hindi ui", "devanagari karo", "hindi karo"), {
+        "sub_intent": "set_ui_lang",
+        "target_id": "lang.hi",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch UI to Hindi",
+        "hinglish_label": "UI Hindi (Devanagari) mein karein",
+        "payload": {"lang": "hi"},
+    }),
+    (("english karo", "hinglish karo", "english mein dikhao", "english ui"), {
+        "sub_intent": "set_ui_lang",
+        "target_id": "lang.hinglish",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch UI to Hinglish / English",
+        "hinglish_label": "UI Hinglish / English mein karein",
+        "payload": {"lang": "hinglish"},
+    }),
+    # Back / Previous
+    (("peeche jao", "piche jao", "go back", "wapas jao"), {
+        "sub_intent": "switch_screen",
+        "target_screen": "dashboard",
+        "target_id": "nav.dashboard",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Back to Dashboard",
+        "hinglish_label": "Dashboard par wapas jayein",
+        "payload": {"screen": "dashboard"},
+    }),
+    # Daybook close (always write_confirm)
+    (("daybook band karo", "galla band karo", "din band karo", "day close karo", "close daybook"), {
+        "sub_intent": "close_daybook",
+        "target_id": "nav.khata",
+        "risk": "write_confirm",
+        "allowed_roles": ["owner"],
+        "label": "Close Daybook (Owner Only)",
+        "hinglish_label": "Daybook close karne ke liye Confirm karein",
+        "payload": {"tab": "daybook", "action": "close_day"},
+    }),
+    # Counter Billing Clear / Save (Approve mode)
+    (("bill clear karo", "bill saaf karo", "cart clear karo", "clear bill"), {
+        "sub_intent": "clear_bill_cart",
+        "target_id": "billing.clear",
+        "risk": "write_confirm",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Clear Billing Cart",
+        "hinglish_label": "Bill cart saaf karne ke liye Confirm karein",
+        "payload": {},
+    }),
+    (("bill save karo", "parchi save karo", "save bill", "bill pakka karo"), {
+        "sub_intent": "save_bill_cart",
+        "target_id": "billing.save",
+        "risk": "write_confirm",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Save Confirmed Bill",
+        "hinglish_label": "Bill save karne ke liye Confirm karein",
+        "payload": {},
+    }),
+]
+
+# Spoken Read-Only Analytics cues (never hijacked by navigation)
+ANALYTICS_READ_HINTS: Tuple[str, ...] = (
+    "aaj ki bikri", "aaj ki sale", "aaj kitni bikri", "aaj kitne bill",
+    "kal kitni kamai", "kal ki bikri", "is hafte ki sale", "is hafte",
+    "pichle mahine", "munafa", "profit", "margin", "sabse zyada kya bika",
+    "khatam hone wala", "dead stock", "gst kitna", "gst summary",
+    "kitna baaki hai", "kiske paise ruke", "pending payment", "overdue",
+    "aaj ka galla", "kitna udhaar", "low stock", "top 5", "top selling",
+    "least selling", "sabse kam", "sabse mehenga", "sabse sasta", "forecast",
+    "agle mahine", "sales", "bikri", "kamai", "revenue", "stock", "list",
+)
+
+# 100+ Kirana Voice & Command Cheat Sheet ("Bolne ke Tarike") exposed to UI
+KIRANA_COMMAND_CATEGORIES: List[Dict[str, Any]] = [
+    {
+        "category": "Navigation (Screens Kholna)",
+        "commands": [
+            "dashboard kholo",
+            "home pe jao",
+            "billing kholo",
+            "naya bill banana hai",
+            "parchi kato",
+            "khata dikhao",
+            "udhaar wala page kholo",
+            "insights dikhao",
+            "charts kholo",
+            "data sources kholo",
+            "excel upload karna hai",
+            "help dikhao",
+            "neeche scroll karo",
+            "upar jao",
+            "peeche jao",
+        ],
+    },
+    {
+        "category": "Billing & Counter (POS)",
+        "commands": [
+            "2 kilo chini bill mein daalo",
+            "1 Amul butter jodo",
+            "50 rupay ka tel likho",
+            "2 Amul butter aur 1 Fortune tel ka bill banao",
+            "bill clear karo",
+            "bill save karo",
+            "bill print karo",
+            "aaj kitne bill kate",
+        ],
+    },
+    {
+        "category": "Khata / Udhaar & Vasooli (Approve Mode)",
+        "commands": [
+            "Sharma ji ke 500 udhaar likh do",
+            "Ramesh ka 250 baaki chadha do",
+            "Gupta ji ne 1000 jama kar diye",
+            "Verma ji se 500 vasooli aayi",
+            "Sharma ji ka kitna baaki hai",
+            "kiske paise ruke hue hain",
+        ],
+    },
+    {
+        "category": "Daybook & Galla",
+        "commands": [
+            "aaj ka galla dikhao",
+            "200 chai pani kharcha likho",
+            "bijli ka bill 1500 kharcha daalo",
+            "daybook kholo",
+            "daybook band karo",
+        ],
+    },
+    {
+        "category": "Business Analytics (Vyapaar Analysis)",
+        "commands": [
+            "aaj ki bikri kitni hui",
+            "kal kitni kamai thi",
+            "is hafte ki sale batao",
+            "pichle mahine kitna munafa hua",
+            "sabse zyada kya bika",
+            "kaunsa maal khatam hone wala hai",
+            "jinka stock kam hai unki list dikhao",
+            "dead stock dikhao",
+            "GST kitna bana",
+        ],
+    },
+    {
+        "category": "App & Assistant Controls",
+        "commands": [
+            "PDF export karo",
+            "excel nikalo",
+            "CSV download karo",
+            "guide mode lagao",
+            "approve mode karo",
+            "auto mode chalu karo",
+            "staff mode mein jao",
+            "owner mode kholo",
+            "hindi mein dikhao",
+            "english karo",
+            "confirm kar do",
+        ],
+    },
+]

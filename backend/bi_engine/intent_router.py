@@ -12,6 +12,15 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from bi_engine.hinglish_lexicon import (
+    ANALYTICS_READ_HINTS,
+    EXACT_OR_SUBSTRING_CONTROLS,
+    normalize_devanagari_text,
+    normalize_indian_numbers_and_units,
+    normalize_phonetic_tokens,
+    strip_conversational_fillers,
+)
+
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
 WORD_DIGITS = {
@@ -138,6 +147,79 @@ def format_inr(amount: float | int) -> str:
     return f"{'-' if neg else ''}Rs {grouped}.{frac_s}"
 
 
+_DEVANAGARI_KEYWORD_MAP = {
+    "बिलिंग": "billing",
+    "खाता": "khata",
+    "डेबुक": "daybook",
+    "कस्टमर": "customer",
+    "ग्राहक": "customer",
+    "डैशबोर्ड": "dashboard",
+    "सेटिंग्स": "settings",
+    "सेटिंग": "settings",
+    "डेटा सोर्स": "data sources",
+    "डेटा": "data",
+    "इनसाइट्स": "insights",
+    "खोलो": "kholo",
+    "खोलिए": "kholo",
+    "दिखाओ": "dikhao",
+    "दिखाइए": "dikhao",
+    "जाओ": "jao",
+    "जाइए": "jao",
+    "नीचे": "neeche",
+    "ऊपर": "upar",
+    "स्क्रॉल": "scroll",
+    "पीडीएफ": "pdf",
+    "एक्सेल": "excel",
+    "एक्सपोर्ट": "export",
+    "निकालो": "nikalo",
+    "उधार": "udhaar",
+    "उधर": "udhaar",
+    "जमा": "jama",
+    "लिख दो": "likh do",
+    "लिखो": "likho",
+    "बनाओ": "banao",
+    "बिल": "bill",
+    "प्रिंट": "print",
+    "कैंसल": "cancel",
+    "कंफर्म": "confirm",
+    "कन्फर्म": "confirm",
+    "कंफ़र्म": "confirm",
+    "कन्फ़र्म": "confirm",
+    "कॉन्फर्म": "confirm",
+    "कॉन्फ़र्म": "confirm",
+    "कनफर्म": "confirm",
+    "सेव": "save",
+    "रद्द": "cancel",
+    "कर दो": "kar do",
+    "करो": "karo",
+    "हाँ": "haan",
+    "हां": "haan",
+    "नहीं": "nahi",
+    "मत": "mat",
+    "सेल्स": "sales",
+    "बिक्री": "bikri",
+    "पिछले": "pichle",
+    "साल": "saal",
+    "महीने": "mahine",
+    "स्टॉक": "stock",
+    "कमाई": "kamai",
+    "जी": "ji",
+    "को": "ko",
+    "के": "ke",
+    "रुपये": "rupaye",
+    "रुपए": "rupaye",
+}
+
+
+def _normalize_devanagari_keywords(text: str) -> str:
+    """Transliterate common Hindi Devanagari shop/UI words to Roman Hinglish for routing."""
+    out = text
+    for hi_w, ro_w in _DEVANAGARI_KEYWORD_MAP.items():
+        if hi_w in out:
+            out = out.replace(hi_w, f" {ro_w} ")
+    return re.sub(r"\s+", " ", out).strip()
+
+
 def route_utterance(
     utterance: str,
     assistant_name: str = "Sarthi",
@@ -147,20 +229,48 @@ def route_utterance(
     F0: Single unified router for BOTH typed and spoken commands.
     Returns intent_type ('READ'|'WRITE'|'CONTROL'|'UNKNOWN'), sub_intent, entities, requires_confirmation.
     """
+    raw_clean = re.sub(r"[.!?,।\s]+", " ", str(utterance or "")).strip().lower()
+    asst_l = (assistant_name or "sarthi").strip().lower()
+    if re.fullmatch(
+        rf"(?:hey|hello|hi|ok|haan|ji)?\s*(?:{re.escape(asst_l)}|sarthi|sarti|saathi|saarthi|सारथी|सार्थी)",
+        raw_clean,
+    ):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "wake_greeting",
+            "clean_text": str(utterance or "").strip(),
+            "requires_confirmation": False,
+            "prefix_stripped": True,
+        }
+
     stripped, prefix_stripped = strip_assistant_prefix(utterance, assistant_name)
-    q = re.sub(r"\s+", " ", stripped).strip()
-    ql = q.lower()
+    q_raw = re.sub(r"\s+", " ", stripped).strip()
+    q_hi = normalize_devanagari_text(_normalize_devanagari_keywords(q_raw))
+    q_clean = strip_conversational_fillers(q_hi)
+    q_phon = normalize_phonetic_tokens(q_clean)
+    q = q_phon or q_hi or q_raw
+    ql = q.lower().strip()
 
     if not ql or len(ql) < 2:
         return {"intent_type": "UNKNOWN", "sub_intent": "empty", "clean_text": q, "requires_confirmation": False, "prefix_stripped": prefix_stripped}
 
     # Check explicit READ-only udhaar/account queries FIRST to prevent READ vs WRITE confusion (F0)
     is_udhaar_read = (
-        any(k in ql for k in ("udhaar", "udhar", "baki", "baaki", "due", "pending", "balance"))
-        and any(k in ql for k in ("kitna", "kitni", "kiska", "kisko", "kis kis", "list", "dikhao", "batao", "show", "how much", "check"))
-        and not any(k in ql for k in ("likh", "likho", "jama", "add", "mile", "received"))
+        any(k in ql for k in ("udhaar", "udhar", "baki", "baaki", "due", "pending", "balance", "ruke"))
+        and any(k in ql for k in ("kitna", "kitni", "kiska", "kisko", "kiske", "kis kis", "list", "dikhao", "batao", "show", "how much", "check"))
+        and not any(k in ql for k in ("likh", "likho", "chadha", "jama", "add", "mile", "received", "vasooli", "aayi"))
     )
     if is_udhaar_read:
+        return {
+            "intent_type": "READ",
+            "sub_intent": "nl2sql",
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # READ: Today's galla / bills count ("aaj ka galla dikhao", "aaj kitne bill kate")
+    if any(k in ql for k in ("aaj ka galla", "galla dikhao", "aaj kitne bill", "kitne bill kate")):
         return {
             "intent_type": "READ",
             "sub_intent": "nl2sql",
@@ -174,15 +284,153 @@ def route_utterance(
         return {
             "intent_type": "CONTROL",
             "sub_intent": "print_bill",
+            "target_id": "btn.print_bill",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.billing",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Billing & Print",
+                    "hinglish_label": "Billing screen kholein",
+                    "payload": {"tab": "billing"},
+                },
+                {
+                    "target_id": "btn.print_bill",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Print / Preview Bill",
+                    "hinglish_label": "Bill print preview kholein",
+                    "payload": {},
+                },
+            ],
             "clean_text": q,
             "requires_confirmation": False,
             "prefix_stripped": prefix_stripped,
         }
 
-    if any(k in ql for k in ("bill banao", "bill bana", "make bill", "create bill", "invoice banao", "naya bill")):
+    # Owner-only sensitive control (RBAC check target)
+    if any(k in ql for k in ("cancel bill", "bill cancel", "delete bill", "invoice delete", "bill delete", "bill radd")):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "cancel_bill",
+            "target_id": "btn.cancel_bill",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.billing",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner"],
+                    "label": "Open Billing",
+                    "hinglish_label": "Billing screen kholein",
+                    "payload": {"tab": "billing"},
+                },
+                {
+                    "target_id": "btn.cancel_bill",
+                    "action": "prefill_confirm",
+                    "risk": "write_confirm",
+                    "allowed_roles": ["owner"],
+                    "label": "Cancel Bill (Owner Only)",
+                    "hinglish_label": "Bill cancel karne ke liye Confirm karein",
+                    "payload": {"note": q},
+                },
+            ],
+            "clean_text": q,
+            "requires_confirmation": True,
+            "confirmation_mode": "click_or_enter",
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # Declarative app controls (modes, roles, language, daybook close, cart save/clear)
+    for hints, cfg in EXACT_OR_SUBSTRING_CONTROLS:
+        if any(h in ql for h in hints):
+            step = {
+                "target_id": cfg["target_id"],
+                "action": "prefill_confirm" if cfg["risk"] == "write_confirm" else "click",
+                "risk": cfg["risk"],
+                "allowed_roles": cfg["allowed_roles"],
+                "label": cfg["label"],
+                "hinglish_label": cfg["hinglish_label"],
+                "payload": dict(cfg.get("payload") or {}),
+            }
+            out_ctrl: Dict[str, Any] = {
+                "intent_type": "CONTROL",
+                "sub_intent": cfg["sub_intent"],
+                "target_id": cfg["target_id"],
+                "risk": cfg["risk"],
+                "allowed_roles": cfg["allowed_roles"],
+                "ui_plan": [step],
+                "clean_text": q,
+                "requires_confirmation": cfg["risk"] == "write_confirm",
+                "prefix_stripped": prefix_stripped,
+            }
+            if cfg.get("target_screen"):
+                out_ctrl["target_screen"] = cfg["target_screen"]
+            return out_ctrl
+
+    ql_num = normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(ql)).lower()
+
+    # WRITE 1b: Navigation shortcut vs POS Billing Cart creation ("naya bill banana hai", "parchi kato", "2 kilo chini bill mein daalo")
+    has_qty_or_item_for_bill = (
+        any(k in ql_num for k in ("bill banao", "bill bana", "make bill", "create bill", "invoice banao", "naya bill", "bill mein daalo", "parchi mein daalo"))
+        or (any(k in ql_num for k in ("jodo", "daalo", "likho", "bill")) and bool(re.search(r"\b\d+(?:\.\d+)?\s*(?:kilo|kg|gram|gm|litre|ltr|pack|packet|pcs|rupaye|rs|amul|tata|fortune|chini|tel|aata|butter|milk)\b", ql_num)))
+    )
+    if re.fullmatch(r"(?:naya bill banana hai|parchi kato|parchi kaato|parchi kholo|bill banana hai|naya bill kholo)", ql):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "switch_screen",
+            "target_screen": "billing",
+            "target_id": "nav.billing",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.billing",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Billing Counter",
+                    "hinglish_label": "Billing screen kholein",
+                    "payload": {"screen": "billing"},
+                }
+            ],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    if has_qty_or_item_for_bill and not any(k in ql_num for k in ("udhaar", "udhar", "kharcha", "chai", "bijli")):
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_bill",
+            "target_id": "billing.pos",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.billing",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Billing Counter",
+                    "hinglish_label": "Billing form kholein",
+                    "payload": {"screen": "billing"},
+                },
+                {
+                    "target_id": "billing.pos",
+                    "action": "prefill_confirm",
+                    "risk": "write_confirm",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Pre-fill Bill Cart",
+                    "hinglish_label": f"Bill cart taiyaar hai ({q[:45]}) — Confirm [Enter]",
+                    "payload": {"raw_text": ql_num},
+                },
+            ],
             "clean_text": q,
             "requires_confirmation": True,
             "confirmation_mode": "click_or_enter",
@@ -192,9 +440,28 @@ def route_utterance(
 
     # WRITE 2: New Customer registration
     if any(k in ql for k in ("naya customer", "new customer", "add customer", "customer add", "customer jodo")):
+        dictated_c = extract_dictated_fields(q)
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_customer",
+            "target_id": "nav.khata",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.khata",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Customers Tab",
+                    "hinglish_label": "Customers form kholein",
+                    "payload": {
+                        "tab": "customers",
+                        "customer": dictated_c.get("entity") or "",
+                        "mobile": dictated_c.get("mobile") or "",
+                    },
+                },
+            ],
             "clean_text": q,
             "requires_confirmation": True,
             "confirmation_mode": "click_or_enter",
@@ -202,19 +469,32 @@ def route_utterance(
             "prefix_stripped": prefix_stripped,
         }
 
-    ql_num = normalize_hinglish_spoken_numbers(ql).lower()
-
-    # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "Ramesh se do hazaar mile")
-    is_daybook_out = any(k in ql_num for k in ("kharcha", "kharche", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
+    # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "200 chai pani kharcha likho", "bijli ka bill 1500 kharcha daalo")
+    is_daybook_out = any(k in ql_num for k in ("kharcha", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
     is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "aaye", "received", "jama hue"))
-    if (is_daybook_out or is_daybook_in) and not any(k in ql_num for k in ("udhaar likh", "kilo", "kg", "packet", "chini")):
+    if (is_daybook_out or is_daybook_in) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0
+        direction = "in" if is_daybook_in else "out"
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_daybook",
-            "direction": "in" if is_daybook_in else "out",
+            "direction": direction,
             "amount": amt,
+            "target_id": "nav.khata",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.khata",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Daybook",
+                    "hinglish_label": "Daybook kholein",
+                    "payload": {"tab": "daybook", "direction": direction, "amount": amt, "note": q},
+                },
+            ],
             "clean_text": q,
             "requires_confirmation": True,
             "confirmation_mode": "click_or_enter",
@@ -222,18 +502,60 @@ def route_utterance(
             "prefix_stripped": prefix_stripped,
         }
 
-    # WRITE 4: Khata debit/credit
+    # WRITE 4: Khata debit/credit & vasooli ("Sharma ji ke 500 udhaar likh do", "Ramesh ka 250 baaki chadha do", "Verma ji se 500 vasooli aayi")
     if (
-        any(k in ql_num for k in ("udhaar", "udhar", "likh do", "likho", "jama", "credit"))
-        and any(k in ql_num for k in ("ko", "ke", "likh", "jama", "add"))
+        any(k in ql_num for k in ("udhaar", "udhar", "baki", "likh do", "likho", "chadha", "jama", "credit", "vasooli"))
+        and any(k in ql_num for k in ("ko", "ke", "ka", "ne", "se", "likh", "lik", "chadha", "jama", "add", "vasooli"))
         and bool(re.search(r"\d+", ql_num))
     ):
+        dictated = extract_dictated_fields(q)
+        if not dictated.get("entity"):
+            m_ent2 = re.match(r"^([A-Za-z][A-Za-z\s]{1,30}?)\s+(?:ji\s+)?(?:ko|ke|ka|ne|se)\b", ql_num.strip(), flags=re.I)
+            if m_ent2:
+                dictated["entity"] = re.sub(r"\s+ji$", "", m_ent2.group(1).strip(), flags=re.I).title()
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
-        amt = float(amt_m.group(1)) if amt_m else 0.0
+        amt = float(amt_m.group(1)) if amt_m else float(dictated.get("amount") or 0.0)
+        customer = dictated.get("entity") or ""
+        entry_type = "credit" if any(k in ql_num for k in ("jama", "received", "wapas", "diya", "payment", "vasooli", "aayi", "ne ")) else "debit"
+        item_m = re.search(
+            r"(\d+(?:\.\d+)?\s*(?:kilo|kg|gram|gm|packet|pack|litre|ltr|dozen)\s+[a-z\u0900-\u097F]+)",
+            ql_num,
+        )
+        clean_note = item_m.group(1).strip() if item_m else ("Vasooli / Jama" if entry_type == "credit" else "")
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_khata",
             "amount_hint": amt,
+            "customer_hint": customer,
+            "entry_type_hint": entry_type,
+            "target_id": "form.khata_add",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "nav.khata",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Open Khata & Daybook",
+                    "hinglish_label": "Khata & Udhaar register kholein",
+                    "payload": {"tab": "khata"},
+                },
+                {
+                    "target_id": "form.khata_add",
+                    "action": "prefill_confirm",
+                    "risk": "write_confirm",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": f"Pre-fill Khata ({entry_type} Rs {amt:g})",
+                    "hinglish_label": f"{customer or 'Customer'} ke Rs {amt:g} {entry_type} bharein — Confirm [Enter]",
+                    "payload": {
+                        "customer": customer,
+                        "amount": amt,
+                        "entry_type": entry_type,
+                        "note": clean_note,
+                    },
+                },
+            ],
             "clean_text": q,
             "requires_confirmation": True,
             "confirmation_mode": "click_or_enter",
@@ -241,24 +563,277 @@ def route_utterance(
             "prefix_stripped": prefix_stripped,
         }
 
-    # CONTROL commands (navigation, undo, export)
+    # CONTROL commands (navigation, undo, export, scroll, confirm/cancel pending)
     if re.fullmatch(r"(undo|pichli entry hatao|wapas lo)", ql) or ql.startswith("undo "):
-        return {"intent_type": "CONTROL", "sub_intent": "undo_last", "clean_text": q, "requires_confirmation": False, "prefix_stripped": prefix_stripped}
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "undo_last",
+            "target_id": "btn.undo_last",
+            "risk": "write_confirm",
+            "allowed_roles": ["owner", "staff"],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
 
-    screen_map = {
-        "billing": "billing", "bill screen": "billing",
-        "customer": "customers", "customers": "customers",
-        "daybook": "daybook", "khata": "daybook", "cashbook": "daybook",
-        "dashboard": "dashboard", "home": "dashboard",
-        "settings": "settings", "data": "data",
-    }
-    if any(k in ql for k in ("kholo", "open", "switch to", "go to", "dikhao screen", "show screen")):
-        for kw, target in screen_map.items():
-            if kw in ql:
-                return {"intent_type": "CONTROL", "sub_intent": "switch_screen", "target_screen": target, "clean_text": q, "requires_confirmation": False, "prefix_stripped": prefix_stripped}
+    is_simple_confirm = (
+        any(k in ql for k in ("confirm", "conform", "kanfarm", "pakka", "approve"))
+        and not any(k in ql for k in ("udhaar", "udhar", "sales", "product", "stock", "bill", "gst"))
+        and not re.search(r"\d{2,}", ql)
+        and len(ql.split()) <= 7
+    )
+    if is_simple_confirm or re.fullmatch(
+        r"(?:haan|yes|ok|ji|please|ise|isko|use)?\s*(?:save)\s*(?:kar do|kardo|karo|kariye|it|this|entry|khata)?",
+        ql,
+    ):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "confirm_pending",
+            "clean_text": q_raw,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    if re.fullmatch(
+        r"(?:nahi|no|mat|please)?\s*(?:cancel|abort|stop|rehne do|mat karo|hatao)(?:\s+(?:kar do|kardo|karo|it|this))?",
+        ql,
+    ):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "cancel_pending",
+            "clean_text": q_raw,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # Live partial edits to the open Khata draft (Description / Credit-Debit / Name / Amount)
+    patch: Dict[str, Any] = {}
+    is_analytics_phrase = any(
+        k in ql
+        for k in ("sales", "product", "stock", "list", "kitna", "kiska", "report", "summary", "gst", "payment mode", "upi", "cash")
+    )
+    if not is_analytics_phrase:
+        if re.search(r"\b(?:credit|jama|lena hai|lena)\b", ql_num) and not re.search(r"\d{2,}", ql_num):
+            patch["entry_type"] = "credit"
+        elif re.search(r"\b(?:debit|dena hai|dena|udhaar mein|udhar mein)\b", ql_num) and not re.search(r"\d{2,}", ql_num):
+            patch["entry_type"] = "debit"
+        elif re.search(r"\b(?:udhaar kar do|udhar kar do|udhaar karo)\b", ql_num):
+            patch["entry_type"] = "debit"
+
+    m_desc = re.search(
+        r"(?:iske baare mein|uske baare mein|baare mein|description|detail|note)\s*(?:mein\s*)?(?:likh do|likho|likh|kar do|kardo|change kar do|badal do|daal do|set karo|hai|:)?\s*(?:ki\s+)?(?:yeh\s+|ye\s+)?(.+)",
+        q_raw,
+        flags=re.IGNORECASE,
+    )
+    if m_desc and not any(k in ql for k in ("sales", "product", "stock")):
+        desc_val = re.sub(r"\s+(?:ka|ke|ki)\s+(?:udhaar\s+)?hai[.?!]*$", "", m_desc.group(1).strip(), flags=re.IGNORECASE)
+        desc_val = desc_val.strip(" .:-")
+        if desc_val:
+            patch["note"] = desc_val[:100]
+    elif re.search(r"^(?:yeh|ye)\s+(.+?)\s+(?:ka|ke|ki)\s+(?:udhaar\s+)?hai[.?!]*$", ql, flags=re.IGNORECASE):
+        m_yeh = re.search(r"^(?:yeh|ye)\s+(.+?)\s+(?:ka|ke|ki)\s+(?:udhaar\s+)?hai[.?!]*$", q_raw, flags=re.IGNORECASE)
+        if m_yeh:
+            patch["note"] = m_yeh.group(1).strip()[:100]
+
+    m_name = re.search(
+        r"\b(?:customer|naam|name)\s+(?:(?:change\s+(?:karke|kar\s+do)|badal\s+(?:ke|do)|karke)\s+)?([a-z][a-z\s]{1,30}?)\s+(?:kar do|kardo|likh do|rakh do)\b",
+        ql,
+        flags=re.IGNORECASE,
+    )
+    if m_name:
+        cand_name = m_name.group(1).strip()
+        if cand_name not in ("change", "kar do", "badal do", "edit", "batao", "dikhao"):
+            patch["customer"] = cand_name.title()
+
+    m_replace = re.search(
+        r"\b([a-z0-9]{2,25})\s+(?:ki jagah|ke jagah|nahi)\s+([a-z0-9][a-z0-9\s]{1,25}?)\s+(?:kar do|kardo|kar de|karde|likh do|likho|rakh do)\b",
+        ql,
+        flags=re.IGNORECASE,
+    )
+    if m_replace and not is_analytics_phrase:
+        src_w = m_replace.group(1).strip()
+        dst_w = m_replace.group(2).strip()
+        if src_w not in ("uski", "iski", "kisi") and dst_w:
+            patch["replace_from"] = src_w
+            patch["replace_to"] = dst_w.title() if dst_w.isalpha() else dst_w
+
+    m_amt = re.search(
+        r"\b(?:amount|raashi|paisa|paise|rupaye)\s+(?:change karke|change kar do|badal ke|badal do|karke|hai)?\s*(\d+(?:\.\d+)?)\b",
+        ql_num,
+        flags=re.IGNORECASE,
+    )
+    if m_amt:
+        patch["amount"] = float(m_amt.group(1))
+
+    if patch:
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "update_khata_draft",
+            "patch": patch,
+            "clean_text": q_raw,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # Export PDF / Excel
+    if re.search(r"\b(pdf|report)\b", ql) and any(k in ql for k in ("export", "nikalo", "download", "save", "banao")):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "export_pdf",
+            "target_id": "btn.export_pdf",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "btn.export_pdf",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Export PDF Report",
+                    "hinglish_label": "PDF report download karein",
+                    "payload": {},
+                }
+            ],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    if re.search(r"\b(excel|xlsx|csv)\b", ql) and any(k in ql for k in ("export", "nikalo", "download", "save", "banao")):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "export_excel",
+            "target_id": "btn.export_excel",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "btn.export_excel",
+                    "action": "click",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Export Excel",
+                    "hinglish_label": "Excel sheet download karein",
+                    "payload": {},
+                }
+            ],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # Scroll up / down
+    if any(k in ql for k in ("neeche scroll", "scroll down", "niche scroll", "neeche jao", "niche jao", "thoda neeche", "page down")):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "scroll_page",
+            "target_id": "scroll.main",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "scroll.main",
+                    "action": "scroll",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Scroll Down",
+                    "hinglish_label": "Page neeche scroll karein",
+                    "payload": {"direction": "down", "amount": 480},
+                }
+            ],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    if any(k in ql for k in ("upar jao", "upar scroll", "scroll up", "top pe jao", "upar chalo", "page up")):
+        return {
+            "intent_type": "CONTROL",
+            "sub_intent": "scroll_page",
+            "target_id": "scroll.main",
+            "risk": "safe_read_nav",
+            "allowed_roles": ["owner", "staff"],
+            "ui_plan": [
+                {
+                    "target_id": "scroll.main",
+                    "action": "scroll",
+                    "risk": "safe_read_nav",
+                    "allowed_roles": ["owner", "staff"],
+                    "label": "Scroll Up",
+                    "hinglish_label": "Page upar scroll karein",
+                    "payload": {"direction": "up", "amount": 480},
+                }
+            ],
+            "clean_text": q,
+            "requires_confirmation": False,
+            "prefix_stripped": prefix_stripped,
+        }
+
+    # Navigation screen map -> maps target_screen to DOM data-sarthi-id & RBAC
+    screen_routes = (
+        ("data sources", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Data Sources kholein"),
+        ("data screen", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Data Sources kholein"),
+        ("excel upload", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Excel/CSV upload kholein"),
+        ("bill screen", "billing", "nav.billing", ["owner", "staff"], None, "Open Billing", "Billing screen kholein"),
+        ("billing", "billing", "nav.billing", ["owner", "staff"], None, "Open Billing", "Billing screen kholein"),
+        ("customers", "customers", "nav.khata", ["owner", "staff"], "customers", "Open Customers", "Customers tab kholein"),
+        ("customer", "customers", "nav.khata", ["owner", "staff"], "customers", "Open Customers", "Customers tab kholein"),
+        ("daybook", "daybook", "nav.khata", ["owner", "staff"], "daybook", "Open Daybook", "Daybook kholein"),
+        ("cashbook", "daybook", "nav.khata", ["owner", "staff"], "daybook", "Open Daybook", "Daybook kholein"),
+        ("udhaar wala", "daybook", "nav.khata", ["owner", "staff"], "khata", "Open Khata & Udhaar", "Udhaar register kholein"),
+        ("khata", "daybook", "nav.khata", ["owner", "staff"], "khata", "Open Khata", "Khata form kholein"),
+        ("dashboard", "dashboard", "nav.dashboard", ["owner", "staff"], None, "Open Dashboard", "Dashboard kholein"),
+        ("home", "dashboard", "nav.dashboard", ["owner", "staff"], None, "Open Dashboard", "Dashboard kholein"),
+        ("insights", "insights", "nav.insights", ["owner", "staff"], None, "Open Insights", "Insights & Charts kholein"),
+        ("charts", "insights", "nav.insights", ["owner", "staff"], None, "Open Insights", "Insights & Charts kholein"),
+        ("settings", "settings", "nav.settings", ["owner"], None, "Open Settings (Owner Only)", "Settings kholein (Sirf Owner)"),
+        ("help", "help", "nav.help", ["owner", "staff"], None, "Open Help & Shortcuts", "Help page kholein"),
+        ("data", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Data Sources kholein"),
+    )
+    nav_verbs = (
+        "kholo", "kolo", "kulu", "khulo", "khul", "khol",
+        "open", "switch to", "go to", "pe jao", "par jao", "jao", "chalo",
+        "dikhao", "dikharo", "dhikharo", "dikaro", "dikao", "show screen", "karna hai",
+    )
+    is_nav_phrase = any(k in ql for k in nav_verbs)
+    # Guard: never hijack analytical queries ("stock list dikhao", "daily sales trend dikhao", "pending balance dikhao")
+    looks_like_analytics = any(
+        k in ql for k in ("list", "sales", "bikri", "trend", "stock", "gst", "margin", "profit", "munafa", "top ", "kitna", "kiska", "kiske", "pending", "overdue", "galla", "dead stock")
+    )
+    if is_nav_phrase and not looks_like_analytics:
+        for kw, target, sarthi_id, roles, sub_tab, label, hi_label in screen_routes:
+            if re.search(rf"\b{re.escape(kw)}\b", ql):
+                # Extra guard: if verb is only "dikhao"/"dikharo" and kw is "data", skip
+                if kw == "data" and any(v in ql for v in ("dikhao", "dikharo", "dhikharo")) and not any(v in ql for v in ("kholo", "kolo", "kulu", "khulo", "open", "jao", "switch")):
+                    continue
+                payload: Dict[str, Any] = {"screen": target}
+                if sub_tab:
+                    payload["tab"] = sub_tab
+                return {
+                    "intent_type": "CONTROL",
+                    "sub_intent": "switch_screen",
+                    "target_screen": target,
+                    "target_id": sarthi_id,
+                    "risk": "safe_read_nav",
+                    "allowed_roles": roles,
+                    "ui_plan": [
+                        {
+                            "target_id": sarthi_id,
+                            "action": "click",
+                            "risk": "safe_read_nav",
+                            "allowed_roles": roles,
+                            "label": label,
+                            "hinglish_label": hi_label,
+                            "payload": payload,
+                        }
+                    ],
+                    "clean_text": q,
+                    "requires_confirmation": False,
+                    "prefix_stripped": prefix_stripped,
+                }
 
     # Analytical READ vs UNKNOWN check (note: bare greeting/weather words without retail terms stay UNKNOWN)
-    read_hints = (
+    read_hints = tuple(dict.fromkeys((
         "sale", "sales", "sels", "bikri", "bikne", "bikta", "bika", "kamai", "revenue",
         "top", "least", "lowest", "highest", "sbse", "sabse",
         "expensive", "cheapest", "mehenga", "sasta", "stock", "reorder", "gst", "tax",
@@ -267,13 +842,16 @@ def route_utterance(
         "how many", "kitne", "predict", "forecast", "diwali", "holi", "festival", "pricing",
         "samjhao", "explain", "drop", "delete", "truncate", "read_csv", "win.ini", "/etc/",
         "product", "prodct", "units sold",
-    )
+        *ANALYTICS_READ_HINTS,
+    )))
     if any(h in ql for h in read_hints):
+        is_owner_only_metric = any(k in ql for k in ("munafa", "profit", "margin", "cost"))
         return {
             "intent_type": "READ",
             "sub_intent": "nl2sql",
             "clean_text": q,
             "requires_confirmation": False,
+            "allowed_roles": ["owner"] if is_owner_only_metric else ["owner", "staff"],
             "prefix_stripped": prefix_stripped,
         }
 

@@ -53,6 +53,33 @@ def test_h2_silence_music_and_random_chatter_do_not_hallucinate_or_write():
     audible = (np.sin(np.linspace(0, 100, 16000)) * 0.2).astype(np.float32)
     assert skill.transcribe_audio(audible).transcript == ""
 
+    # 3b. Urdu Arabic-script output under auto language triggers automatic re-transcribe with language='hi'
+    class _UrduThenHindiModel:
+        def __init__(self):
+            self.calls = []
+
+        def transcribe(self, *a, **kw):
+            self.calls.append(kw.get("language"))
+            if kw.get("language") is None:
+                info = _FakeInfo()
+                info.language = "ur"
+                return [_FakeSeg("پچھلے سال کے sales", 0.1)], info
+            info = _FakeInfo()
+            info.language = "hi"
+            return [_FakeSeg("बिलिंग खोलो", 0.1)], info
+
+    um = _UrduThenHindiModel()
+    skill._model = um
+    res_hi = skill.transcribe_audio(audible, language="auto")
+    assert um.calls == [None, "hi"]
+    assert res_hi.transcript == "बिलिंग खोलो"
+    assert res_hi.language == "hi"
+
+    assert VoiceCommandSkill._clean_whisper_hinglish("to of 5 products, batau.") == "top 5 products, batao."
+    assert VoiceCommandSkill._clean_whisper_hinglish("5 products batao.") == "top 5 products batao."
+    assert VoiceCommandSkill._clean_whisper_hinglish("Dashboard, Kolo.") == "Dashboard, kholo."
+    assert VoiceCommandSkill._clean_whisper_hinglish("pichle saal ki sales, dhikharo.") == "pichle saal ki sales, dikhao."
+
     # 4. Random non-command shop chatter never triggers WRITE/READ
     chatter = [
         "haan bhai aaj baarish bahut tez hai",
