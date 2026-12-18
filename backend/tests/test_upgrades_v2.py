@@ -93,7 +93,7 @@ def test_staff_rbac_blocks_profit_analytics():
 
 
 def test_gemini_planner_validation_and_safety_boundaries():
-    key = "AIzaSyFakeSecretKeyForTesting123456"
+    key = "mock-gemini-FakeSecretKeyForTesting123456"
     assert "FakeSecret" not in mask_api_key(key)
     assert "FakeSecret" not in sanitize_api_error(f"Error calling Gemini with {key}", key)
 
@@ -144,7 +144,7 @@ def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     r_set = client.post(
         "/api/ai/config",
         headers=HEADERS,
-        json={"ai_provider": "gemini", "api_key": "AIzaSyMockedKeyForUnitTests999"},
+        json={"ai_provider": "gemini", "api_key": "mock-gemini-MockedKeyForUnitTests999"},
     )
     assert r_set.status_code == 200
     assert r_set.json()["effective_provider"] == "gemini"
@@ -183,7 +183,7 @@ def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     with patch("main.plan_with_gemini") as mock_fail:
         mock_fail.return_value = {
             "ok": False,
-            "error": "Timeout contacting Gemini with key=AIzaSyMockedKeyForUnitTests999",
+            "error": "Timeout contacting Gemini with key=mock-gemini-MockedKeyForUnitTests999",
         }
         r_fb = client.post("/api/intent/route", headers=HEADERS, json={"text": "kuch ajeeb sa bolo"})
         assert r_fb.status_code == 200
