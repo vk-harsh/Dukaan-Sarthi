@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { JobAction, MaalFocus } from './api/contract';
-import { AsistentPanel, type CopilotMode } from './components/AsistentPanel/AsistentPanel';
+import { AsistentPanel, type CopilotMode, type SpokenCommands } from './components/AsistentPanel/AsistentPanel';
 import { useSarthi } from './components/AsistentPanel/useSarthi';
 import { BillingPOS } from './components/BillingPOS';
 import { useAnalysis } from './components/Dashboard/useAnalysis';
@@ -10,7 +10,7 @@ import { useOverlayEvents } from './components/Shell/useOverlayEvents';
 import { ShopOperations } from './components/ShopOperations';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import { VirtualCursor } from './components/SkydiveOverlay/VirtualCursor';
-import { type CommandCheatCategory, useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
+import { useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
 import { useOverlay } from './hooks/useOverlay';
 import type { UILanguage } from './i18n/strings';
 import { homeOfControl } from './registry/actionRegistry';
@@ -84,7 +84,7 @@ function OverlayWindow() {
 function Shop() {
   const { request } = useApi();
   const { checkHealth } = useHealth();
-  const { getAiConfig, getCommandCheatSheet } = useAiConfig();
+  const { getAiConfig } = useAiConfig();
   const asistent = useAsistent();
   const privacy = usePrivacy();
   const overlay = useOverlay();
@@ -96,6 +96,7 @@ function Shop() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
 
+  const [homeReady, setHomeReady] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
   const [role, setRole] = useState<'owner' | 'staff'>('owner');
   const [uiLang, setUiLang] = useSaved<UILanguage>('dukaan_sarthi_lang', ['hinglish', 'hi']);
@@ -105,7 +106,7 @@ function Shop() {
   const [submissionMode, setSubmissionMode] = useState(import.meta.env.VITE_SUBMISSION_MODE !== '0');
   const [localMode, setLocalMode] = useState(true);
   const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
-  const [commandCategories, setCommandCategories] = useState<CommandCheatCategory[]>([]);
+  const [commandCategories, setCommandCategories] = useState<SpokenCommands[]>([]);
   const [takeoverTriggered, setTakeoverTriggered] = useState(false);
   const [wakeSignal, setWakeSignal] = useState(0);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
@@ -230,9 +231,10 @@ function Shop() {
           else if (m.mode !== mode) await asistent.setMode(mode);
         })
         .catch(() => undefined);
-      void asistent.getCapabilities().then(applyCapabilities).catch(() => undefined);
       void refreshAiConfig().catch(() => undefined);
-      void getCommandCheatSheet().then((r) => setCommandCategories(r.categories)).catch(() => undefined);
+      void request<{ categories: SpokenCommands[] }>('get', '/api/intent/commands')
+        .then((r) => setCommandCategories(r.categories))
+        .catch(() => undefined);
       void analysis.refreshTables();
     };
     void connect();
@@ -241,6 +243,11 @@ function Shop() {
       window.clearTimeout(timer);
     };
   }, []);
+
+  // This checks the computer's hardware for about 2 s and the server answers nothing else meanwhile, so Home goes first.
+  useEffect(() => {
+    if (homeReady) void asistent.getCapabilities().then(applyCapabilities).catch(() => undefined);
+  }, [homeReady]);
 
   // Charts and typed questions read the shop's own bills, so look for them again when such a screen opens.
   useEffect(() => {
@@ -295,7 +302,14 @@ function Shop() {
     switch (view) {
       case 'dashboard':
         return (
-          <HomeScreen role={role} uiLang={uiLang} onOpen={openTarget} onOpenDaybook={() => openShopTab('daybook')} onSpeak={listen} />
+          <HomeScreen
+            role={role}
+            uiLang={uiLang}
+            onOpen={openTarget}
+            onOpenDaybook={() => openShopTab('daybook')}
+            onSpeak={listen}
+            onReady={() => setHomeReady(true)}
+          />
         );
       case 'billing':
         return <BillingPOS activeTable={analysis.selectedTable} role={role} uiLang={uiLang} />;

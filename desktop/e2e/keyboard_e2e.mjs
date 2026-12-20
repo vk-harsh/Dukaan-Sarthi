@@ -84,7 +84,7 @@ async function run() {
     // Assert SUBMISSION_MODE=1 hidden ML UI elements do NOT render on the screen that lists the ready-made reports
     // (Safe in-app Auto pill is enabled for Option A Hands-Free DOM nav only; external automation/ML remain hidden)
     const hiddenDashCount = await page.locator(
-      'button:has-text("Price Optimizer"), button:has-text("Festival Planner"), button:has-text("Dead-Stock Combos"), [data-agent-id="pricing-optimizer-panel"]'
+      'button:has-text("Price Optimizer"), button:has-text("Festival Planner"), button:has-text("Dead-Stock Combos"), [data-sarthi-id="hisaab.report.pricing"], [data-sarthi-id="hisaab.report.festivals"], [data-sarthi-id="hisaab.report.clearance"], [data-agent-id="pricing-optimizer-panel"]'
     ).count();
     if (hiddenDashCount !== 0) {
       throw new Error(`SUBMISSION_MODE=1 leaked ${hiddenDashCount} hidden Dashboard/ML UI element(s)!`);
@@ -243,6 +243,8 @@ async function run() {
     // Bolne ke Tarike / Commands cheat-sheet drawer
     await page.locator('[data-testid="commands-cheatsheet-btn"]').click();
     await page.locator('[data-testid="commands-cheatsheet-drawer"]').waitFor({ state: 'visible', timeout: 5000 });
+    // "parchi kato" comes only from the server's list, not from the few commands built into the panel
+    await page.locator('[data-testid="commands-cheatsheet-drawer"] button:has-text("parchi kato")').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('[data-testid="commands-cheatsheet-drawer"] button:has-text("List band karo")').click();
     results.push({ step: 'commands_cheatsheet_drawer_visible', passed: true });
 

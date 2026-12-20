@@ -26,5 +26,5 @@ export function EChart({ option, height, label }: { option: EChartsCoreOption; h
     chart.current?.setOption(option, true);
   }, [option]);
 
-  return <div ref={box} role="img" aria-label={label} style={{ height }} />;
+  return <div ref={box} role="img" aria-label={label} className="overflow-hidden" style={{ height }} />;
 }

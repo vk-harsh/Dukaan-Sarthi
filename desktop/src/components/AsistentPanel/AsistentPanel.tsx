@@ -1,10 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FiMic, FiMicOff, FiSend, FiX } from 'react-icons/fi';
-import type { CommandCheatCategory } from '../../hooks/useApi';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Notice, pick } from '../../ui/kit';
 
 export type CopilotMode = 'guide' | 'approve' | 'handsfree';
+
+/** One group of /api/intent/commands. */
+export interface SpokenCommands {
+  category: string;
+  commands: string[];
+}
 
 export interface ChatMessage {
   id: string;
@@ -37,7 +42,7 @@ interface AsistentPanelProps {
   }>;
   onWakeCommandText: (command: string) => Promise<void>;
   aiProvider: 'local' | 'gemini';
-  commandCategories: CommandCheatCategory[];
+  commandCategories: SpokenCommands[];
 }
 
 const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: string; text: string; hi: string }> = [
@@ -68,11 +73,10 @@ const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: str
 ];
 
 // Shown until the full list arrives from the server.
-const FIRST_COMMANDS: CommandCheatCategory[] = [
+const FIRST_COMMANDS: SpokenCommands[] = [
   {
-    category: 'first',
-    title: 'Sarthi',
-    examples: ['billing kholo', 'Sharma ji ke 500 udhaar likh do', 'sabse zyada kya bika'],
+    category: 'Sarthi',
+    commands: ['billing kholo', 'Sharma ji ke 500 udhaar likh do', 'sabse zyada kya bika'],
   },
 ];
 
@@ -502,8 +506,8 @@ export function AsistentPanel({
         <div data-testid="commands-cheatsheet-drawer" className="max-h-72 shrink-0 space-y-3 overflow-y-auto border-b border-slate-200 p-3 dark:border-slate-700">
           {(commandCategories.length > 0 ? commandCategories : FIRST_COMMANDS).map((cat) => (
             <div key={cat.category} className="space-y-1">
-              <p className="text-sm font-semibold">{cat.title}</p>
-              {cat.examples.map((ex) => (
+              <p className="text-sm font-semibold">{cat.category}</p>
+              {cat.commands.map((ex) => (
                 <Button
                   key={ex}
                   className="w-full justify-start py-1 text-left font-normal"

@@ -56,6 +56,12 @@ export function bestDayTitle(lang: UILanguage, days: DayTotal[]): string {
   return pick(lang, `Sabse zyada bikri ${day} ko hui`, `सबसे ज़्यादा बिक्री ${day} को हुई`);
 }
 
+/** A shop that opened during the period starts at its first bill, not at weeks of zero sales. */
+export function daysSinceOpening({ by_day, previous_total }: Hisaab): DayTotal[] {
+  const first = by_day.findIndex((d) => d.total > 0);
+  return previous_total === null && first > 0 ? by_day.slice(first) : by_day;
+}
+
 export function salesTitle(lang: UILanguage, { total, previous_total: before, by_day }: Hisaab): string {
   if (!before || total === 0) return bestDayTitle(lang, by_day);
   const n = by_day.length;

@@ -13,12 +13,13 @@ interface HomeScreenProps {
   onOpen: (target: Omit<JobAction, 'label'>) => void;
   onOpenDaybook: () => void;
   onSpeak: () => void;
+  onReady: () => void;
 }
 
 /** What a shop without a single bill still has to do, or null once it is running. */
 type NewShop = { hasProducts: boolean } | null;
 
-export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak }: HomeScreenProps) {
+export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onReady }: HomeScreenProps) {
   const { request } = useApi();
   const [home, setHome] = useState<HomeSummary | null>(null);
   const [newShop, setNewShop] = useState<NewShop>(null);
@@ -65,6 +66,11 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak }: Hom
       current = false;
     };
   }, [uiLang, role, attempt]);
+
+  const ready = Boolean((home || error) && (jobs || jobsFailed));
+  useEffect(() => {
+    if (ready) onReady();
+  }, [ready]);
 
   return (
     <div className="space-y-4" data-sarthi-id="section.dashboard_kpis">

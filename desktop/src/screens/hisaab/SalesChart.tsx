@@ -94,6 +94,7 @@ export function SalesChart({
           type: 'line',
           data: running ? [...over.map(() => null), today.total] : [],
           symbol: 'circle',
+          showAllSymbol: true,
           symbolSize: 10,
           itemStyle: { color: line },
         },

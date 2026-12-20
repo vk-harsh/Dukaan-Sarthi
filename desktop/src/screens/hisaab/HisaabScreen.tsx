@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Hisaab, JobAction, Product, SalesForecast } from '../../api/contract';
 import type { Analysis } from '../../components/Dashboard/useAnalysis';
 import { AdvancedAnalysis } from '../../components/Dashboard/AdvancedAnalysis';
@@ -9,6 +9,7 @@ import {
   categoryName,
   categoryTitle,
   dateLabel,
+  daysSinceOpening,
   hourTitle,
   paymentName,
   paymentTitle,
@@ -69,6 +70,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
   const [loading, setLoading] = useState(true);
   const [numbers, setNumbers] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const chartDays = useMemo(() => (data ? daysSinceOpening(data) : []), [data]);
 
   useEffect(() => {
     let current = true;
@@ -176,7 +178,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                   </Button>
                 }
               >
-                <SalesChart days={data.by_day} forecast={forecast} title={salesTitle(uiLang, data)} uiLang={uiLang} dark={dark} />
+                <SalesChart days={chartDays} forecast={forecast} title={salesTitle(uiLang, data)} uiLang={uiLang} dark={dark} />
                 <ForecastNote forecast={forecast} failed={forecastFailed} today={data.to_date} uiLang={uiLang} />
                 {numbers && <DayNumbers data={data} forecast={forecast} uiLang={uiLang} />}
               </Card>
@@ -340,7 +342,7 @@ function ForecastNote({
 
 function DayNumbers({ data, forecast, uiLang }: { data: Hisaab; forecast: SalesForecast | null; uiLang: UILanguage }) {
   const rows = [
-    ...data.by_day.map((d) => ({ date: d.business_date, text: rupees(d.total) })),
+    ...daysSinceOpening(data).map((d) => ({ date: d.business_date, text: rupees(d.total) })),
     ...(forecast?.days ?? []).map((d) => ({
       date: d.business_date,
       text: `${pick(uiLang, 'Andaza', 'अंदाज़ा')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
