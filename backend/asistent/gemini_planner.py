@@ -15,7 +15,6 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
-import httpx
 
 GEMINI_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -284,6 +283,7 @@ def plan_with_gemini(
         },
     }
     try:
+        import httpx
         with httpx.Client(timeout=timeout_sec) as client:
             resp = client.post(
                 url,

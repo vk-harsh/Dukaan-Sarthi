@@ -10,14 +10,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-try:
-    from pywinauto import Desktop
-    PYWINAUTO_AVAILABLE = True
-except ImportError:
-    PYWINAUTO_AVAILABLE = False
-    logger.warning("pywinauto not available - UIA driver will use mock mode")
-
-
+from functools import cached_property
+from importlib.util import find_spec
 @dataclass
 class UIAControl:
     """Represents a UI Automation control."""
@@ -49,9 +43,19 @@ class UIADriver:
 
     def __init__(self, mock_mode: Optional[bool] = None):
         self.backend = "uia"
-        self.mock_mode = (not PYWINAUTO_AVAILABLE) if mock_mode is None else mock_mode
-        self._desktop = Desktop(backend=self.backend) if (PYWINAUTO_AVAILABLE and not self.mock_mode) else None
+        self.mock_mode = (find_spec("pywinauto") is None) if mock_mode is None else mock_mode
         self._wrapper_cache: Dict[str, Any] = {}
+
+    @cached_property
+    def _desktop(self):
+        if self.mock_mode:
+            return None
+        try:
+            from pywinauto import Desktop
+            return Desktop(backend=self.backend)
+        except ImportError:
+            self.mock_mode = True
+            return None
 
     def find_window(self, title_regex: str) -> Optional[Any]:
         """Find a visible window by title regex."""

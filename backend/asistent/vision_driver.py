@@ -15,12 +15,7 @@ import mss
 import numpy as np
 from PIL import Image
 
-try:
-    import ollama
-    OLLAMA_AVAILABLE = True
-except ImportError:
-    OLLAMA_AVAILABLE = False
-    logging.warning("Ollama not available - vision will use mock fallback")
+from functools import cached_property
 
 logger = logging.getLogger(__name__)
 
@@ -54,13 +49,15 @@ class VisionDriver:
         self._last_frame_hash: Optional[str] = None
         self._last_frame: Optional[np.ndarray] = None
         self._last_result: Optional[VisionResult] = None
-        self._ollama_client = None
 
-        if OLLAMA_AVAILABLE:
-            try:
-                self._ollama_client = ollama.Client(host=ollama_host, timeout=4.0)
-            except Exception as e:
-                logger.warning(f"Could not connect to Ollama: {e}")
+    @cached_property
+    def _ollama_client(self):
+        try:
+            import ollama
+            return ollama.Client(host=self.ollama_host, timeout=4.0)
+        except Exception as exc:
+            logger.warning("Local vision unavailable: %s", exc)
+            return None
 
     def capture_screen(self, region: Optional[Dict[str, int]] = None) -> np.ndarray:
         """Thread-safe screen capture via mss."""

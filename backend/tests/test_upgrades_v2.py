@@ -162,7 +162,7 @@ def _fake_gemini_http(plan=None, *, raw=None, status=200, text="", exc=None):
                 json=lambda: {"candidates": [{"content": {"parts": [{"text": reply}]}}]},
             )
 
-    with patch("asistent.gemini_planner.httpx", SimpleNamespace(Client=FakeClient)):
+    with patch("httpx.Client", FakeClient):
         yield sent
 
 
