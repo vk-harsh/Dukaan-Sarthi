@@ -552,6 +552,13 @@ class InsightAndExportSkill:
 
         df = pd.DataFrame(rows)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        if export_format in ("csv", "xlsx"):
+            def literal(value):
+                if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+                    return "'" + value
+                return value
+            df = df.apply(lambda column: column.map(literal))
+            df.columns = [literal(c) for c in df.columns]
         base_name = f"export_{timestamp}"
 
         if export_format == "csv":

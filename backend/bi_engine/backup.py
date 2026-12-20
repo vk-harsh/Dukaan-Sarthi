@@ -168,28 +168,12 @@ def restore_duckdb(
     except Exception as exc:
         raise ValueError(f"Corrupted backup '{src.name}': failed DuckDB integrity check ({exc}).") from exc
 
-    db_path = Path(ingestion.db_path)
-    rollback_copy = db_path.with_suffix(".duckdb.pre_restore")
-    ingestion.close()
-    try:
-        if db_path.exists():
-            shutil.copy2(db_path, rollback_copy)
-        shutil.copy2(src, db_path)
-        ingestion.conn = duckdb.connect(str(db_path))
-        ingestion._apply_security_config()
-    except Exception as exc:
-        if rollback_copy.exists():
-            shutil.copy2(rollback_copy, db_path)
-        ingestion.conn = duckdb.connect(str(db_path))
-        ingestion._apply_security_config()
-        raise ValueError(f"Restore aborted safely; rolled back to previous database ({exc}).") from exc
-    finally:
-        if rollback_copy.exists():
-            rollback_copy.unlink(missing_ok=True)
-
-    # Restore SQLite operational store if part of backup
+    # Validate and stage the ledger before touching the live analytics file.
+    operational = None
     if op_store is not None and manifest and manifest.get("op_sqlite_file"):
-        op_src = backup_dir / manifest["op_sqlite_file"]
+        op_src = (backup_dir / manifest["op_sqlite_file"]).resolve()
+        if op_src.parent != backup_dir.resolve():
+            raise ValueError("Invalid companion backup location")
         if not op_src.exists():
             raise ValueError(f"Missing companion operational store backup: {op_src.name}")
         if manifest.get("op_sqlite_sha256") and _sha256_file(op_src) != manifest["op_sqlite_sha256"]:
@@ -199,10 +183,35 @@ def restore_duckdb(
             chk = src_conn.execute("PRAGMA integrity_check").fetchone()
             if not chk or str(chk[0]).lower() != "ok":
                 raise ValueError("Operational store backup failed integrity_check.")
-            with op_store._lock:
-                src_conn.backup(op_store.conn)
+            operational = sqlite3.connect(":memory:")
+            src_conn.backup(operational)
         finally:
             src_conn.close()
+
+    db_path = Path(ingestion.db_path)
+    rollback_copy = db_path.with_suffix(".duckdb.pre_restore")
+    ingestion.close()
+    try:
+        if db_path.exists():
+            shutil.copy2(db_path, rollback_copy)
+        shutil.copy2(src, db_path)
+        ingestion.conn = duckdb.connect(str(db_path))
+        ingestion._apply_security_config()
+        if operational is not None:
+            with op_store._lock:
+                operational.backup(op_store.conn)
+    except Exception as exc:
+        ingestion.close()
+        if rollback_copy.exists():
+            shutil.copy2(rollback_copy, db_path)
+        ingestion.conn = duckdb.connect(str(db_path))
+        ingestion._apply_security_config()
+        raise ValueError(f"Restore aborted safely; rolled back to previous database ({exc}).") from exc
+    finally:
+        if operational is not None:
+            operational.close()
+        if rollback_copy.exists():
+            rollback_copy.unlink(missing_ok=True)
 
     return {
         "restored": True,
