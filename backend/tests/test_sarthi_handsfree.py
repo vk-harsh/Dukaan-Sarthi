@@ -215,3 +215,41 @@ def test_wake_word_default_off_and_plus_pro_gated(tmp_path, monkeypatch):
             ws = c.post("/api/asistent/wake-spot", json={"audio_base64": silent_pcm_b64, "language": "auto"})
             assert ws.status_code == 200
             assert ws.json()["woken"] is False
+
+
+def test_voice_chunks_reuse_hardware_until_manual_refresh(tmp_path, monkeypatch):
+    import main
+    from unittest.mock import patch
+
+    monkeypatch.setattr(main, "RUNTIME_DIR", tmp_path)
+    monkeypatch.setenv("DUKAAN_DB_PATH", str(tmp_path / "voice.duckdb"))
+    monkeypatch.setenv("DUKAAN_OP_DB_PATH", str(tmp_path / "voice.sqlite"))
+    monkeypatch.setenv("DUKAAN_DISABLE_OS_HOOKS", "1")
+    with TestClient(main.app, headers={"X-Dukaan-Token": main.LAUNCH_TOKEN}) as client:
+        with patch.object(main, "probe_hardware", wraps=main.probe_hardware) as probe, \
+                patch.object(main, "effective_features", return_value={"effective_features": {"voice_pc": True}}), \
+                patch.object(main.resource_governor, "apply_profile"), \
+                patch.object(main.skill_registry, "invoke", return_value={"transcript": "Sarthi"}):
+            assert client.post("/api/system/setup", json={"mode_choice": "voice", "wake_word_enabled": True}).is_success
+            assert probe.call_count == 1
+            for _ in range(10):
+                response = client.post("/api/asistent/wake-spot", json={"audio_base64": "AAAA", "language": "auto"})
+                assert response.json()["woken"]
+            assert client.post("/api/asistent/wake", json={"phrase": "Sarthi"}).is_success
+            assert probe.call_count == 1
+            assert client.get("/api/system/capabilities").is_success
+            assert probe.call_count == 2
+
+
+def test_windows_hardware_commands_have_no_console(tmp_path):
+    import subprocess
+    from unittest.mock import patch
+    from capabilities.probe import _probe_disk_type_fast, _probe_printers_fast
+
+    with patch.object(subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
+            patch.object(subprocess, "check_output", return_value="SSD") as run:
+        assert _probe_disk_type_fast(tmp_path) == "SSD"
+        assert _probe_printers_fast() == ["SSD"]
+        assert run.call_count == 2
+        for call in run.call_args_list:
+            assert call.kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW

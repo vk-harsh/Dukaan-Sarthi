@@ -180,6 +180,7 @@ def _save_auth(state: Dict[str, Any], event: str) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.voice_hardware = None
     global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, op_store, shop_ops, privacy_router, auth_manager
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop, purchases, live_analytics
@@ -903,9 +904,13 @@ def _write_app_meta_json(key: str, value: Any) -> None:
         op_store.conn.execute("COMMIT")
 
 
-def _build_capabilities_snapshot() -> Dict[str, Any]:
+def _build_capabilities_snapshot(*, for_voice: bool = False) -> Dict[str, Any]:
     data_dir = RUNTIME_DIR / "data"
-    hw = probe_hardware(data_dir=data_dir)
+    # Speech chunks reuse the last computer check. Always re-evaluate owner switches and licence.
+    hw = getattr(app.state, "voice_hardware", None) if for_voice else None
+    if hw is None:
+        hw = probe_hardware(data_dir=data_dir)
+        app.state.voice_hardware = hw
     lic_path = data_dir / "license.json"
     lic_doc = json.loads(lic_path.read_text(encoding="utf-8")) if lic_path.exists() else None
     meta_last = None
@@ -1694,7 +1699,7 @@ async def trigger_wake_word(http_req: Request, payload: Optional[Dict[str, Any]]
             status_code=403,
             detail="Wake word is disabled. Enable 'Sarthi' wake word in Computer Check first.",
         )
-    snap = _build_capabilities_snapshot()
+    snap = await run_in_threadpool(_build_capabilities_snapshot, for_voice=True)
     feats = ((snap.get("resolved") or {}).get("effective_features")) or {}
     if not feats.get("voice_pc", False):
         raise HTTPException(
@@ -1719,7 +1724,7 @@ async def spot_sarthi_wake_word(request: VoiceRequest):
             status_code=403,
             detail="Wake word is disabled. Enable 'Sarthi' wake word in Computer Check first.",
         )
-    snap = _build_capabilities_snapshot()
+    snap = await run_in_threadpool(_build_capabilities_snapshot, for_voice=True)
     feats = ((snap.get("resolved") or {}).get("effective_features")) or {}
     if not feats.get("voice_pc", False):
         raise HTTPException(

@@ -106,6 +106,7 @@ def _probe_disk_type_fast(data_path: Path) -> str:
         # Fast timeout, no admin rights required
         out = subprocess.check_output(
             ["powershell", "-NoProfile", "-Command", "Get-PhysicalDisk | Select-Object -ExpandProperty MediaType"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=1.5,
             text=True,
             stderr=subprocess.DEVNULL,
@@ -124,6 +125,7 @@ def _probe_printers_fast() -> List[str]:
     try:
         out = subprocess.check_output(
             ["powershell", "-NoProfile", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=1.5,
             text=True,
             stderr=subprocess.DEVNULL,
