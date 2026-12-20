@@ -3,6 +3,7 @@ import type { BillDetail, BillReturn as SavedReturn, ReturnAmounts } from '../..
 import { useApi } from '../../hooks/useApi';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
+import { Dialog } from '../bill/Dialog';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -19,7 +20,6 @@ export function BillReturn({
   onSaved: (saved: SavedReturn) => void;
 }) {
   const { request } = useApi();
-  const dialog = useRef<HTMLDialogElement>(null);
   const key = useRef(`return-${crypto.randomUUID()}`);
   const [bill, setBill] = useState<BillDetail | null>(null);
   const [quantities, setQuantities] = useState<Record<number, string>>({});
@@ -34,7 +34,6 @@ export function BillReturn({
   const url = `/api/bills/${encodeURIComponent(invoiceNo)}`;
 
   useEffect(() => {
-    dialog.current?.showModal();
     request<{ bill: BillDetail }>('get', url)
       .then((r) => {
         setBill(r.bill);
@@ -70,6 +69,10 @@ export function BillReturn({
   }, [items, mode, request, url]);
 
   const save = async () => {
+    if (!reason.trim()) {
+      setError(t('Kyun wapas aaya, likhein.', 'क्यों वापस आया, लिखें।'));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -87,26 +90,20 @@ export function BillReturn({
     }
   };
 
+  const firstOpen = bill?.lines.find((line) => line.returned_quantity < line.quantity)?.line_no;
+  const title = [t('Maal wapas', 'माल वापस'), invoiceNo, ...(bill ? [bill.customer_name] : [])].join(' · ');
+
   return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="return-title"
-      data-sarthi-id="bill.return"
-      className="w-full max-w-2xl rounded-xl border border-slate-300 bg-white p-5 text-base text-slate-900 backdrop:bg-slate-900/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-    >
+    <Dialog title={title} onClose={onClose}>
       <form
+        noValidate
+        data-sarthi-id="bill.return"
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <h2 id="return-title" className="text-lg font-semibold">
-          {t('Maal wapas', 'माल वापस')} · {invoiceNo}
-          {bill && ` · ${bill.customer_name}`}
-        </h2>
-
         {bill?.lines.map((line) => {
           const left = Number((line.quantity - line.returned_quantity).toFixed(3));
           return (
@@ -125,6 +122,8 @@ export function BillReturn({
                 max={left}
                 step="any"
                 disabled={left <= 0}
+                autoFocus={line.line_no === firstOpen}
+                data-sarthi-id="bill.return.quantity"
                 label={t(`Wapas (${left} tak)`, `वापस (${left} तक)`)}
                 aria-label={`${line.product_name}: ${t('kitna wapas', 'कितना वापस')}`}
                 value={quantities[line.line_no] ?? ''}
@@ -135,6 +134,7 @@ export function BillReturn({
                   type="checkbox"
                   className="h-5 w-5"
                   disabled={left <= 0}
+                  data-sarthi-id="bill.return.damaged"
                   checked={damaged[line.line_no] ?? false}
                   onChange={(e) => setDamaged((d) => ({ ...d, [line.line_no]: e.target.checked }))}
                 />
@@ -148,19 +148,25 @@ export function BillReturn({
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
               label={t('Paise kaise wapas', 'पैसे कैसे वापस')}
+              data-sarthi-id="bill.return.mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as SavedReturn['refund_mode'])}
             >
               <option value="cash">{t('Cash', 'नकद')}</option>
               <option value="upi">UPI</option>
               <option value="bank">{t('Bank', 'बैंक')}</option>
-              <option value="khata">{t('Khate mein jama', 'खाते में जमा')}</option>
+              {!/^walk-?in/i.test(bill.customer_name) && (
+                <option value="khata">{t('Khate mein jama', 'खाते में जमा')}</option>
+              )}
             </Select>
             <Input
-              required
               label={t('Kyun wapas?', 'क्यों वापस?')}
+              data-sarthi-id="bill.return.reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setError(null);
+              }}
             />
           </div>
         )}
@@ -182,12 +188,12 @@ export function BillReturn({
         )}
 
         <div className="flex justify-end gap-3">
-          <Button onClick={() => dialog.current?.close()}>{t('Band karein', 'बंद करें')}</Button>
-          <Button type="submit" tone="primary" disabled={!amounts || !reason.trim() || saving} data-sarthi-id="bill.return.save">
+          <Button data-sarthi-id="bill.return.close" onClick={onClose}>{t('Band karein', 'बंद करें')}</Button>
+          <Button type="submit" tone="primary" disabled={!amounts || saving} data-sarthi-id="bill.return.save">
             {t('Maal wapas lo', 'माल वापस लो')}
           </Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

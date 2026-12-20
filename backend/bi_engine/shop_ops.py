@@ -21,6 +21,7 @@ from bi_engine.intent_router import format_inr, normalize_hinglish_spoken_number
 from bi_engine.inventory import InventoryService
 from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
 from bi_engine.op_store import OperationalStore
+from bi_engine.packs import BILL_FIELD_LABELS
 from bi_engine.security import escape_html_text
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
@@ -787,6 +788,9 @@ class ShopOperationsService:
                 "cgst_paise": line["cgst_paise"],
                 "sgst_paise": line["sgst_paise"],
                 "total_paise": line["total_paise"],
+                "attributes": {
+                    str(k)[:40]: str(v).strip()[:120] for k, v in (it.get("attributes") or {}).items() if str(v or "").strip()
+                },
             })
 
             if product is None and self.ingestion and active_table:
@@ -1049,8 +1053,12 @@ class ShopOperationsService:
 
         item_rows = []
         for it in items:
+            details = "".join(
+                f"<br><small>{escape_html_text(BILL_FIELD_LABELS.get(k, k))}: {escape_html_text(v)}</small>"
+                for k, v in it.get("attributes", {}).items()
+            )
             item_rows.append(
-                f"<tr><td>{escape_html_text(it['product_name'])}</td>"
+                f"<tr><td>{escape_html_text(it['product_name'])}{details}</td>"
                 f"<td>{escape_html_text(it['quantity'])}</td>"
                 f"<td>{escape_html_text(format_inr(paise_to_rupees(it['total_paise'])))}</td></tr>"
             )

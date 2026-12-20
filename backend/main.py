@@ -75,6 +75,7 @@ from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
 from capabilities.profiles import effective_features
 from routes.core import create_core_router
+from routes.packs import create_packs_router
 from routes.returns import create_returns_router
 from routes.today import create_today_router
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
@@ -337,6 +338,7 @@ def _require_owner(request: Request) -> None:
 
 
 app.include_router(create_core_router(lambda: sys.modules[__name__], _require_owner, _current_role))
+app.include_router(create_packs_router(lambda: sys.modules[__name__], _require_owner))
 app.include_router(create_today_router(lambda: sys.modules[__name__], _current_role))
 
 

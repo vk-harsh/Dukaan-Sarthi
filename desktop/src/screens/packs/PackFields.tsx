@@ -21,16 +21,30 @@ export function PackFields({
         const current = String(value[f.key] ?? '');
         const set = (text: string) => onChange({ ...value, [f.key]: text });
         return f.type === 'choice' ? (
-          <Select key={f.key} label={label} value={current} onChange={(e) => set(e.target.value)}>
+          <Select
+            key={f.key}
+            label={label}
+            data-sarthi-id={`packs.field.${f.key}`}
+            value={current}
+            onChange={(e) => set(e.target.value)}
+          >
             <option value="">—</option>
-            {f.options.map((o) => (
+            {/* A value saved earlier stays visible even if the pack no longer offers it. */}
+            {[...new Set([...f.options, current])].filter(Boolean).map((o) => (
               <option key={o} value={o}>
                 {o}
               </option>
             ))}
           </Select>
         ) : (
-          <Input key={f.key} label={label} type={f.type} value={current} onChange={(e) => set(e.target.value)} />
+          <Input
+            key={f.key}
+            label={label}
+            type={f.type}
+            data-sarthi-id={`packs.field.${f.key}`}
+            value={current}
+            onChange={(e) => set(e.target.value)}
+          />
         );
       })}
     </>
