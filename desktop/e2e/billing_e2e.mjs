@@ -97,6 +97,10 @@ try {
   check('name, barcode and loose quantity', (await total()) === 571.39, await total());
   check('barcode raised the quantity', (await field('billing.line_quantity').first().inputValue()) === '2');
   await shot('billing_1280');
+  await page.locator('[data-agent-id="nav-shop"]').click();
+  await page.locator('[data-sarthi-id="form.khata_add"]').waitFor();
+  await openBilling();
+  check('leaving billing keeps the draft', (await total()) === 571.39, await total());
   let bill = await save('keyboard bill');
   check('cash bill is fully paid', bill.payment_mode === 'cash' && bill.amount_paid === bill.total, bill);
   check('search is focused after saving', await field('billing.search').evaluate((el) => el === document.activeElement));

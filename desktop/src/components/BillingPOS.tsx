@@ -27,13 +27,27 @@ const TEXT_BOX = 'input:not([type="checkbox"]), textarea, select';
 const GST_INCLUSIVE_KEY = 'dukaan_sarthi_gst_inclusive';
 const newBillKey = () => `bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+const DRAFT = 'dukaan.bill.v2';
+function loadBill() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT) || 'null');
+    if (draft?.key && Array.isArray(draft.lines) && draft.lines.every((line: CartLine) =>
+      line?.attributes && typeof line.product_name === 'string' &&
+      [line.quantity, line.rate, line.discount].every(v => typeof v === 'string')) &&
+      typeof draft.payment?.customer === 'string' && typeof draft.payment.given === 'string' &&
+      ['cash','upi','udhaar'].includes(draft.payment.mode)) return draft;
+  } catch { /* Storage can be disabled. */ }
+  return null;
+}
+
 export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const { request } = useApi();
   const { buildDraft, commitBill } = useBilling();
   const { catalog, bills, names, balances, billFields, failed, refresh } = useBillData(activeTable);
 
-  const [lines, setLines] = useState<CartLine[]>([]);
-  const [payment, setPayment] = useState<PaymentState>(NEW_PAYMENT);
+  const [draft] = useState(loadBill);
+  const [lines, setLines] = useState<CartLine[]>(draft?.lines ?? []);
+  const [payment, setPayment] = useState<PaymentState>(draft?.payment ?? NEW_PAYMENT);
   const [gstInclusive, setGstInclusive] = useState(() => localStorage.getItem(GST_INCLUSIVE_KEY) !== '0');
   const [messages, setMessages] = useState<Message[]>([]);
   const [justAdded, setJustAdded] = useState('');
@@ -44,7 +58,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const modesRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const billKey = useRef(newBillKey());
+  const billKey = useRef<string>(draft?.key ?? newBillKey());
+  useEffect(() => {
+    try {
+      if (lines.length || payment.customer || payment.given) {
+        localStorage.setItem(DRAFT, JSON.stringify({ lines, payment, key: billKey.current }));
+      } else localStorage.removeItem(DRAFT);
+    } catch { /* A full disk must not prevent billing. */ }
+  }, [lines, payment]);
   const savingNow = useRef(false);
 
   const totals = billTotals(lines.map(toMoneyLine), gstInclusive);
@@ -154,6 +175,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         active_table: activeTable,
         idempotency_key: billKey.current,
       });
+      try { localStorage.removeItem(DRAFT); } catch { /* Storage unavailable. */ }
       billKey.current = newBillKey();
       clear();
       setMessages(describeSaved(bill));
