@@ -75,6 +75,8 @@ from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
 from capabilities.profiles import effective_features
 from routes.core import create_core_router
+from routes.returns import create_returns_router
+from routes.today import create_today_router
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
 
 logging.basicConfig(level=logging.INFO)
@@ -335,6 +337,7 @@ def _require_owner(request: Request) -> None:
 
 
 app.include_router(create_core_router(lambda: sys.modules[__name__], _require_owner, _current_role))
+app.include_router(create_today_router(lambda: sys.modules[__name__], _current_role))
 
 
 def is_submission_mode() -> bool:
@@ -1396,6 +1399,10 @@ async def bills_print(invoice_no: str, layout: Optional[str] = None):
         return HTMLResponse(content=html_out)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# After /api/bills/catalog and friends: its /api/bills/{invoice_no} would otherwise catch them.
+app.include_router(create_returns_router(lambda: sys.modules[__name__], _require_owner))
 
 
 @app.post("/api/pricing/adjust")
