@@ -6,6 +6,9 @@
 export type AgentId =
   // Navigation
   | 'nav-dashboard'
+  | 'nav-billing'
+  | 'nav-maal'
+  | 'nav-shop'
   | 'nav-data'
   | 'nav-insights'
   | 'nav-settings'
@@ -70,6 +73,9 @@ export type AgentId =
 export const AGENT_ID_GROUPS = {
   navigation: [
     'nav-dashboard',
+    'nav-billing',
+    'nav-maal',
+    'nav-shop',
     'nav-data',
     'nav-insights',
     'nav-settings',
@@ -166,6 +172,9 @@ export function getAgentIdGroup(id: AgentId): keyof typeof AGENT_ID_GROUPS | 'un
 export const AGENT_ID_TOOLTIPS: Record<AgentId, string> = {
   // Navigation
   'nav-dashboard': 'Go to Dashboard overview',
+  'nav-billing': 'Make a bill',
+  'nav-maal': 'Products, stock and purchases',
+  'nav-shop': 'Khata, customers and daybook',
   'nav-data': 'Manage data sources and tables',
   'nav-insights': 'View charts and insights',
   'nav-settings': 'Open Settings',

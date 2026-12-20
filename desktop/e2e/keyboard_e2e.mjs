@@ -48,6 +48,21 @@ async function tabFromTopAndActivate(page, selectorOrRoleText, action = 'Enter')
   }
 }
 
+/** Data, settings, help, language and role live in the "Aur" menu. */
+async function openMore(page) {
+  const more = page.locator('[data-sarthi-id="nav.more"]');
+  if ((await more.getAttribute('aria-expanded')) === 'true') return;
+  await tabFromTopAndActivate(page, more, 'Enter');
+  await page.locator('[data-testid="more-menu"]').waitFor({ state: 'visible', timeout: 5000 });
+}
+
+async function openAssistant(page) {
+  const toggle = page.locator('[data-agent-id="asistent-toggle"]');
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') return;
+  await tabFromTopAndActivate(page, toggle, 'Enter');
+  await page.locator('[data-agent-id="asistent-chat-input"]').waitFor({ state: 'visible', timeout: 5000 });
+}
+
 async function run() {
   const results = [];
   const browser = await chromium.launch({ headless: true });
@@ -57,34 +72,39 @@ async function run() {
   try {
     await page.goto(UI_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('text=Engine Online', { timeout: 15000 });
-    await page.waitForSelector('text=Demo Data', { timeout: 15000 });
+    await page.locator('[data-sarthi-id="section.dashboard_kpis"]').waitFor({ state: 'visible', timeout: 8000 });
 
-    // Load demo data strictly via keyboard Tab + Enter on Reset Demo button
-    const resetDemoBtn = page.getByRole('button', { name: /Reset Demo/i }).first();
-    await tabFromTopAndActivate(page, resetDemoBtn, 'Enter');
-    await page.waitForTimeout(900);
+    // Load demo data strictly via keyboard Tab + Enter on the demo item of the "Aur" menu
+    await openMore(page);
+    await tabFromTopAndActivate(page, page.locator('[data-sarthi-id="data.demo_reset"]'), 'Enter');
+    await page.waitForSelector('text=Demo Data khula hai', { timeout: 15000 });
+    await page.locator('[data-agent-id="ml-quick-actions"]').waitFor({ state: 'visible', timeout: 8000 });
     results.push({ step: 'boot_demo_badge_and_load_via_keyboard', passed: true });
 
-    // Assert SUBMISSION_MODE=1 hidden Dashboard & ML UI elements do NOT render
+    // Assert SUBMISSION_MODE=1 hidden ML UI elements do NOT render on the screen that lists the ready-made reports
     // (Safe in-app Auto pill is enabled for Option A Hands-Free DOM nav only; external automation/ML remain hidden)
     const hiddenDashCount = await page.locator(
-      'button:has-text("Supply-Demand Price Optimizer"), button:has-text("Festival Planner"), button:has-text("Dead-Stock Combos"), [data-agent-id="pricing-optimizer-panel"]'
+      'button:has-text("Price Optimizer"), button:has-text("Festival Planner"), button:has-text("Dead-Stock Combos"), [data-sarthi-id="hisaab.report.pricing"], [data-sarthi-id="hisaab.report.festivals"], [data-sarthi-id="hisaab.report.clearance"], [data-agent-id="pricing-optimizer-panel"]'
     ).count();
     if (hiddenDashCount !== 0) {
       throw new Error(`SUBMISSION_MODE=1 leaked ${hiddenDashCount} hidden Dashboard/ML UI element(s)!`);
     }
+    await openAssistant(page);
     const autoBtnCount = await page.locator('[data-agent-id="asistent-mode-handsfree"]').count();
     if (autoBtnCount !== 1) {
       throw new Error(`Expected safe in-app Auto button to render, got count=${autoBtnCount}`);
     }
     results.push({ step: 'submission_mode_hidden_dashboard_verified', passed: true });
 
-    // 1. Verify Dashboard ("Aaj ki Dukaan") -> then navigate to Insights ("Vyapaar Analysis") for Stock Check + Samjhao
+    // 1. Home -> Hisaab -> "Aur jaankari" for Stock Check + Samjhao
+    const navHome = page.locator('[data-agent-id="nav-dashboard"]');
+    await tabFromTopAndActivate(page, navHome, 'Enter');
     await page.locator('[data-sarthi-id="section.dashboard_kpis"]').waitFor({ state: 'visible', timeout: 8000 });
     const navInsights = page.locator('[data-agent-id="nav-insights"]');
     await tabFromTopAndActivate(page, navInsights, 'Enter');
     await page.locator('[data-sarthi-id="section.insights_charts"]').waitFor({ state: 'visible', timeout: 8000 });
 
+    await tabFromTopAndActivate(page, page.locator('[data-sarthi-id="hisaab.more"]'), 'Enter');
     const qInput = page.locator('[data-sarthi-id="input.ask_business"]').first();
     await focusAndActivateByKeyboard(page, qInput);
     await page.keyboard.press('Control+a');
@@ -159,6 +179,7 @@ async function run() {
 
     // 3. Setup Assistant screenshot via keyboard nav (wait for real probe completion!)
     const navSettings = page.locator('[data-agent-id="nav-settings"]');
+    await openMore(page);
     await tabFromTopAndActivate(page, navSettings, 'Enter');
     await page.waitForSelector('text=/Recommendation only/i', { timeout: 10000 });
     await page.waitForSelector('text=/Machine Code:|Export Support Report/i', { timeout: 10000 });
@@ -180,6 +201,7 @@ async function run() {
       await chatInput.press('Enter');
     };
 
+    await openAssistant(page);
     // Guide Mode -> must highlight nav.billing WITHOUT clicking/navigating away
     await page.locator('[data-agent-id="asistent-mode-guide"]').click();
     await sendChat('billing kholo');
@@ -213,18 +235,21 @@ async function run() {
     await page.locator('[data-agent-id="asistent-mode-handsfree"]').click();
     await page.waitForTimeout(200);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.locator('[data-agent-id="asistent-mode-handsfree"].text-white').waitFor({ state: 'visible', timeout: 8000 });
     await page.waitForSelector('text=Engine Online', { timeout: 8000 });
+    await openAssistant(page);
+    await page.locator('[data-agent-id="asistent-mode-handsfree"][aria-pressed="true"]').waitFor({ state: 'visible', timeout: 8000 });
     results.push({ step: 'auto_mode_persists_across_reload', passed: true });
 
     // Bolne ke Tarike / Commands cheat-sheet drawer
     await page.locator('[data-testid="commands-cheatsheet-btn"]').click();
     await page.locator('[data-testid="commands-cheatsheet-drawer"]').waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('[data-testid="commands-cheatsheet-drawer"] button:has-text("Close")').click();
+    // "parchi kato" comes only from the server's list, not from the few commands built into the panel
+    await page.locator('[data-testid="commands-cheatsheet-drawer"] button:has-text("parchi kato")').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="commands-cheatsheet-drawer"] button:has-text("List band karo")').click();
     results.push({ step: 'commands_cheatsheet_drawer_visible', passed: true });
 
     await sendChat('data sources kholo');
-    await page.waitForSelector('text=Browse Spreadsheet', { timeout: 6000 });
+    await page.locator('[data-agent-id="ingest-btn"]').waitFor({ state: 'visible', timeout: 6000 });
 
     await sendChat('Verma ji ke 250 udhaar likh do');
     await page.locator('[data-testid="sarthi-auto-downgraded-badge"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -236,7 +261,7 @@ async function run() {
     if (cursorAfterKill !== 0) {
       throw new Error('Double-Esc kill switch did not abort VirtualCursor!');
     }
-    await page.waitForSelector('text=/Kill Switch|cancel/i', { timeout: 5000 });
+    await page.waitForSelector('aside p:text-matches("turant ruk gaya|Cancel kar diya", "i")', { timeout: 5000 });
     results.push({ step: 'handsfree_auto_nav_downgrade_and_esc_kill', passed: true });
 
     // Spoken / typed confirmation control ("confirm kar do") + live voice draft edit ("credit kar do", description)
@@ -246,7 +271,7 @@ async function run() {
     await sendChat('iske baare mein likh do ki yeh chini ka hai');
     await page.waitForTimeout(150);
     await sendChat('confirm kar do');
-    await page.waitForSelector('text=/Confirmed:/i', { timeout: 5000 });
+    await page.waitForSelector('text=/Aapne haan kaha:/i', { timeout: 5000 });
     await page.waitForSelector('text=/payment_credit/i', { timeout: 5000 });
     await page.waitForSelector('text=/chini/i', { timeout: 5000 });
     results.push({ step: 'handsfree_spoken_patch_and_confirm_kar_do', passed: true });
@@ -259,22 +284,36 @@ async function run() {
     results.push({ step: 'handsfree_data_query_auto_shifts_to_insights', passed: true });
 
     // 4. Switch Owner -> Staff via keyboard Tab + Enter & confirm Staff hides cost/profit on Dashboard & blocks Settings via Copilot
-    const roleBtn = page.locator('[data-testid="role-toggle-btn"]');
+    await openMore(page);
+    const roleBtn = page.locator('[data-sarthi-id="role.staff"]');
     await tabFromTopAndActivate(page, roleBtn, 'Enter');
-    await page.waitForSelector('text=Role: Staff (Cost/Profit Hidden)', { timeout: 8000 });
+    await page.locator('[data-testid="role-badge"]:has-text("Staff")').waitFor({ state: 'visible', timeout: 8000 });
+
+    // Every screen that showed the owner a cost or profit must be clean for staff
+    const leakPattern = /\bcost[_ ]price\b|\bprofit\b|\bmunafa\b|\bmargin\b/i;
+    for (const agent of ['nav-insights', 'nav-maal', 'nav-shop']) {
+      await tabFromTopAndActivate(page, page.locator(`[data-agent-id="${agent}"]`), 'Enter');
+      await page.waitForTimeout(500);
+      if (leakPattern.test(await page.locator('main').innerText())) {
+        throw new Error(`Staff view leaked cost or profit text on ${agent}!`);
+      }
+    }
+    if ((await page.locator('[data-agent-id="nav-settings"]').count()) !== 0) {
+      throw new Error('Staff must not be offered Owner-only Settings in the menu!');
+    }
 
     const navDash = page.locator('[data-agent-id="nav-dashboard"]');
     await tabFromTopAndActivate(page, navDash, 'Enter');
     await page.waitForTimeout(500);
 
-    // Check pricing/cost button -> verify cost_price / profit NEVER appear in DOM text under Staff!
+    // cost_price / profit must NEVER appear in DOM text under Staff, not even through the pricing report
     const pricingBtn = page.getByRole('button', { name: /Price Optimizer|Supply-Demand/i }).first();
     if (await pricingBtn.isVisible().catch(() => false)) {
       await tabFromTopAndActivate(page, pricingBtn, 'Enter');
       await page.waitForTimeout(600);
     }
     const bodyText = await page.locator('main').innerText();
-    const leaksCostOrProfit = /\bcost_price\b|\bprofit\b/i.test(bodyText);
+    const leaksCostOrProfit = leakPattern.test(bodyText);
     if (leaksCostOrProfit) {
       throw new Error('Staff view leaked cost_price or profit text inside <main>!');
     }
@@ -282,7 +321,7 @@ async function run() {
     // Staff RBAC in Hands-Free: "settings kholo" must be blocked (never opens SetupAssistant)
     await page.locator('[data-agent-id="asistent-chat-input"]').fill('settings kholo');
     await page.locator('[data-agent-id="asistent-chat-input"]').press('Enter');
-    await page.waitForSelector('text=/RBAC Blocked/i', { timeout: 5000 });
+    await page.waitForSelector('text=/sirf maalik kar sakte hain/i', { timeout: 5000 });
     const leakedSettings = await page.locator('text=/Computer Speed Check/i').isVisible().catch(() => false);
     if (leakedSettings) {
       throw new Error('Staff role was able to navigate to Owner-only Settings via Hands-Free!');

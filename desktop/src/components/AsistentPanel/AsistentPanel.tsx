@@ -1,29 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  FiCompass,
-  FiCpu,
-  FiLock,
-  FiMic,
-  FiMicOff,
-  FiSend,
-  FiShield,
-  FiTrash2,
-  FiZap,
-} from 'react-icons/fi';
-import { AgentId } from '../../registry/semanticIds';
+import { FiMic, FiMicOff, FiSend, FiX } from 'react-icons/fi';
+import type { UILanguage } from '../../i18n/strings';
+import { Button, Notice, pick } from '../../ui/kit';
+
+export type CopilotMode = 'guide' | 'approve' | 'handsfree';
+
+/** One group of /api/intent/commands. */
+export interface SpokenCommands {
+  category: string;
+  commands: string[];
+}
 
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'asistent';
   text: string;
-  tier?: string;
-  executionMs?: number;
 }
 
-export interface AsistentPanelProps {
-  mode: 'guide' | 'approve' | 'handsfree';
-  submissionMode?: boolean;
-  onModeChange: (mode: 'guide' | 'approve' | 'handsfree') => Promise<void>;
+interface AsistentPanelProps {
+  open: boolean;
+  onClose: () => void;
+  uiLang: UILanguage;
+  mode: CopilotMode;
+  onModeChange: (mode: CopilotMode) => Promise<void>;
   localMode: boolean;
   takeoverTriggered: boolean;
   onResetTakeover: () => Promise<void>;
@@ -31,21 +30,55 @@ export interface AsistentPanelProps {
   onSendMessage: (message: string) => Promise<void>;
   onClearChat: () => void;
   onVoiceTranscriptAudio: (audioBase64: string, language: 'auto' | 'en' | 'hi') => Promise<void>;
-  onSpotlightGuide: (agentId: AgentId, title: string, instruction: string) => void;
-  onTestApprovalBar: () => void;
   busy: boolean;
-  wakeSignal?: number;
-  wakeWordEnabled?: boolean;
-  onListeningChange?: (listening: boolean) => void;
-  onWakeSpot?: (audioBase64: string, language: 'auto' | 'en' | 'hi') => Promise<{
+  /** Each new value starts listening, as if the mic button was pressed. */
+  wakeSignal: number;
+  wakeWordEnabled: boolean;
+  onListeningChange: (listening: boolean) => void;
+  onWakeSpot: (audioBase64: string, language: 'auto' | 'en' | 'hi') => Promise<{
     woken: boolean;
     transcript: string;
     inline_command?: string;
   }>;
-  onWakeCommandText?: (command: string) => Promise<void>;
-  aiProvider?: 'local' | 'gemini';
-  commandCategories?: Array<{ category: string; title: string; examples: string[] }>;
+  onWakeCommandText: (command: string) => Promise<void>;
+  aiProvider: 'local' | 'gemini';
+  commandCategories: SpokenCommands[];
 }
+
+const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: string; text: string; hi: string }> = [
+  {
+    mode: 'guide',
+    agent: 'asistent-mode-guide',
+    sarthi: 'mode.guide',
+    name: 'Guide',
+    text: 'Sirf dikhata hai, kuch dabata nahi.',
+    hi: 'सिर्फ़ दिखाता है, कुछ दबाता नहीं।',
+  },
+  {
+    mode: 'approve',
+    agent: 'asistent-mode-approve',
+    sarthi: 'mode.approve',
+    name: 'Approve',
+    text: 'Aapke haan kehne par hi karta hai.',
+    hi: 'आपके हाँ कहने पर ही करता है।',
+  },
+  {
+    mode: 'handsfree',
+    agent: 'asistent-mode-handsfree',
+    sarthi: 'mode.auto',
+    name: 'Auto',
+    text: 'Screen khud kholta hai. Paise likhne se pehle poochhta hai.',
+    hi: 'स्क्रीन खुद खोलता है। पैसे लिखने से पहले पूछता है।',
+  },
+];
+
+// Shown until the full list arrives from the server.
+const FIRST_COMMANDS: SpokenCommands[] = [
+  {
+    category: 'Sarthi',
+    commands: ['billing kholo', 'Sharma ji ke 500 udhaar likh do', 'sabse zyada kya bika'],
+  },
+];
 
 function encodePcm16Base64(chunks: Float32Array[]): string {
   const totalLen = chunks.reduce((acc, a) => acc + a.length, 0);
@@ -86,9 +119,11 @@ function playWakeChime(): void {
   }
 }
 
-export const AsistentPanel: React.FC<AsistentPanelProps> = ({
+export function AsistentPanel({
+  open,
+  onClose,
+  uiLang,
   mode,
-  submissionMode = true,
   onModeChange,
   localMode,
   takeoverTriggered,
@@ -97,23 +132,20 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
   onSendMessage,
   onClearChat,
   onVoiceTranscriptAudio,
-  onSpotlightGuide,
   busy,
-  wakeSignal = 0,
-  aiProvider = 'local',
-  commandCategories = [],
-  wakeWordEnabled = false,
+  wakeSignal,
+  wakeWordEnabled,
   onListeningChange,
   onWakeSpot,
   onWakeCommandText,
-}) => {
+  aiProvider,
+  commandCategories,
+}: AsistentPanelProps) {
   const [input, setInput] = useState('');
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState<'auto' | 'en' | 'hi'>('auto');
-  const [orbOffset, setOrbOffset] = useState({ x: 0, y: 0 });
-  const [holdPct, setHoldPct] = useState(0);
-  const holdTimerRef = useRef<number | null>(null);
+  const [micError, setMicError] = useState(false);
   const wakeAutoStopRef = useRef<number | null>(null);
   const silenceIntervalRef = useRef<number | null>(null);
   const speechHeardRef = useRef<boolean>(false);
@@ -138,8 +170,8 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
   };
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages, open]);
 
   useEffect(() => {
     if (!wakeSignal) return;
@@ -303,19 +335,12 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       await audioCtxRef.current?.close();
       const b64 = encodePcm16Base64(chunksRef.current);
-      if (b64) {
-        await onVoiceTranscriptAudio(b64, voiceLang);
-      } else {
-        // Fallback mock 1.2s silent buffer if microphone permission unavailable
-        const dummy = new Uint8Array(16000 * 2);
-        let bin = '';
-        for (let i = 0; i < dummy.length; i++) bin += String.fromCharCode(dummy[i]);
-        await onVoiceTranscriptAudio(btoa(bin), voiceLang);
-      }
+      if (b64) await onVoiceTranscriptAudio(b64, voiceLang);
       chunksRef.current = [];
       return;
     }
 
+    setMicError(false);
     try {
       updateListening(true);
       speechHeardRef.current = false;
@@ -367,314 +392,203 @@ export const AsistentPanel: React.FC<AsistentPanelProps> = ({
           void toggleVoiceRef.current();
         }
       }, 220);
-    } catch (err) {
+    } catch {
       updateListening(false);
-      alert(err instanceof Error ? `Microphone access failed: ${err.message}` : 'Microphone access denied or unavailable.');
+      setMicError(true);
     }
   };
   toggleVoiceRef.current = toggleVoice;
 
+  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const current = MODES.find((m) => m.mode === mode)!;
+
+  // Stays mounted while closed, so the wake word keeps working.
   return (
-    <aside className="asistent-panel" data-agent-id="asistent-toggle">
-      <div className="p-4 border-b border-surface-200 dark:border-surface-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-brand-500 animate-pulse" />
-              Assistant Copilot
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-surface-400">Your Smart Shop Copilot</p>
-          </div>
-          <span
-            data-testid="ai-provider-pill"
-            className={aiProvider === 'gemini' ? 'badge-warning' : localMode ? 'badge-success' : 'badge-warning'}
-          >
-            <FiLock className="mr-1" />
-            {aiProvider === 'gemini' ? 'Gemini AI' : 'Local Offline'}
+    <aside
+      data-testid="assistant-panel"
+      aria-label={t('Sarthi se baat', 'सारथी से बात')}
+      className={`fixed inset-y-0 right-0 z-40 w-80 flex-col border-l border-slate-200 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
+        open ? 'flex' : 'hidden'
+      }`}
+    >
+      <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Sarthi</h2>
+          <span data-testid="ai-provider-pill" className="ml-auto text-sm text-slate-600 dark:text-slate-400">
+            {aiProvider === 'gemini'
+              ? 'Gemini AI'
+              : localMode
+                ? t('Bina internet', 'बिना इंटरनेट')
+                : t('Isi computer par', 'इसी कंप्यूटर पर')}
           </span>
+          <Button
+            className="px-3"
+            data-sarthi-id="assistant.close"
+            aria-label={t('Sarthi band karo', 'सारथी बंद करो')}
+            onClick={onClose}
+          >
+            <FiX aria-hidden="true" />
+          </Button>
         </div>
-
-        <div className="relative grid grid-cols-3 rounded-xl bg-blue-50/80 dark:bg-surface-900/80 border border-blue-100 dark:border-blue-500/20 p-1">
-          <span
-            aria-hidden="true"
-            className="absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-lg bg-brand-600 shadow-md shadow-brand-500/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{
-              transform: `translateX(${mode === 'guide' ? 0 : mode === 'approve' ? 100 : 200}%)`,
-            }}
-          />
-          <button
-            type="button"
-            data-agent-id="asistent-mode-guide"
-            onClick={() => void onModeChange('guide')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 ${
-              mode === 'guide' ? 'text-white' : 'text-slate-600 dark:text-surface-400 hover:text-slate-900 dark:hover:text-surface-100'
-            }`}
-          >
-            <FiCompass className="inline mr-1" />
-            Guide
-          </button>
-          <button
-            type="button"
-            data-agent-id="asistent-mode-approve"
-            onClick={() => void onModeChange('approve')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 ${
-              mode === 'approve' ? 'text-white' : 'text-slate-600 dark:text-surface-400 hover:text-slate-900 dark:hover:text-surface-100'
-            }`}
-          >
-            <FiShield className="inline mr-1" />
-            Approve
-          </button>
-          <button
-            type="button"
-            data-agent-id="asistent-mode-handsfree"
-            title={
-              submissionMode
-                ? 'In-App Safe Auto: navigates & exports safely; money writes always ask Approve'
-                : 'Auto mode'
-            }
-            onClick={() => void onModeChange('handsfree')}
-            className={`relative z-10 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 ${
-              mode === 'handsfree' ? 'text-white' : 'text-slate-600 dark:text-surface-400 hover:text-slate-900 dark:hover:text-surface-100'
-            }`}
-          >
-            <FiZap className="inline mr-1" />
-            Auto
-          </button>
+        <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('Sarthi kaise kaam kare', 'सारथी कैसे काम करे')}>
+          {MODES.map((m) => (
+            <Button
+              key={m.mode}
+              className="px-1"
+              data-agent-id={m.agent}
+              data-sarthi-id={m.sarthi}
+              aria-pressed={mode === m.mode}
+              tone={mode === m.mode ? 'primary' : 'secondary'}
+              onClick={() => void onModeChange(m.mode)}
+            >
+              {m.name}
+            </Button>
+          ))}
         </div>
-
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t(current.text, current.hi)}</p>
         {takeoverTriggered && (
-          <div
-            data-agent-id="takeover-indicator"
-            className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
-          >
-            <span>Human Takeover Active</span>
-            <button type="button" onClick={() => void onResetTakeover()} className="underline font-semibold">
-              Resume
-            </button>
+          <div data-agent-id="takeover-indicator">
+            <Notice kind="warning">
+              <span className="mr-3">{t('Aapne khud control le liya hai.', 'आपने खुद कंट्रोल ले लिया है।')}</span>
+              <Button data-sarthi-id="assistant.resume" onClick={() => void onResetTakeover()}>
+                {t('Sarthi phir se chalu karo', 'सारथी फिर से चालू करो')}
+              </Button>
+            </Notice>
           </div>
         )}
       </div>
 
-      <div className="px-4 py-3 border-b border-blue-100 dark:border-surface-800/60 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          data-agent-id="voice-orb"
-          onClick={() => void toggleVoice()}
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const dx = ((e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2)) * 5;
-            const dy = ((e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2)) * 5;
-            setOrbOffset({ x: dx, y: dy });
-          }}
-          onMouseLeave={() => setOrbOffset({ x: 0, y: 0 })}
-          style={{ transform: `translate(${orbOffset.x}px, ${orbOffset.y}px)` }}
-          className={`${listening ? 'voice-orb-listening' : 'voice-orb'} shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]`}
-          title="Click to start/stop voice command"
-        >
-          {listening ? <FiMicOff className="h-6 w-6 text-white" /> : <FiMic className="h-6 w-6 text-white" />}
-        </button>
-
-        <div className="flex-1 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-700 dark:text-surface-300">
-              {listening ? 'Listening... click orb' : 'Voice & Guides'}
-            </span>
-            <select
-              aria-label="Voice Language"
-              value={voiceLang}
-              onChange={(e) => setVoiceLang(e.target.value as 'auto' | 'en' | 'hi')}
-              className="rounded-lg border border-blue-200 bg-white px-2 py-0.5 text-[11px] text-slate-800 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200"
-            >
-              <option value="auto">Auto (Smart)</option>
-              <option value="hi">हिन्दी (Hindi)</option>
-              <option value="en">Hinglish / English</option>
-            </select>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              data-agent-id="asistent-voice-btn"
-              onClick={() =>
-                onSpotlightGuide('drop-zone', 'Step 1: Load Data', 'Drop your Excel/CSV/Tally file here.')
-              }
-              className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200 dark:hover:bg-surface-700"
-            >
-              Guide Upload
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onSpotlightGuide('export-pdf', 'Export PDF', 'Click here to save a PDF report for your shop.')
-              }
-              className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-200 dark:hover:bg-surface-700"
-            >
-              Guide PDF
-            </button>
-            <button
-              type="button"
-              data-testid="commands-cheatsheet-btn"
-              onClick={() => setShowCheatSheet((v) => !v)}
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700/50 dark:bg-emerald-900/30 dark:text-emerald-300"
-            >
-              Bolne ke Tarike / Commands
-            </button>
-          </div>
+      <div className="space-y-2 border-b border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex gap-2" data-agent-id="asistent-voice-btn">
+          <Button
+            tone="primary"
+            className="flex-1 px-2"
+            data-agent-id="voice-orb"
+            data-sarthi-id="assistant.mic"
+            aria-pressed={listening}
+            onClick={() => void toggleVoice()}
+          >
+            {listening ? <FiMicOff aria-hidden="true" /> : <FiMic aria-hidden="true" />}
+            {listening ? t('Bas, sun liya', 'बस, सुन लिया') : t('Bolkar batao', 'बोलकर बताओ')}
+          </Button>
+          <select
+            aria-label={t('Kis bhasha mein bolenge', 'किस भाषा में बोलेंगे')}
+            data-sarthi-id="assistant.voice_lang"
+            value={voiceLang}
+            onChange={(e) => setVoiceLang(e.target.value as 'auto' | 'en' | 'hi')}
+            className="min-h-[44px] w-28 rounded-lg border border-slate-300 bg-white px-2 text-base dark:border-slate-600 dark:bg-slate-800"
+          >
+            <option value="auto">{t('Koi bhi', 'कोई भी')}</option>
+            <option value="hi">हिन्दी</option>
+            <option value="en">Hinglish</option>
+          </select>
         </div>
+        {micError && (
+          <Notice kind="error">
+            {t(
+              'Mic nahi chala. Mic laga hai aur ijazat di hai, yeh dekh lein. Aap neeche likh bhi sakte hain.',
+              'माइक नहीं चला। माइक लगा है और इजाज़त दी है, यह देख लें। आप नीचे लिख भी सकते हैं।'
+            )}
+          </Notice>
+        )}
+        <Button
+          className="w-full"
+          data-testid="commands-cheatsheet-btn"
+          data-sarthi-id="assistant.commands"
+          aria-expanded={showCheatSheet}
+          onClick={() => setShowCheatSheet((v) => !v)}
+        >
+          {t('Kya bol sakte hain?', 'क्या बोल सकते हैं?')}
+        </Button>
       </div>
 
       {showCheatSheet && (
-        <div
-          data-testid="commands-cheatsheet-drawer"
-          className="border-b border-blue-100 dark:border-surface-800 bg-blue-50/70 dark:bg-surface-900/70 px-3 py-2.5 max-h-60 overflow-y-auto space-y-2"
-        >
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
-            <span>Tap any Hinglish / Hindi command to run</span>
-            <button
-              type="button"
-              onClick={() => setShowCheatSheet(false)}
-              className="text-[10px] text-blue-600 underline"
-            >
-              Close
-            </button>
-          </div>
-          {(commandCategories.length > 0
-            ? commandCategories
-            : [
-                {
-                  category: 'navigation',
-                  title: 'Navigation',
-                  examples: ['dashboard kholo', 'billing kholo', 'khata dikhao', 'insights dikhao'],
-                },
-                {
-                  category: 'billing',
-                  title: 'Billing & Counter',
-                  examples: ['2 Amul butter aur 1 Fortune tel ka bill banao', 'bill clear karo'],
-                },
-                {
-                  category: 'khata',
-                  title: 'Khata & Udhaar',
-                  examples: ['Sharma ji ke 500 udhaar likh do', 'Gupta ji ne 1000 jama kar diye'],
-                },
-                {
-                  category: 'analytics',
-                  title: 'Business Analytics',
-                  examples: ['aaj ki bikri kitni hui', 'sabse zyada kya bika', 'GST kitna bana'],
-                },
-              ]
-          ).map((cat) => (
+        <div data-testid="commands-cheatsheet-drawer" className="max-h-72 shrink-0 space-y-3 overflow-y-auto border-b border-slate-200 p-3 dark:border-slate-700">
+          {(commandCategories.length > 0 ? commandCategories : FIRST_COMMANDS).map((cat) => (
             <div key={cat.category} className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                {cat.title}
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {cat.examples.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => {
-                      setShowCheatSheet(false);
-                      void onSendMessage(ex);
-                    }}
-                    className="rounded-lg border border-blue-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-blue-100 dark:border-surface-700 dark:bg-surface-800 dark:text-slate-200"
-                  >
-                    {ex}
-                  </button>
-                ))}
-              </div>
+              <p className="text-sm font-semibold">{cat.category}</p>
+              {cat.commands.map((ex) => (
+                <Button
+                  key={ex}
+                  className="w-full justify-start py-1 text-left font-normal"
+                  onClick={() => {
+                    setShowCheatSheet(false);
+                    void onSendMessage(ex);
+                  }}
+                >
+                  {ex}
+                </Button>
+              ))}
             </div>
           ))}
+          <Button className="w-full" onClick={() => setShowCheatSheet(false)}>
+            {t('List band karo', 'लिस्ट बंद करो')}
+          </Button>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+        {messages.length === 0 && (
+          <p>
+            {t(
+              'Namaste! Boliye ya likhiye, jaise "billing kholo" ya "sabse zyada kya bika".',
+              'नमस्ते! बोलिए या लिखिए, जैसे "billing kholo" या "sabse zyada kya bika"।'
+            )}
+          </p>
+        )}
         {messages.map((msg) => (
-          <div
+          <p
             key={msg.id}
-            className={`rounded-2xl p-3 text-xs leading-relaxed ${
-              msg.sender === 'user'
-                ? 'ml-6 bg-blue-600 text-white shadow-sm dark:bg-brand-600/25 dark:border dark:border-brand-500/40 dark:text-surface-100'
-                : 'mr-4 bg-blue-50/80 border border-blue-100 text-slate-800 dark:bg-surface-900 dark:border-surface-800 dark:text-surface-200'
+            className={`whitespace-pre-wrap break-words rounded-lg p-3 ${
+              msg.sender === 'user' ? 'ml-6 bg-brand-600 text-white' : 'mr-4 bg-slate-100 dark:bg-slate-800'
             }`}
           >
-            <div className={`flex items-center justify-between text-[10px] mb-1 ${
-              msg.sender === 'user' ? 'text-blue-100 dark:text-surface-400' : 'text-slate-500 dark:text-surface-400'
-            }`}>
-              <span className="font-semibold uppercase">
-                {msg.sender === 'user' ? 'You' : 'Assistant'}
-              </span>
-              {msg.executionMs !== undefined && (
-                <span className="inline-flex items-center gap-1 text-blue-600 dark:text-brand-400">
-                  <FiCpu />
-                  {msg.executionMs}ms
-                </span>
-              )}
-            </div>
-            <p className="whitespace-pre-wrap">{msg.text}</p>
-          </div>
+            <span className="sr-only">{msg.sender === 'user' ? t('Aap: ', 'आप: ') : 'Sarthi: '}</span>
+            {msg.text}
+          </p>
         ))}
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="p-3 border-t border-surface-200 dark:border-surface-800 space-y-2">
+      <div className="space-y-2 border-t border-slate-200 p-3 dark:border-slate-700">
         <form onSubmit={(e) => void handleSubmit(e)} className="flex gap-2">
           <input
             type="text"
             data-agent-id="asistent-chat-input"
+            data-sarthi-id="assistant.input"
+            aria-label={t('Sarthi ko likhein', 'सारथी को लिखें')}
+            placeholder={t('Yahan likhein', 'यहाँ लिखें')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Command or ask Assistant..."
-            className="input-field py-2 text-xs"
+            className="min-h-[44px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-600 dark:bg-slate-800"
           />
-          <button
+          <Button
             type="submit"
+            tone="primary"
+            className="px-3"
             data-agent-id="asistent-send-btn"
+            data-sarthi-id="assistant.send"
+            aria-label={t('Bhejo', 'भेजो')}
             disabled={busy || !input.trim()}
-            className="btn-primary px-3 py-2"
           >
-            <FiSend />
-          </button>
+            <FiSend aria-hidden="true" />
+          </Button>
         </form>
-        <div className="flex items-center justify-between text-[11px] text-surface-500">
-          <span>Press Esc twice or move mouse to pause</span>
-          <button
-            type="button"
-            data-agent-id="asistent-clear-chat"
-            onPointerDown={() => {
-              const started = Date.now();
-              if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
-              holdTimerRef.current = window.setInterval(() => {
-                const pct = Math.min(100, ((Date.now() - started) / 550) * 100);
-                setHoldPct(pct);
-                if (pct >= 100) {
-                  if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
-                  holdTimerRef.current = null;
-                  setHoldPct(0);
-                  onClearChat();
-                }
-              }, 20);
-            }}
-            onPointerUp={() => {
-              if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
-              holdTimerRef.current = null;
-              setHoldPct(0);
-            }}
-            onPointerLeave={() => {
-              if (holdTimerRef.current) window.clearInterval(holdTimerRef.current);
-              holdTimerRef.current = null;
-              setHoldPct(0);
-            }}
-            title="Hold to clear chat"
-            className="relative overflow-hidden rounded-md px-2 py-0.5 inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-surface-200 transition-colors"
-          >
-            <span
-              className="absolute inset-y-0 left-0 bg-red-500/20 transition-all duration-75"
-              style={{ width: `${holdPct}%` }}
-            />
-            <FiTrash2 className="relative z-10" />
-            <span className="relative z-10">{holdPct > 0 ? 'Hold...' : 'Hold to Clear'}</span>
-          </button>
+        <div className="flex items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-400">
+          <span>{t('Rokne ke liye Esc do baar', 'रोकने के लिए Esc दो बार')}</span>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              data-agent-id="asistent-clear-chat"
+              data-sarthi-id="assistant.clear"
+              onClick={onClearChat}
+              className="min-h-[44px] px-2 underline"
+            >
+              {t('Baatein mitao', 'बातें मिटाओ')}
+            </button>
+          )}
         </div>
       </div>
     </aside>
   );
-};
+}
