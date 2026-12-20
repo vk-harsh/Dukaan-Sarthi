@@ -183,7 +183,7 @@ def test_stock_status_uses_only_the_days_the_shop_has_been_billing(shop):
     by = {i["id"]: i for i in st["items"]}
     assert st["basis_days"] == 4 and st["low_confidence"] is True
     assert (by[fast]["avg_daily_sales"], by[fast]["days_left"], by[fast]["status"]) == (10.0, 1.0, "low")
-    assert by[fast]["suggested_order_qty"] == 200  # 21 days of 10 a day, less the 10 left
+    assert by[fast]["suggested_order_qty"] == 30  # never more than the 40 it has seen sell in 4 days, less the 10 left
     assert by[idle]["status"] == "slow"
 
 
