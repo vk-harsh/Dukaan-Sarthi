@@ -113,6 +113,7 @@ class ShopOperationsService:
             for table, column, ddl in (
                 ("bills", "business_date", "TEXT NOT NULL DEFAULT ''"),
                 ("bills", "paid_paise", "INTEGER"),
+                ("bills", "returned_paise", "INTEGER NOT NULL DEFAULT 0"),
                 ("daybook_entries", "source_type", "TEXT NOT NULL DEFAULT ''"),
                 ("daybook_entries", "source_ref", "TEXT NOT NULL DEFAULT ''"),
             ):
@@ -916,6 +917,7 @@ class ShopOperationsService:
                 "total": tot_r,
                 "total_formatted": format_inr(tot_r),
                 "amount_paid": paise_to_rupees(int(r["paid_paise"] if r["paid_paise"] is not None else r["total_paise"])),
+                "returned": paise_to_rupees(int(r["returned_paise"])),
                 "business_date": str(r["business_date"]),
                 "items_count": len(items),
                 "is_cancelled": bool(r["is_cancelled"]),
@@ -939,7 +941,7 @@ class ShopOperationsService:
             khata_rows = self.op_store.conn.execute(
                 "SELECT * FROM khata_entries WHERE is_undone = 0 ORDER BY id DESC"
             ).fetchall()
-        todays_sales_p = sum(int(r["total_paise"]) for r in bill_rows)
+        todays_sales_p = sum(int(r["total_paise"]) - int(r["returned_paise"]) for r in bill_rows)
         db_sum = self.daybook_summary(business_date=bdate)
 
         khata_net_r = sum(max(0.0, acc["balance"]) for acc in self.khata_balances())
@@ -1002,6 +1004,8 @@ class ShopOperationsService:
         if not str(reason or "").strip():
             raise ValueError("Cancelling a bill requires a reason (bills are immutable and never deleted).")
         with self.op_store.transaction() as conn:
+            if conn.execute("SELECT 1 FROM bill_returns WHERE invoice_no = ?", (invoice_no,)).fetchone():
+                raise ValueError("Is bill ka kuch maal wapas ho chuka hai. Baaki maal bhi wapas karein, cancel nahi ho sakta.")
             res = conn.execute(
                 "UPDATE bills SET is_cancelled = 1, cancel_reason = ? WHERE invoice_no = ? AND is_cancelled = 0",
                 (reason.strip(), invoice_no),

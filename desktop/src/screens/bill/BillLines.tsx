@@ -5,15 +5,15 @@ import type { UILanguage } from '../../i18n/strings';
 import { Button, Empty, pick, rupees } from '../../ui/kit';
 import { PackFields } from '../packs/PackFields';
 import { DecimalInput } from './DecimalInput';
-import { BillLine, lineProblem, lineWarnings, num, stepQuantity, toMoneyLine } from './lines';
+import { CartLine, lineProblem, lineWarnings, num, stepQuantity, toMoneyLine } from './lines';
 import { lineTotals } from './money';
 
 interface Props {
-  lines: BillLine[];
+  lines: CartLine[];
   billFields: PackField[];
   gstInclusive: boolean;
   uiLang: UILanguage;
-  onChange: (id: number, patch: Partial<BillLine>) => void;
+  onChange: (id: number, patch: Partial<CartLine>) => void;
   onRemove: (id: number) => void;
   onDone: () => void;
 }

@@ -4,7 +4,7 @@ import type { BillSaved, CatalogItem } from '../api/contract';
 import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
-import { addLoose, addProduct, BillLine, lineProblem, linesFromDraft, LooseLine, num, toMoneyLine } from '../screens/bill/lines';
+import { addLoose, addProduct, CartLine, lineProblem, linesFromDraft, LooseLine, num, toMoneyLine } from '../screens/bill/lines';
 import { billTotals, settle } from '../screens/bill/money';
 import { NEW_PAYMENT, Payment, PaymentState } from '../screens/bill/Payment';
 import { PrintDialog } from '../screens/bill/PrintDialog';
@@ -31,7 +31,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const { buildDraft, commitBill } = useBilling();
   const { catalog, bills, names, balances, billFields, failed, refresh } = useBillData(activeTable);
 
-  const [lines, setLines] = useState<BillLine[]>([]);
+  const [lines, setLines] = useState<CartLine[]>([]);
   const [payment, setPayment] = useState<PaymentState>(NEW_PAYMENT);
   const [gstInclusive, setGstInclusive] = useState(() => localStorage.getItem(GST_INCLUSIVE_KEY) === '1');
   const [messages, setMessages] = useState<Message[]>([]);
@@ -53,7 +53,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const focusPayment = () => modesRef.current?.querySelector('button')?.focus();
   const say = (kind: Message['kind'], text: string) => setMessages([{ kind, text }]);
 
-  const changeLines = (next: (lines: BillLine[]) => BillLine[]) => {
+  const changeLines = (next: (lines: CartLine[]) => CartLine[]) => {
     setLines(next);
     setMessages([]);
     setJustAdded('');
@@ -253,7 +253,11 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
 
   return (
-    <div className="space-y-4 text-base text-slate-900 dark:text-slate-100" data-sarthi-id="billing.pos">
+    // The scroll margins keep a focused box clear of the sticky total bar.
+    <div
+      className="space-y-4 text-base text-slate-900 dark:text-slate-100 [&_button]:scroll-my-52 [&_input]:scroll-my-52"
+      data-sarthi-id="billing.pos"
+    >
       {/* The assistant tests look for this text; people see the plain heading. */}
       <span className="sr-only" aria-hidden="true">
         Counter Billing (POS)
@@ -272,112 +276,109 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         </Notice>
       )}
 
-      <div>
-        {/* The scroll margin keeps a focused box above the sticky total bar. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4 [&_button]:scroll-mb-52 [&_input]:scroll-mb-52">
-          <ProductSearch catalog={catalog} uiLang={uiLang} searchRef={searchRef} onAdd={onAdd} onAddLoose={onAddLoose} />
-          <Card
-            className="space-y-3 self-start"
-            title={pick(uiLang, 'Is bill ka maal', 'इस बिल का माल')}
-            action={
-              lines.length > 0 && (
-                <Button data-sarthi-id="billing.clear" onClick={clear}>
-                  {pick(uiLang, 'Bill khaali karein', 'बिल खाली करें')}
-                </Button>
-              )
-            }
-          >
-            <BillLines
-              lines={lines}
-              billFields={billFields}
-              gstInclusive={gstInclusive}
-              uiLang={uiLang}
-              onChange={(id, patch) => changeLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))}
-              onRemove={(id) => changeLines((prev) => prev.filter((l) => l.id !== id))}
-              onDone={focusSearch}
-            />
-            {lines.some((l) => l.gst_rate > 0) && (
-              <label className="flex min-h-[44px] items-center gap-3">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  data-sarthi-id="billing.gst_inclusive"
-                  checked={gstInclusive}
-                  onChange={(e) => {
-                    setGstInclusive(e.target.checked);
-                    localStorage.setItem(GST_INCLUSIVE_KEY, e.target.checked ? '1' : '0');
-                  }}
-                />
-                {pick(uiLang, 'Rate mein GST pehle se juda hai', 'रेट में GST पहले से जुड़ा है')}
-              </label>
-            )}
-            <Payment
-              value={payment}
-              onChange={(next) => {
-                setPayment(next);
-                setMessages([]);
-              }}
-              money={money}
-              names={names}
-              balances={balances}
-              modesRef={modesRef}
-              nameRef={nameRef}
-              uiLang={uiLang}
-            />
-          </Card>
-        </div>
-
-        <div className="sticky bottom-0 z-10 mt-4 space-y-2 rounded-xl border border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900">
-          {messages.map((m) => (
-            <Notice key={m.text} kind={m.kind}>
-              {m.text}
-            </Notice>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p>
-                {pick(uiLang, 'Kul', 'कुल')}{' '}
-                <span className="text-3xl font-bold" data-sarthi-id="billing.total">
-                  {rupees(totals.total / 100)}
-                </span>
-              </p>
-              {totals.gst > 0 && (
-                <p className="text-sm text-slate-600 dark:text-slate-400">
-                  CGST {rupees(totals.cgst / 100)} + SGST {rupees(totals.sgst / 100)}
-                </p>
-              )}
-              <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-                {justAdded && pick(uiLang, `${justAdded} juda`, `${justAdded} जुड़ा`)}
-              </p>
-            </div>
-            <div className="flex grow flex-wrap justify-end gap-2">
-              {lastInvoice && lines.length === 0 && (
-                <Button data-sarthi-id="btn.print_bill" onClick={() => void openPrint(lastInvoice)}>
-                  <FiPrinter aria-hidden /> {pick(uiLang, 'Bill print karein (F8)', 'बिल प्रिंट करें (F8)')}
-                </Button>
-              )}
-              <Button
-                tone="primary"
-                className="min-h-[52px]"
-                data-sarthi-id="billing.save"
-                disabled={saving || lines.length === 0}
-                onClick={() => void save()}
-              >
-                <FiCheck aria-hidden />
-                {saving ? pick(uiLang, 'Save ho raha hai...', 'सेव हो रहा है...') : pick(uiLang, 'Bill save karein (F9)', 'बिल सेव करें (F9)')}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
+        <ProductSearch catalog={catalog} uiLang={uiLang} searchRef={searchRef} onAdd={onAdd} onAddLoose={onAddLoose} />
+        <Card
+          className="space-y-3 self-start"
+          title={pick(uiLang, 'Is bill ka maal', 'इस बिल का माल')}
+          action={
+            lines.length > 0 && (
+              <Button data-sarthi-id="billing.clear" onClick={clear}>
+                {pick(uiLang, 'Bill khaali karein', 'बिल खाली करें')}
               </Button>
-            </div>
+            )
+          }
+        >
+          <BillLines
+            lines={lines}
+            billFields={billFields}
+            gstInclusive={gstInclusive}
+            uiLang={uiLang}
+            onChange={(id, patch) => changeLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))}
+            onRemove={(id) => changeLines((prev) => prev.filter((l) => l.id !== id))}
+            onDone={focusSearch}
+          />
+          {lines.some((l) => l.gst_rate > 0) && (
+            <label className="flex min-h-[44px] items-center gap-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                data-sarthi-id="billing.gst_inclusive"
+                checked={gstInclusive}
+                onChange={(e) => {
+                  setGstInclusive(e.target.checked);
+                  localStorage.setItem(GST_INCLUSIVE_KEY, e.target.checked ? '1' : '0');
+                }}
+              />
+              {pick(uiLang, 'Rate mein GST pehle se juda hai', 'रेट में GST पहले से जुड़ा है')}
+            </label>
+          )}
+          <Payment
+            value={payment}
+            onChange={(next) => {
+              setPayment(next);
+              setMessages([]);
+            }}
+            money={money}
+            names={names}
+            balances={balances}
+            modesRef={modesRef}
+            nameRef={nameRef}
+            uiLang={uiLang}
+          />
+        </Card>
+      </div>
+
+      <div className="sticky bottom-0 top-0 z-10 space-y-2 rounded-xl border border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900">
+        {messages.map((m) => (
+          <Notice key={m.text} kind={m.kind}>
+            {m.text}
+          </Notice>
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p>
+              {pick(uiLang, 'Kul', 'कुल')}{' '}
+              <span className="text-3xl font-bold" data-sarthi-id="billing.total">
+                {rupees(totals.total / 100)}
+              </span>
+            </p>
+            {totals.gst > 0 && (
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                CGST {rupees(totals.cgst / 100)} + SGST {rupees(totals.sgst / 100)}
+              </p>
+            )}
+            <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
+              {justAdded && pick(uiLang, `${justAdded} juda`, `${justAdded} जुड़ा`)}
+            </p>
+          </div>
+          <div className="flex grow flex-wrap justify-end gap-2">
+            {lastInvoice && lines.length === 0 && (
+              <Button data-sarthi-id="btn.print_bill" onClick={() => void openPrint(lastInvoice)}>
+                <FiPrinter aria-hidden /> {pick(uiLang, 'Bill print karein (F8)', 'बिल प्रिंट करें (F8)')}
+              </Button>
+            )}
+            <Button
+              tone="primary"
+              className="min-h-[52px]"
+              data-sarthi-id="billing.save"
+              disabled={saving || lines.length === 0}
+              onClick={() => void save()}
+            >
+              <FiCheck aria-hidden />
+              {saving ? pick(uiLang, 'Save ho raha hai...', 'सेव हो रहा है...') : pick(uiLang, 'Bill save karein (F9)', 'बिल सेव करें (F9)')}
+            </Button>
           </div>
         </div>
       </div>
 
       <RecentBills
         bills={bills}
-        canCancel={role === 'owner'}
+        isOwner={role === 'owner'}
         uiLang={uiLang}
         onPrint={(invoiceNo) => void openPrint(invoiceNo)}
-        onCancelled={(invoiceNo) => {
-          say('good', pick(uiLang, `Bill ${invoiceNo} cancel ho gaya.`, `बिल ${invoiceNo} कैंसिल हो गया।`));
+        onChanged={(text) => {
+          say('good', text);
           void refresh();
         }}
       />

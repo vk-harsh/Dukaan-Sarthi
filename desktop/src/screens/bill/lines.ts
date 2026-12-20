@@ -4,7 +4,7 @@ import { pick, rupees } from '../../ui/kit';
 import type { MoneyLine } from './money';
 
 /** Numbers stay as typed text, so "0." on the way to "0.25" is never lost. */
-export interface BillLine {
+export interface CartLine {
   id: number;
   product_id: number | null;
   product_name: string;
@@ -18,7 +18,7 @@ export interface BillLine {
   attributes: Record<string, unknown>;
 }
 
-export type LooseLine = Pick<BillLine, 'product_name' | 'quantity' | 'rate' | 'gst_rate'>;
+export type LooseLine = Pick<CartLine, 'product_name' | 'quantity' | 'rate' | 'gst_rate'>;
 
 export const num = (text: string): number => Number(text) || 0;
 const asText = (value: number) => (value ? String(value) : '');
@@ -30,21 +30,21 @@ export function decimalText(text: string, places: number): string | null {
   return new RegExp(`^\\d{0,7}(\\.\\d{0,${places}})?$`).test(plain) ? plain : null;
 }
 
-export const toMoneyLine = (line: BillLine): MoneyLine => ({
+export const toMoneyLine = (line: CartLine): MoneyLine => ({
   quantity: num(line.quantity),
   unit_price: num(line.rate),
   gst_rate: line.gst_rate,
   discount_pct: num(line.discount),
 });
 
-export const stepQuantity = (line: BillLine, by: number) => String(round3(num(line.quantity) + by));
+export const stepQuantity = (line: CartLine, by: number) => String(round3(num(line.quantity) + by));
 
-const append = (lines: BillLine[], line: Omit<BillLine, 'id'>): BillLine[] => [
+const append = (lines: CartLine[], line: Omit<CartLine, 'id'>): CartLine[] => [
   ...lines,
   { ...line, id: Math.max(0, ...lines.map((l) => l.id)) + 1 },
 ];
 
-export function addProduct(lines: BillLine[], p: CatalogItem, quantity: number): BillLine[] {
+export function addProduct(lines: CartLine[], p: CatalogItem, quantity: number): CartLine[] {
   // A line that already has its own IMEI stays alone; the next phone gets a new line.
   const same = lines.find(
     (l) =>
@@ -65,10 +65,10 @@ export function addProduct(lines: BillLine[], p: CatalogItem, quantity: number):
   });
 }
 
-export const addLoose = (lines: BillLine[], item: LooseLine): BillLine[] =>
+export const addLoose = (lines: CartLine[], item: LooseLine): CartLine[] =>
   append(lines, { ...item, product_id: null, unit: '', mrp: null, stock: null, discount: '', attributes: {} });
 
-export function linesFromDraft(items: BillDraftItem[], catalog: CatalogItem[]): BillLine[] {
+export function linesFromDraft(items: BillDraftItem[], catalog: CatalogItem[]): CartLine[] {
   return items.map((it, i) => ({
     id: i + 1,
     product_id: it.product_id,
@@ -84,7 +84,7 @@ export function linesFromDraft(items: BillDraftItem[], catalog: CatalogItem[]): 
   }));
 }
 
-const serialOf = (line: BillLine) => String(line.attributes.imei ?? '').replace(/[\s-]/g, '').toUpperCase();
+const serialOf = (line: CartLine) => String(line.attributes.imei ?? '').replace(/[\s-]/g, '').toUpperCase();
 
 /** A 15-digit IMEI ends in a Luhn check digit. Other serial numbers have no rule to check. */
 function imeiLooksWrong(serial: string): boolean {
@@ -97,7 +97,7 @@ function imeiLooksWrong(serial: string): boolean {
 }
 
 /** Why this line cannot be saved yet, or null. */
-export function lineProblem(line: BillLine, lines: BillLine[], lang: UILanguage): string | null {
+export function lineProblem(line: CartLine, lines: CartLine[], lang: UILanguage): string | null {
   if (num(line.quantity) <= 0) return pick(lang, 'Kitna dena hai, likhein.', 'कितना देना है, लिखें।');
   if (num(line.rate) <= 0) return pick(lang, 'Rate bharein.', 'रेट भरें।');
   if (line.mrp !== null && num(line.rate) > line.mrp) {
@@ -112,7 +112,7 @@ export function lineProblem(line: BillLine, lines: BillLine[], lang: UILanguage)
 }
 
 /** Worth a second look, but never stops the bill. */
-export function lineWarnings(line: BillLine, lang: UILanguage): string[] {
+export function lineWarnings(line: CartLine, lang: UILanguage): string[] {
   const out: string[] = [];
   const serial = serialOf(line);
   if (imeiLooksWrong(serial)) {

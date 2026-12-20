@@ -31,6 +31,8 @@ const bills = async () => (await call('GET', '/api/bills')).bills;
 const stockOf = async (name) => (await call('GET', '/api/products')).products.find((p) => p.product_name === name).stock;
 const owed = async (name) => (await call('GET', '/api/khata/balances')).balances.find((b) => b.customer === name)?.balance ?? 0;
 
+const cash = async () => (await call('GET', '/api/daybook/summary')).expected_cash;
+
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
@@ -184,6 +186,41 @@ try {
   await page.waitForSelector('text=/Bill DS-.* cancel ho gaya/');
   check('cancel returns stock and khata', (await stockOf('Cotton Kurta M')) === kurtas + 1 && (await owed('Ramesh')) === 180);
 
+  // ---- return one of two items on a part-paid bill: the unpaid part comes off first, the rest is paid back
+  await keys.press('F2');
+  await typeAndEnter('2 butter');
+  await typeAndEnter('kurta');
+  await field('billing.given').fill('700');
+  await field('billing.customer').fill('Sita');
+  bill = await save('bill to return from');
+  const before = { kurta: await stockOf('Cotton Kurta M'), butter: await stockOf('Amul Butter 500g'), cash: await cash() };
+  check('Sita owes the unpaid part', (await owed('Sita')) === 510, await owed('Sita'));
+  const row = page.locator(`${id('billing.recent')} li`, { hasText: bill.invoice_no });
+  await row.locator(id('billing.return')).click();
+  const quantity = field('bill.return.quantity');
+  await quantity.nth(1).waitFor();
+  check('cursor starts in the first quantity', await quantity.first().evaluate((el) => el === document.activeElement));
+  await quantity.nth(1).fill('2');
+  await page.waitForSelector('text=sirf 1 wapas ho sakta hai');
+  await quantity.nth(1).fill('1');
+  await page.waitForSelector('text=Grahak ko dein: ₹140');
+  await field('bill.return.save').click();
+  await page.waitForSelector('text=Kyun wapas aaya, likhein.');
+  await shot('billing_return');
+  await field('bill.return.reason').fill('chhota size');
+  await keys.press('Enter');
+  const told = page.getByText('Grahak ko ₹140 cash se wapas. Sita ke khate se ₹510 kam hua.');
+  await told.waitFor();
+  await settled();
+  const toldBox = await told.boundingBox();
+  check('the result is on screen next to the bills', toldBox.y >= 0 && toldBox.y + toldBox.height <= 720, toldBox);
+  await row.getByText('Maal wapas: ₹650').waitFor();
+  const after = { kurta: await stockOf('Cotton Kurta M'), butter: await stockOf('Amul Butter 500g'), cash: await cash() };
+  check('return: only that item is back in stock', after.kurta === before.kurta + 1 && after.butter === before.butter, [before, after]);
+  check('return: khata cleared and the rest left the drawer', (await owed('Sita')) === 0 && after.cash === before.cash - 140, [before, after]);
+  check('a bill with returns offers no cancel', (await row.locator(id('btn.cancel_bill')).count()) === 0 && (await row.locator(id('billing.return')).count()) === 1);
+  await shot('billing_after_return');
+
   // ---- mobile shop: IMEI on the line
   await call('POST', '/api/packs/active', { pack_id: 'mobile' });
   await openBilling();
@@ -233,7 +270,8 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   const home = await page.locator('body').innerText();
   check('home has no NaN or undefined', !/NaN|undefined/.test(home));
-  check('no browser errors', errors.length === 0, errors);
+  // One 400 is expected: returning more than was sold.
+  check('no other browser errors', errors.filter((e) => !e.includes('400 (Bad Request)')).length === 0 && errors.length === 1, errors);
 
   // ---- money.ts against the real backend, to the paisa
   const source = fs.readFileSync(new URL('../src/screens/bill/money.ts', import.meta.url), 'utf8');

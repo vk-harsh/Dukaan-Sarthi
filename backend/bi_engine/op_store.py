@@ -190,6 +190,31 @@ MIGRATIONS: List[Tuple[int, str, str, str]] = [
         ALTER TABLE khata_entries DROP COLUMN source_type;
         """,
     ),
+    (
+        4,
+        "bill_returns",
+        """
+        CREATE TABLE bill_returns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            return_no TEXT NOT NULL UNIQUE,
+            invoice_no TEXT NOT NULL,
+            business_date TEXT NOT NULL,
+            total_paise INTEGER NOT NULL,
+            khata_paise INTEGER NOT NULL,
+            refund_mode TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            items_json TEXT NOT NULL,
+            idempotency_key TEXT UNIQUE,
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX idx_bill_returns_invoice ON bill_returns(invoice_no);
+        ALTER TABLE bill_items ADD COLUMN returned_milli INTEGER NOT NULL DEFAULT 0;
+        """,
+        """
+        ALTER TABLE bill_items DROP COLUMN returned_milli;
+        DROP TABLE bill_returns;
+        """,
+    ),
 ]
 
 

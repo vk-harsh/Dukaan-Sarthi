@@ -1,22 +1,40 @@
 import { useState } from 'react';
-import type { Bill } from '../../api/contract';
+import type { Bill, BillReturn as SavedReturn } from '../../api/contract';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Card, Empty, pick, rupees } from '../../ui/kit';
+import { BillReturn } from '../returns/BillReturn';
 import { CancelDialog } from './CancelDialog';
 
 const FEW = 8;
 
-interface Props {
-  bills: Bill[];
-  canCancel: boolean;
-  uiLang: UILanguage;
-  onPrint: (invoiceNo: string) => void;
-  onCancelled: (invoiceNo: string) => void;
+/** One line on where the money of a return went. */
+function describeReturn(saved: SavedReturn, customer: string, uiLang: UILanguage): string {
+  const parts = [pick(uiLang, `Maal wapas ho gaya (${saved.invoice_no}).`, `माल वापस हो गया (${saved.invoice_no})।`)];
+  if (saved.money_back > 0) {
+    const how = { cash: pick(uiLang, 'cash', 'कैश'), upi: 'UPI', bank: pick(uiLang, 'bank', 'बैंक'), khata: '' }[saved.refund_mode];
+    const money = rupees(saved.money_back);
+    parts.push(pick(uiLang, `Grahak ko ${money} ${how} se wapas.`, `ग्राहक को ${money} ${how} से वापस।`));
+  }
+  if (saved.khata_reduced > 0) {
+    const off = rupees(saved.khata_reduced);
+    parts.push(pick(uiLang, `${customer} ke khate se ${off} kam hua.`, `${customer} के खाते से ${off} कम हुआ।`));
+  }
+  return parts.join(' ');
 }
 
-export function RecentBills({ bills, canCancel, uiLang, onPrint, onCancelled }: Props) {
+interface Props {
+  bills: Bill[];
+  isOwner: boolean;
+  uiLang: UILanguage;
+  onPrint: (invoiceNo: string) => void;
+  /** A bill was cancelled or got a return; `message` says what changed. */
+  onChanged: (message: string) => void;
+}
+
+export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Props) {
   const [showAll, setShowAll] = useState(false);
   const [cancelling, setCancelling] = useState<Bill | null>(null);
+  const [returning, setReturning] = useState<Bill | null>(null);
   const modes = {
     cash: pick(uiLang, 'Cash', 'कैश'),
     upi: 'UPI',
@@ -44,8 +62,13 @@ export function RecentBills({ bills, canCancel, uiLang, onPrint, onCancelled }: 
                 })}
                 {b.is_cancelled && ` · ${pick(uiLang, 'Cancel ho gaya', 'कैंसिल हो गया')}: ${b.cancel_reason}`}
               </p>
+              {b.returned > 0 && (
+                <p className="font-medium">
+                  {pick(uiLang, 'Maal wapas', 'माल वापस')}: {rupees(b.returned)}
+                </p>
+              )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 data-sarthi-id="billing.reprint"
                 aria-label={pick(uiLang, `${b.invoice_no} phir print karein`, `${b.invoice_no} फिर प्रिंट करें`)}
@@ -53,7 +76,17 @@ export function RecentBills({ bills, canCancel, uiLang, onPrint, onCancelled }: 
               >
                 {pick(uiLang, 'Print', 'प्रिंट')}
               </Button>
-              {canCancel && !b.is_cancelled && (
+              {isOwner && !b.is_cancelled && b.returned < b.total && (
+                <Button
+                  data-sarthi-id="billing.return"
+                  aria-label={pick(uiLang, `${b.invoice_no} ka maal wapas`, `${b.invoice_no} का माल वापस`)}
+                  onClick={() => setReturning(b)}
+                >
+                  {pick(uiLang, 'Maal wapas', 'माल वापस')}
+                </Button>
+              )}
+              {/* The server refuses to cancel a bill that already has returns. */}
+              {isOwner && !b.is_cancelled && b.returned === 0 && (
                 <Button
                   data-sarthi-id="btn.cancel_bill"
                   aria-label={pick(uiLang, `${b.invoice_no} cancel karein`, `${b.invoice_no} कैंसिल करें`)}
@@ -78,7 +111,19 @@ export function RecentBills({ bills, canCancel, uiLang, onPrint, onCancelled }: 
           onClose={() => setCancelling(null)}
           onCancelled={() => {
             setCancelling(null);
-            onCancelled(cancelling.invoice_no);
+            const no = cancelling.invoice_no;
+            onChanged(pick(uiLang, `Bill ${no} cancel ho gaya.`, `बिल ${no} कैंसिल हो गया।`));
+          }}
+        />
+      )}
+      {returning && (
+        <BillReturn
+          invoiceNo={returning.invoice_no}
+          uiLang={uiLang}
+          onClose={() => setReturning(null)}
+          onSaved={(saved) => {
+            setReturning(null);
+            onChanged(describeReturn(saved, returning.customer_name, uiLang));
           }}
         />
       )}
