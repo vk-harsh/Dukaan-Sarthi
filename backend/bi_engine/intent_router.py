@@ -771,6 +771,10 @@ def route_utterance(
 
     # Navigation screen map -> maps target_screen to DOM data-sarthi-id & RBAC
     screen_routes = (
+        ("maal", "maal", "nav.maal", ["owner", "staff"], None, "Open Stock", "Maal kholein"),
+        ("stock", "maal", "nav.maal", ["owner", "staff"], None, "Open Stock", "Maal kholein"),
+        ("hisaab", "insights", "nav.insights", ["owner", "staff"], None, "Open Hisaab", "Hisaab kholein"),
+        ("hisab", "insights", "nav.insights", ["owner", "staff"], None, "Open Hisaab", "Hisaab kholein"),
         ("data sources", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Data Sources kholein"),
         ("data screen", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Data Sources kholein"),
         ("excel upload", "data", "nav.data_sources", ["owner", "staff"], None, "Open Data Sources", "Excel/CSV upload kholein"),
@@ -796,13 +800,20 @@ def route_utterance(
         "dikhao", "dikharo", "dhikharo", "dikaro", "dikao", "show screen", "karna hai",
     )
     is_nav_phrase = any(k in ql for k in nav_verbs)
+    # "maal" and "hisaab" are everyday words, so they open a screen only when nothing else is said:
+    # "maal kholo" does, "kaunsa maal khatam hai dikhao" and "Ramesh ka hisaab kholo" do not.
+    is_shop_screen = re.fullmatch(
+        r"(?:open )?(?:maal|stock|hisaab|hisab)(?: wal[ai])?(?: page| screen)?(?: (?:kholo|khol do|open(?: karo)?|pe jao|par jao))?", ql
+    )
     # Guard: never hijack analytical queries ("stock list dikhao", "daily sales trend dikhao", "pending balance dikhao")
     looks_like_analytics = any(
         k in ql for k in ("list", "sales", "bikri", "trend", "stock", "gst", "margin", "profit", "munafa", "top ", "kitna", "kiska", "kiske", "pending", "overdue", "galla", "dead stock")
     )
-    if is_nav_phrase and not looks_like_analytics:
+    if is_nav_phrase and (is_shop_screen or not looks_like_analytics):
         for kw, target, sarthi_id, roles, sub_tab, label, hi_label in screen_routes:
             if re.search(rf"\b{re.escape(kw)}\b", ql):
+                if kw in ("maal", "stock", "hisaab", "hisab") and not is_shop_screen:
+                    continue
                 # Extra guard: if verb is only "dikhao"/"dikharo" and kw is "data", skip
                 if kw == "data" and any(v in ql for v in ("dikhao", "dikharo", "dhikharo")) and not any(v in ql for v in ("kholo", "kolo", "kulu", "khulo", "open", "jao", "switch")):
                     continue

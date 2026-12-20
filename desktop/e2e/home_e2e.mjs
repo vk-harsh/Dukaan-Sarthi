@@ -177,6 +177,16 @@ try {
   // ---- staff
   await at('nav.more').click();
   await at('role.staff').click();
+  await at('pin.value').fill('1234');
+  await at('pin.again').fill('1234');
+  await at('pin.save').click();
+  check('an easy PIN is refused', await page.locator('text=koi bhi pehchaan lega').waitFor().then(() => true, () => false));
+  await at('pin.value').fill('4071');
+  await at('pin.again').fill('4071');
+  await at('pin.save').click();
+  const recovery = await at('pin.recovery').innerText();
+  await fits('pin_recovery');
+  await at('pin.noted').click();
   await page.locator('[data-testid="role-badge"]:has-text("Staff")').waitFor();
   check('staff leave the owner-only screen', await at('section.dashboard_kpis').waitFor().then(() => true, () => false));
   check('staff are not offered purchases', (await at('home.stock_in').count()) === 0);
@@ -184,6 +194,26 @@ try {
   await at('hisaab.sales').waitFor();
   check('staff see no profit', !/munafa|profit|kharid/i.test(await page.locator('main').innerText()), await page.locator('main').innerText());
   await fits('hisaab_staff');
+
+  // ---- staff cannot become owner without the PIN, not even after a restart
+  await page.evaluate(() => sessionStorage.clear());
+  await open();
+  const badge = (who) => page.locator(`[data-testid="role-badge"]:has-text("${who}")`).waitFor().then(() => true, () => false);
+  check('staff stays staff after a restart', await badge('Staff'));
+  expectErrors = true;
+  await at('nav.more').click();
+  await at('role.owner').click();
+  await at('pin.value').fill('1234');
+  await at('pin.value').press('Enter');
+  check('a wrong PIN is refused', await page.locator('text=PIN galat hai').waitFor().then(() => true, () => false));
+  await at('pin.forgot').click();
+  await at('pin.code').fill(recovery);
+  await at('pin.value').fill('8062');
+  await at('pin.again').fill('8062');
+  await at('pin.save').click();
+  check('the recovery code changes after use', (await at('pin.recovery').innerText()) !== recovery);
+  await at('pin.noted').click();
+  check('the recovery code opens the owner role', await badge('Maalik'));
 
   // ---- one part fails, the rest stays
   expectErrors = true;

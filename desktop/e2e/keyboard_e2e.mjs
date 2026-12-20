@@ -287,6 +287,14 @@ async function run() {
     await openMore(page);
     const roleBtn = page.locator('[data-sarthi-id="role.staff"]');
     await tabFromTopAndActivate(page, roleBtn, 'Enter');
+    // The owner's PIN comes first: the cursor starts in it, and the recovery code must be acknowledged
+    await page.locator('[data-sarthi-id="pin.value"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.keyboard.type('4071');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('4071');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-sarthi-id="pin.noted"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.keyboard.press('Enter');
     await page.locator('[data-testid="role-badge"]:has-text("Staff")').waitFor({ state: 'visible', timeout: 8000 });
 
     // Every screen that showed the owner a cost or profit must be clean for staff

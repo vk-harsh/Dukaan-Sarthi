@@ -19,7 +19,7 @@ import secrets
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, Dict, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 SENSITIVE_COST_PROFIT_KEYS: Set[str] = {
@@ -68,56 +68,102 @@ def is_allowed_origin(origin_header: Optional[str]) -> bool:
 
 class SessionAuthManager:
     """
-    Server-side RBAC session manager with salted scrypt PIN hashing,
-    constant-time verification, and 5-failure lockout/backoff (Phase 10 B4).
+    Who is using the app: owner or staff. The owner's PIN and a written-down recovery code are kept only as salted
+    scrypt hashes. Five wrong tries start a growing wait. `on_change(state, event)` saves the state, so the PIN and the
+    staff role survive a restart.
     """
 
-    def __init__(self, initial_pin: Optional[str] = None):
-        raw_pin = initial_pin or os.getenv("DUKAAN_OWNER_PIN", "1234")
-        self._pin_salt: bytes = secrets.token_bytes(16)
-        self._pin_hash: bytes = self._hash_pin(raw_pin, self._pin_salt)
+    def __init__(
+        self,
+        initial_pin: Optional[str] = None,
+        saved: Optional[Dict[str, Any]] = None,
+        on_change: Optional[Callable[[Dict[str, Any], str], None]] = None,
+    ):
+        saved = saved or {}
+        self._pin: Optional[Dict[str, str]] = saved.get("pin")
+        self._recovery: Optional[Dict[str, str]] = saved.get("recovery")
+        if self._pin is None and initial_pin:
+            self._pin = self._seal(initial_pin)
+        self._on_change = on_change
         self.sessions: Dict[str, Dict[str, Any]] = {}
-        self.default_role: str = "owner"
+        self.default_role: str = "staff" if saved.get("role") == "staff" and self._pin else "owner"
         self.failed_attempts: int = 0
         self.lockout_until: float = 0.0
 
-    @staticmethod
-    def _hash_pin(pin: str, salt: bytes) -> bytes:
-        return hashlib.scrypt(pin.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    @property
+    def pin_is_set(self) -> bool:
+        return self._pin is not None
 
-    def verify_pin(self, candidate_pin: str) -> Tuple[bool, Optional[str]]:
+    @staticmethod
+    def _hash(secret: str, salt: str) -> str:
+        return hashlib.scrypt(secret.encode("utf-8"), salt=bytes.fromhex(salt), n=16384, r=8, p=1, dklen=32).hex()
+
+    def _seal(self, secret: str) -> Dict[str, str]:
+        salt = secrets.token_hex(16)
+        return {"salt": salt, "hash": self._hash(secret, salt)}
+
+    def save(self, event: str) -> None:
+        if self._on_change:
+            self._on_change({"pin": self._pin, "recovery": self._recovery, "role": self.default_role}, event)
+
+    def _check(self, sealed: Optional[Dict[str, str]], candidate: str, wrong: str) -> None:
         now = time.monotonic()
         if now < self.lockout_until:
             wait_s = int(max(1, self.lockout_until - now))
-            return False, f"PIN temporarily locked after repeated failures. Retry in {wait_s}s."
-        cand_hash = self._hash_pin(str(candidate_pin or ""), self._pin_salt)
-        if hmac.compare_digest(cand_hash, self._pin_hash):
+            raise PermissionError(f"PIN temporarily locked after repeated failures. Retry in {wait_s}s.")
+        if sealed and hmac.compare_digest(self._hash(str(candidate or ""), sealed["salt"]), sealed["hash"]):
             self.failed_attempts = 0
             self.lockout_until = 0.0
-            return True, None
+            return
         self.failed_attempts += 1
         if self.failed_attempts >= 5:
-            backoff_s = min(300, 15 * (2 ** (self.failed_attempts - 5)))
-            self.lockout_until = now + backoff_s
-        return False, "Invalid owner PIN"
+            self.lockout_until = now + min(300, 15 * (2 ** (self.failed_attempts - 5)))
+        raise PermissionError(wrong)
 
-    def rotate_pin(self, new_pin: str) -> None:
-        self._pin_salt = secrets.token_bytes(16)
-        self._pin_hash = self._hash_pin(new_pin, self._pin_salt)
-        self.failed_attempts = 0
-        self.lockout_until = 0.0
+    def _set_pin(self, new_pin: str, event: str) -> str:
+        """Returns the new recovery code. It is shown once and cannot be read back."""
+        code = f"{secrets.randbelow(10**8):08d}"
+        self._pin, self._recovery = self._seal(new_pin), self._seal(code)
+        self.save(event)
+        return f"{code[:4]}-{code[4:]}"
+
+    @staticmethod
+    def _valid_new_pin(pin: str) -> str:
+        if not re.fullmatch(r"[0-9]{4,6}", pin or ""):
+            raise ValueError("PIN must be 4 to 6 digits.")
+        if len(set(pin)) == 1 or pin in "0123456789":
+            raise ValueError("This PIN is too easy to guess.")
+        return pin
+
+    def set_pin(self, new_pin: str, current_pin: str = "") -> str:
+        new_pin = self._valid_new_pin(new_pin)
+        if self._pin:
+            self._check(self._pin, current_pin, "Invalid owner PIN")
+        return self._set_pin(new_pin, "OWNER_PIN_SET")
+
+    def reset_pin(self, recovery_code: str, new_pin: str, session_id: Optional[str] = None) -> Tuple[str, str]:
+        """For a forgotten PIN. Returns (session id, new recovery code); the session is the owner's."""
+        new_pin = self._valid_new_pin(new_pin)
+        self._check(self._recovery, re.sub(r"[^0-9]", "", recovery_code or ""), "Invalid recovery code")
+        sid = self._start("owner", session_id)
+        return sid, self._set_pin(new_pin, "OWNER_PIN_RESET")
+
+    def _start(self, role: str, session_id: Optional[str]) -> str:
+        sid = session_id or secrets.token_urlsafe(24)
+        self.sessions[sid] = {"role": role, "updated_at": time.time()}
+        self.default_role = role
+        return sid
 
     def switch_role(self, target_role: str, pin: str = "", session_id: Optional[str] = None) -> Tuple[str, str]:
         role = target_role.lower().strip()
         if role not in ("owner", "staff"):
             raise ValueError("Role must be 'owner' or 'staff'")
-        if role == "owner":
-            ok, err = self.verify_pin(pin)
-            if not ok:
-                raise PermissionError(err or "Invalid owner PIN")
-        sid = session_id or secrets.token_urlsafe(24)
-        self.sessions[sid] = {"role": role, "updated_at": time.time()}
-        self.default_role = role
+        if role == "staff" and not self._pin:
+            raise ValueError("Set an owner PIN first, or staff could switch back to owner.")
+        if role == "owner" and self._pin:
+            self._check(self._pin, pin, "Invalid owner PIN")
+        sid = self._start(role, session_id)
+        self.save("ROLE_SWITCH")
         return sid, role
 
     def get_role(self, session_id: Optional[str] = None) -> str:

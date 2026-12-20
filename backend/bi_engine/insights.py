@@ -462,7 +462,9 @@ class InsightAndExportSkill:
             insights.append(f"Total GST/Tax: {self._format_currency(total_tax, currency)}")
 
         date_cols = [c for c in df.columns if "date" in c.lower() or "month" in c.lower()]
-        if date_cols and num_cols and len(df) >= 4:
+        # Only a plain time series has a trend. Products that happen to carry a date each do not.
+        other_text = [c for c in cat_cols if c not in date_cols]
+        if date_cols and num_cols and not other_text and len(df) >= 4 and df[date_cols[0]].is_unique:
             df_sorted = df.sort_values(date_cols[0])
             recent = float(df_sorted.tail(3)[num_cols[0]].mean())
             older = float(df_sorted.head(3)[num_cols[0]].mean())

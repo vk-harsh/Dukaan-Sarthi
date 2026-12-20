@@ -7,6 +7,7 @@ import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
 
 interface SettingsScreenProps {
   uiLang: UILanguage;
+  onChangePin: () => void;
   submissionMode: boolean;
   localMode: boolean;
   onLocalMode: (enabled: boolean) => void;
@@ -16,6 +17,7 @@ interface SettingsScreenProps {
 
 export function SettingsScreen({
   uiLang,
+  onChangePin,
   submissionMode,
   localMode,
   onLocalMode,
@@ -29,6 +31,18 @@ export function SettingsScreen({
         <Backup uiLang={uiLang} />
       </div>
       <PackPicker uiLang={uiLang} />
+      <Card title={pick(uiLang, 'Maalik ka PIN', 'मालिक का PIN')}>
+        <p className="mb-3">
+          {pick(
+            uiLang,
+            'Is PIN ke bina staff munafa, kharid daam aur settings nahi khol sakta.',
+            'इस PIN के बिना स्टाफ़ मुनाफ़ा, खरीद दाम और सेटिंग नहीं खोल सकता।'
+          )}
+        </p>
+        <Button data-sarthi-id="settings.pin" onClick={onChangePin}>
+          {pick(uiLang, 'PIN banayein ya badlein', 'PIN बनाएँ या बदलें')}
+        </Button>
+      </Card>
       <SetupAssistant
         submissionMode={submissionMode}
         onCapabilitiesUpdated={onCapabilitiesUpdated}

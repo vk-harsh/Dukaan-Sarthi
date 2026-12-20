@@ -172,10 +172,10 @@ def _stop_wake_word_process() -> None:
             _wake_word_proc = None
 
 
-def _sync_wake_word_process(enabled: bool) -> bool:
-    """In-app Faster-Whisper wake spotter (/api/asistent/wake-spot) handles Indian 'Sarthi' directly; stop legacy PS hook if active."""
-    _stop_wake_word_process()
-    return bool(enabled)
+def _save_auth(state: Dict[str, Any], event: str) -> None:
+    with op_store.transaction() as conn:
+        conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('owner_auth', ?)", (json.dumps(state),))
+        op_store.audit(event, {"role": state["role"]})
 
 
 @asynccontextmanager
@@ -184,7 +184,6 @@ async def lifespan(app: FastAPI):
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
     global skill_registry, main_loop, purchases, live_analytics
 
-    auth_manager = SessionAuthManager(initial_pin=os.getenv("DUKAAN_OWNER_PIN"))
     main_loop = asyncio.get_running_loop()
     logger.info("Initializing Dukaan Sarthi backend...")
 
@@ -201,6 +200,9 @@ async def lifespan(app: FastAPI):
     privacy_router = create_privacy_router(local_mode_enabled=True)
     op_store = OperationalStore(op_db_path)
     op_store.check_clock_sanity()
+    auth_manager = SessionAuthManager(
+        initial_pin=os.getenv("DUKAAN_OWNER_PIN"), saved=_read_app_meta_json("owner_auth", None), on_change=_save_auth
+    )
     ingestion_skill = create_ingestion_skill(db_path)
     nl_to_sql_skill = create_nl_to_sql_skill(ingestion_skill, privacy_router=privacy_router)
     insight_skill = create_insight_skill(str(exports_dir))
@@ -256,15 +258,6 @@ async def lifespan(app: FastAPI):
         saved_mode = _read_app_meta_json("preferred_copilot_mode", None)
         if saved_mode in ("guide", "approve", "handsfree"):
             speed_router.set_mode(saved_mode, confirmed=True, source="ui")
-    except Exception:
-        pass
-
-    try:
-        saved_switches = _read_app_meta_json("owner_switches", {})
-        if saved_switches.get("wake_word_enabled"):
-            snap0 = _build_capabilities_snapshot()
-            if (snap0.get("resolved") or {}).get("effective_features", {}).get("voice_pc", False):
-                _sync_wake_word_process(True)
     except Exception:
         pass
 
@@ -455,6 +448,16 @@ class BackupRequest(BaseModel):
 class RoleSwitchRequest(BaseModel):
     role: str
     pin: Optional[str] = None
+
+
+class OwnerPinRequest(BaseModel):
+    pin: str
+    current_pin: str = ""
+
+
+class OwnerPinResetRequest(BaseModel):
+    pin: str
+    recovery_code: str
 
 
 class RestoreRequest(BaseModel):
@@ -865,6 +868,7 @@ async def restore_backup(request: RestoreRequest, http_req: Request):
         op_store.migrate_to()  # a backup from an older version needs today's tables
         shop_ops._ensure_tables()
         live_analytics.rebuild()
+        auth_manager.save("RESTORE")  # an old backup must not bring back an old PIN
         return {"success": True, **result}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -946,13 +950,14 @@ def _build_capabilities_snapshot() -> Dict[str, Any]:
     }
 
 
+# The hardware check runs slow Windows commands. Plain `def` keeps those in a worker thread, away from the bill counter.
 @app.get("/api/system/capabilities")
-async def get_system_capabilities():
+def get_system_capabilities():
     return _build_capabilities_snapshot()
 
 
 @app.post("/api/system/setup")
-async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(...)):
+def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(...)):
     _require_owner(http_req)
     switches = dict(_read_app_meta_json("owner_switches", {}))
     if isinstance(payload.get("owner_switches"), dict):
@@ -979,14 +984,12 @@ async def save_system_setup(http_req: Request, payload: Dict[str, Any] = Body(..
         "data_source_choice": str(payload.get("data_source_choice", setup_prev.get("data_source_choice", "demo"))),
     }
     _write_app_meta_json("setup_state", setup_next)
-    snap = _build_capabilities_snapshot()
-    can_voice = bool((snap.get("resolved") or {}).get("effective_features", {}).get("voice_pc", False))
-    _sync_wake_word_process(bool(switches.get("wake_word_enabled", False) and can_voice))
+    _stop_wake_word_process()  # the in-app listener (/api/asistent/wake-spot) replaced it
     return _build_capabilities_snapshot()
 
 
 @app.post("/api/license/activate")
-async def activate_license(http_req: Request, license_doc: Dict[str, Any] = Body(...)):
+def activate_license(http_req: Request, license_doc: Dict[str, Any] = Body(...)):
     _require_not_submission("Offline Licence Activation")
     _require_owner(http_req)
     data_dir = RUNTIME_DIR / "data"
@@ -1000,7 +1003,7 @@ async def activate_license(http_req: Request, license_doc: Dict[str, Any] = Body
 
 
 @app.get("/api/system/support-report")
-async def export_support_report():
+def export_support_report():
     """Export E9 redacted diagnostics zip (hardware, versions, redacted logs, migration state — NO customer data)."""
     snap = _build_capabilities_snapshot()
     log_path = RUNTIME_DIR / "logs" / "dukaan_sarthi.log"
@@ -1441,7 +1444,30 @@ async def set_auth_role(request: RoleSwitchRequest, http_req: Request):
 
 @app.get("/api/auth/role")
 async def get_auth_role(http_req: Request):
-    return {"role": _current_role(http_req)}
+    return {"role": _current_role(http_req), "pin_is_set": auth_manager.pin_is_set}
+
+
+@app.post("/api/auth/pin")
+async def set_owner_pin(request: OwnerPinRequest, http_req: Request):
+    _require_owner(http_req)
+    try:
+        return {"success": True, "recovery_code": auth_manager.set_pin(request.pin, request.current_pin)}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/auth/pin/reset")
+async def reset_owner_pin(request: OwnerPinResetRequest, http_req: Request):
+    """Forgotten PIN: the recovery code written down when the PIN was made opens the owner role again."""
+    try:
+        sid, code = auth_manager.reset_pin(request.recovery_code, request.pin, http_req.headers.get("x-dukaan-session"))
+        return {"success": True, "role": "owner", "session_id": sid, "recovery_code": code}
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/insights", response_model=Dict[str, Any])

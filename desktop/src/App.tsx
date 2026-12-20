@@ -5,6 +5,7 @@ import { useSarthi } from './components/AsistentPanel/useSarthi';
 import { BillingPOS } from './components/BillingPOS';
 import { useAnalysis } from './components/Dashboard/useAnalysis';
 import { HelpScreen } from './components/Shell/HelpScreen';
+import { PinDialog, type PinPurpose, type RoleSession } from './components/Shell/PinDialog';
 import { type NavView, Sidebar } from './components/Shell/Sidebar';
 import { useOverlayEvents } from './components/Shell/useOverlayEvents';
 import { ShopOperations } from './components/ShopOperations';
@@ -111,6 +112,7 @@ function Shop() {
   const [wakeSignal, setWakeSignal] = useState(0);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [listening, setListening] = useState(false);
+  const [pinFor, setPinFor] = useState<PinPurpose | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const dark = theme === 'dark';
@@ -267,18 +269,26 @@ function Shop() {
     }
   };
 
+  const applySession = (session: RoleSession) => {
+    if (session.session_id) sessionStorage.setItem('dukaan_session_id', session.session_id);
+    setRole(session.role);
+    if (session.role === 'staff') {
+      analysis.hideCosts();
+      if (view === 'settings') openView('dashboard');
+    }
+  };
+
+  /** Owner to staff is one tap once a PIN exists. Staff to owner always asks for the PIN. */
   const changeRole = async (next: 'owner' | 'staff') => {
+    if (next === role) return;
+    if (next === 'owner') {
+      setPinFor('enter');
+      return;
+    }
     try {
-      const res = await request<{ role: 'owner' | 'staff'; session_id?: string }>('post', '/api/auth/role', {
-        role: next,
-        pin: next === 'owner' ? '1234' : undefined,
-      });
-      if (res.session_id) sessionStorage.setItem('dukaan_session_id', res.session_id);
-      setRole(res.role);
-      if (res.role === 'staff') {
-        analysis.hideCosts();
-        if (view === 'settings') openView('dashboard');
-      }
+      const { pin_is_set } = await request<{ pin_is_set: boolean }>('get', '/api/auth/role');
+      if (pin_is_set) applySession(await request<RoleSession>('post', '/api/auth/role', { role: 'staff' }));
+      else setPinFor('create');
     } catch {
       setToast(t('Abhi badla nahi ja saka. Dobara koshish karein.', 'अभी बदला नहीं जा सका। दोबारा कोशिश करें।'));
     }
@@ -347,6 +357,7 @@ function Shop() {
         return (
           <SettingsScreen
             uiLang={uiLang}
+            onChangePin={() => setPinFor('change')}
             submissionMode={submissionMode}
             localMode={localMode}
             onLocalMode={(enabled) => {
@@ -437,6 +448,19 @@ function Shop() {
         onWakeSpot={asistent.wakeSpot}
         onWakeCommandText={sarthi.hearWakeCommand}
       />
+
+      {pinFor && (
+        <PinDialog
+          purpose={pinFor}
+          uiLang={uiLang}
+          onClose={() => setPinFor(null)}
+          onDone={(session) => {
+            setPinFor(null);
+            if (session) applySession(session);
+            else if (pinFor === 'create') void changeRole('staff');
+          }}
+        />
+      )}
 
       {toast && (
         <div className="fixed bottom-4 left-52 z-50">

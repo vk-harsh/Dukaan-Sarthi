@@ -18,4 +18,6 @@ Role is enforced strictly from the server-side session (`X-Dukaan-Session`), nev
 | Edit shop profile or assistant name (`POST /api/shop/profile`) | Allowed | **403 Denied** | `_require_owner` |
 | Change hardware setup, plan, or activate licence (`POST /api/system/setup`, `/api/license/activate`) | Allowed | **403 Denied** | `_require_owner` |
 | Create/list/restore backups (`POST /api/backup`, `/api/backups`, `/api/restore`) | Allowed | **403 Denied** | `_require_owner` |
-| Switch to Owner PIN (`POST /api/auth/role`) | Allowed (with PIN) | Refused without PIN | Salted `scrypt` + 5-attempt lockout |
+| Switch to owner (`POST /api/auth/role`) | Allowed (with PIN) | Refused without PIN | Salted `scrypt` + 5-attempt lockout. The role survives a restart |
+| Set or change the owner PIN (`POST /api/auth/pin`) | Allowed (changing needs the current PIN) | **403 Denied** | No built-in PIN. Switching to staff is refused until one is set |
+| Reset a forgotten PIN (`POST /api/auth/pin/reset`) | Recovery code | Recovery code | Code is shown once and stored hashed; same lockout |

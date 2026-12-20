@@ -214,6 +214,10 @@ try {
   const sent = [];
   page.on('response', async (r) => r.url().includes('/api/stock/status') && sent.push(await r.text()));
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('sarthi:set-role', { detail: { role: 'staff' } })));
+  await at('pin.value').fill('4071');
+  await at('pin.again').fill('4071');
+  await at('pin.save').click();
+  await at('pin.noted').click();
   await at('maal.tab.purchase').waitFor({ state: 'detached' });
   await page.waitForSelector('text=Surf Excel 1kg');
   const staffText = await screen.innerText();
@@ -221,8 +225,8 @@ try {
   check('cost never reached the staff screen', sent.length > 0 && !sent.some((s) => s.includes('cost_price')), sent.length);
   await shoot('staff');
 
-  // Expected: the aborted save above, and /api/packs until the business packs are merged.
-  const unexpected = errors.filter((e) => !/ERR_FAILED|\/api\/packs/.test(e));
+  // Expected: the aborted save above.
+  const unexpected = errors.filter((e) => !/ERR_FAILED/.test(e));
   check('no unexpected browser errors', unexpected.length === 0, unexpected);
 } catch (e) {
   await page.screenshot({ path: `${dir}/fail.png`, fullPage: true });

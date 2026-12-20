@@ -140,12 +140,12 @@ def test_b4_scrypt_pin_lockout_and_staff_redaction(tmp_path, monkeypatch):
 
     # Scrypt unit check: salted hash never stores plaintext
     mgr = SessionAuthManager(initial_pin="9876")
-    assert b"9876" not in mgr._pin_hash
+    assert "9876" not in str(mgr._pin)
     for _ in range(5):
-        ok, _ = mgr.verify_pin("0000")
-        assert ok is False
-    ok_locked, err_locked = mgr.verify_pin("9876")
-    assert ok_locked is False and "locked" in (err_locked or "").lower()
+        with pytest.raises(PermissionError, match="Invalid"):
+            mgr.switch_role("owner", "0000")
+    with pytest.raises(PermissionError, match="locked"):
+        mgr.switch_role("owner", "9876")
 
     csv_p = tmp_path / "shop.csv"
     csv_p.write_text(
