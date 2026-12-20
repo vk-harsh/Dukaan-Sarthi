@@ -12,6 +12,7 @@ from bi_engine.ingestion import DataIngestionSkill
 from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.op_store import OperationalStore
 from bi_engine.purchases import PurchaseService
+from bi_engine.returns import ReturnService
 from bi_engine.shop_ops import ShopOperationsService
 
 CONTRACT_TS = Path(__file__).resolve().parents[2] / "desktop" / "src" / "api" / "contract.ts"
@@ -170,6 +171,27 @@ def test_gst_is_part_of_cost_only_without_a_gstin(shop):
     shop.ops.update_shop_profile({"gstin": "27ABCDE1234F1Z5"})
     shop.buy.commit_purchase([{"product_id": b, **line}], supplier_name="S", confirmed=True)
     assert (shop.cost(a), shop.cost(b)) == (118.0, 100.0)
+
+
+def test_gst_on_top_cannot_take_the_price_past_mrp(shop):
+    pid = shop.inv.create_product({"product_name": "Cream", "unit_price": 100, "mrp": 100, "gst_rate": 18, "opening_stock": 9})["id"]
+    line = {"product_id": pid, "quantity": 1, "unit_price": 100}
+    with pytest.raises(ValueError, match="above its MRP"):
+        shop.ops.commit_bill("Walk-in", [line], confirmed=True)
+    assert shop.ops.commit_bill("Walk-in", [line], confirmed=True, gst_inclusive=True)["total"] == 100.0
+    for ok in ({"unit_price": 84.75}, {"discount_pct": 20}):
+        shop.ops.commit_bill("Walk-in", [{**line, **ok}], confirmed=True)
+
+
+def test_printed_bill_shows_discount_due_and_returns(shop):
+    pid = shop.inv.create_product({"product_name": "Soap", "unit_price": 100, "opening_stock": 9})["id"]
+    lines = [{"product_id": pid, "quantity": 2, "unit_price": 100, "discount_pct": 10}]
+    no = shop.ops.commit_bill("Ramesh", lines, confirmed=True, amount_paid=50)["invoice_no"]
+    html = shop.ops.render_bill_print(no)
+    assert "Discount 10%" in html and "Udhaar: Rs 130.00" in html and "Returned" not in html
+    back = ReturnService(shop.ops).commit(no, [{"line_no": 0, "quantity": 1}], reason="x", confirmed=True)
+    html = shop.ops.render_bill_print(no)
+    assert f"Returned {back['return_no']}: Rs 90.00 (Udhaar less Rs 90.00)" in html
 
 
 def test_stock_status_uses_only_the_days_the_shop_has_been_billing(shop):

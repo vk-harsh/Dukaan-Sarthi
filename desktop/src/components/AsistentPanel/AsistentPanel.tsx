@@ -401,6 +401,7 @@ export function AsistentPanel({
   // Stays mounted while closed, so the wake word keeps working.
   return (
     <aside
+      data-testid="assistant-panel"
       aria-label={t('Sarthi se baat', 'सारथी से बात')}
       className={`fixed inset-y-0 right-0 z-40 w-80 flex-col border-l border-slate-200 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
         open ? 'flex' : 'hidden'

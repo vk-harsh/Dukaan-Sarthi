@@ -21,6 +21,7 @@ from bi_engine.intent_router import format_inr, normalize_hinglish_spoken_number
 from bi_engine.inventory import InventoryService
 from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
 from bi_engine.op_store import OperationalStore
+from bi_engine.packs import BILL_FIELD_LABELS
 from bi_engine.security import escape_html_text
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
@@ -769,6 +770,10 @@ class ShopOperationsService:
 
             rate = float(it["gst_rate"] if it.get("gst_rate") is not None else (product["gst_rate"] if product else 0.0))
             disc = float(it.get("discount_pct", 0.0))
+            # MRP includes all taxes, so GST added on top may not push the customer's price past it. 1 paisa is rounding.
+            with_gst = up * (1 - disc / 100) * (1 + rate / 100)
+            if not gst_inclusive and item_mrp is not None and float(item_mrp) > 0 and with_gst > float(item_mrp) + 0.01:
+                raise ValueError(f"'{pname}' with GST is ₹{with_gst:.2f}, above its MRP ₹{float(item_mrp):.2f}.")
             line = compute_invoice_line_paise(up, qty, rate, disc, gst_inclusive=gst_inclusive)
             taxable_p += line["taxable_paise"]
             gst_p += line["gst_paise"]
@@ -787,6 +792,9 @@ class ShopOperationsService:
                 "cgst_paise": line["cgst_paise"],
                 "sgst_paise": line["sgst_paise"],
                 "total_paise": line["total_paise"],
+                "attributes": {
+                    str(k)[:40]: str(v).strip()[:120] for k, v in (it.get("attributes") or {}).items() if str(v or "").strip()
+                },
             })
 
             if product is None and self.ingestion and active_table:
@@ -1040,7 +1048,13 @@ class ShopOperationsService:
             self.op_store.conn.execute(
                 "UPDATE bills SET print_count = print_count + 1 WHERE id = ?", (int(row["id"]),)
             )
+            returns = self.op_store.conn.execute(
+                "SELECT return_no, total_paise, khata_paise FROM bill_returns WHERE invoice_no = ? ORDER BY id", (invoice_no,)
+            ).fetchall()
             self.op_store.conn.execute("COMMIT")
+
+        def money(paise: int) -> str:
+            return escape_html_text(format_inr(paise_to_rupees(paise)))
 
         shop = json.loads(row["shop_snapshot_json"])
         items = json.loads(row["items_json"])
@@ -1049,11 +1063,23 @@ class ShopOperationsService:
 
         item_rows = []
         for it in items:
+            details = "".join(
+                f"<br><small>{escape_html_text(BILL_FIELD_LABELS.get(k, k))}: {escape_html_text(v)}</small>"
+                for k, v in it.get("attributes", {}).items()
+            )
+            if it.get("discount_pct"):
+                details += f"<br><small>Discount {float(it['discount_pct']):g}%</small>"
             item_rows.append(
-                f"<tr><td>{escape_html_text(it['product_name'])}</td>"
+                f"<tr><td>{escape_html_text(it['product_name'])}{details}</td>"
                 f"<td>{escape_html_text(it['quantity'])}</td>"
                 f"<td>{escape_html_text(format_inr(paise_to_rupees(it['total_paise'])))}</td></tr>"
             )
+
+        due_paise = int(row["total_paise"]) - int(row["paid_paise"] if row["paid_paise"] is not None else row["total_paise"])
+        settled = f"<p>Paid: {money(row['paid_paise'])} | <strong>Udhaar: {money(due_paise)}</strong></p>" if due_paise > 0 else ""
+        for ret in returns:
+            off_khata = f" (Udhaar less {money(ret['khata_paise'])})" if ret["khata_paise"] else ""
+            settled += f"<p>Returned {escape_html_text(ret['return_no'])}: {money(ret['total_paise'])}{off_khata}</p>"
 
         dup_badge = "<div class='badge'>DUPLICATE</div>" if is_duplicate else ""
         cancel_badge = f"<div class='badge'>CANCELLED: {escape_html_text(row['cancel_reason'])}</div>" if int(row["is_cancelled"]) else ""
@@ -1074,6 +1100,7 @@ class ShopOperationsService:
             f"<p><strong>Taxable:</strong> {escape_html_text(format_inr(paise_to_rupees(row['taxable_paise'])))} | "
             f"<strong>GST:</strong> {escape_html_text(format_inr(paise_to_rupees(row['gst_paise'])))}</p>"
             f"<h4>Total: {escape_html_text(format_inr(paise_to_rupees(row['total_paise'])))}</h4>"
+            f"{settled}"
             f"<small>{escape_html_text(shop.get('bill_footer',''))} | Assistant: {escape_html_text(shop.get('assistant_name','Sarthi'))}</small>"
             f"</body></html>"
         )

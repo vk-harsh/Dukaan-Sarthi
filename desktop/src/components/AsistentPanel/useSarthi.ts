@@ -41,6 +41,8 @@ interface SarthiOptions {
   showSpotlight: (agentId: AgentId, instruction: string) => boolean;
   /** Open the menu, panel or view that holds this control. */
   reveal: (targetId: string) => void;
+  /** On a small screen the assistant panel lies over the page. Move it away from the control being pointed at. */
+  uncover: (target: { left: number; width: number }) => void;
   onPlanEnd: () => void;
   onReply: () => void;
   onFallback: (reason: string) => void;
@@ -57,6 +59,7 @@ export function useSarthi({
   analysis,
   showSpotlight,
   reveal,
+  uncover,
   onPlanEnd,
   onReply,
   onFallback,
@@ -146,12 +149,14 @@ export function useSarthi({
       return;
     }
 
-    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
     const downgraded = mode === 'handsfree' && step.risk === 'write_confirm';
     if (mode === 'approve' || downgraded) {
       SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.prefill?.(el, step.payload);
     }
 
+    const rect = rectOf(el);
+    if (homeOfControl(step.target_id) !== 'assistant') uncover(rect);
     plan.current = { steps, index: idx, downgradedFromAuto: downgraded };
     setCursor({
       active: true,
@@ -159,7 +164,7 @@ export function useSarthi({
       mode,
       downgradedFromAuto: downgraded,
       targetId: step.target_id,
-      targetRect: rectOf(el),
+      targetRect: rect,
       label: step.label,
       hinglishLabel: step.hinglish_label,
       step,

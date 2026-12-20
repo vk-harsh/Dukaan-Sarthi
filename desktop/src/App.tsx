@@ -165,6 +165,10 @@ function Shop() {
     showSpotlight: (agentId, instruction) => Boolean(overlay.showSpotlight(agentId, 'Sarthi', instruction, 'circle')),
     onPlanEnd: () => setMoreOpen(false),
     onReply: () => setPanelOpen(true),
+    uncover: (rect) => {
+      const panel = document.querySelector('[data-testid="assistant-panel"]')?.getBoundingClientRect();
+      if (panel?.width && rect.left + rect.width / 2 > panel.left) setPanelOpen(false);
+    },
     onFallback: setToast,
     openHome: () => openView('dashboard'),
     openKhata: () => setView('shop'),
@@ -376,7 +380,7 @@ function Shop() {
         }}
       />
 
-      <main data-sarthi-id="scroll.main" className={`ml-48 min-h-screen p-4 ${panelOpen ? 'mr-80' : ''}`}>
+      <main data-sarthi-id="scroll.main" className={`ml-48 min-h-screen p-4 ${panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
