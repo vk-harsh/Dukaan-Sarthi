@@ -65,6 +65,36 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 `supplier_id` or `supplier_name`, `bill_no`, `paid_amount`, `payment_mode`, `cost_includes_gst`, `confirmed`, `idempotency_key`.
 Unknown product names are created. A shop without a GSTIN has GST included in its cost price.
 
+## Wave 2 endpoints
+
+`lang` is `hinglish` (default) or `hi`; the server writes the sentences in that one language.
+
+| Endpoint | Who | Returns |
+|---|---|---|
+| `GET /api/home` | all | `HomeSummary` |
+| `GET /api/home/jobs?lang=` | all | `TodayJobs` |
+| `GET /api/hisaab?days=30` | all; profit for owner only | `Hisaab` |
+| `GET /api/forecast/sales?days=7&lang=` | all | `SalesForecast` |
+| `GET /api/packs` | all | `PackList` |
+| `POST /api/packs/active` `{pack_id}` | owner | `PackList` |
+
+A screen must still work when one of these fails: show the rest, and say plainly what is missing.
+
+## Look and words
+
+Use `desktop/src/ui/kit.tsx` for buttons, cards, inputs, notices, empty states and money.
+
+- One big number per screen. Everything else is smaller.
+- Plain solid surfaces. No glass, blur, gradients or movement on hover.
+- Text is 16px; 14px only for labels. Buttons are at least 44px high.
+- One language at a time through `pick(uiLang, hinglish, hi)`.
+- Words a shopkeeper uses: maal, bill, udhaar, galla, hisaab. Never: immutable, ledger, POS, WAL, SQL, sync, velocity.
+- Red only for what must be done today.
+- A chart's title says its conclusion ("Shaam 6 se 8 sabse zyada bikri"), and every chart leads to an action.
+- Show stock as days left, not only units. Sorted horizontal bars, never pies.
+- Every control works from the keyboard and has a visible label and a `data-sarthi-id` like `maal.stock.search`.
+- Must fit 1280x720 and 1024x768 with no sideways scrolling.
+
 ## Business packs
 
 Pack-specific fields (size, colour, IMEI, expiry, warranty) go in `Product.attributes`. Do not add columns for them.

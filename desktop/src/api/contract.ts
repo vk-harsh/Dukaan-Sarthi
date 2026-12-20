@@ -174,3 +174,124 @@ export interface BillSaved {
   stock_warnings: string[];
   idempotent_replay: boolean;
 }
+
+// ---- Screens opened with something already selected
+export interface MaalFocus {
+  tab?: 'stock' | 'purchase' | 'suppliers';
+  product_ids?: number[];
+}
+
+// ---- Home: one big number and today's jobs
+export interface HomeSummary {
+  business_date: string;
+  as_of_at: number;
+  sales: number;
+  bills: number;
+  last_week_sales: number | null; // same weekday last week, up to the same clock time; null = no bills that day
+  last_week_date: string;
+  cash_in_drawer: number;
+  khata_due: number;
+  low_stock_count: number;
+  last_7_days: DayTotal[];
+}
+
+export interface DayTotal {
+  business_date: string;
+  total: number;
+}
+
+export interface TodayJobs {
+  jobs: TodayJob[]; // at most 3, most useful first
+  basis_days: number;
+  low_confidence: boolean;
+}
+
+export interface TodayJob {
+  id: string; // stable for the same job on the same day
+  kind: 'restock' | 'collect' | 'slow_stock' | 'count_stock' | 'add_cost' | 'close_day' | 'backup' | 'setup';
+  title: string; // one short line in the requested language
+  reason: string; // "Kyun?" in one plain sentence with the real numbers
+  urgent: boolean; // true = must be done today; the only thing that may be red
+  action: JobAction;
+}
+
+export interface JobAction {
+  label: string;
+  screen: 'bill' | 'maal' | 'khata' | 'hisaab' | 'settings';
+  maal?: MaalFocus;
+  customer?: string;
+}
+
+// ---- Hisaab: charts from real bills
+export interface Hisaab {
+  from_date: string;
+  to_date: string;
+  total: number;
+  previous_total: number | null; // the equal-length period before; null = no bills then
+  bills: number;
+  profit?: number | null; // owner only; null when cost prices are missing
+  profit_covers_pct?: number; // owner only; share of sales whose cost is known
+  by_day: DayTotal[]; // every day in the range, zero days included
+  by_hour: HourTotal[]; // only hours with sales
+  top_products: ProductTotal[];
+  by_category: NamedTotal[];
+  by_payment: NamedTotal[]; // cash, upi, bank, udhaar
+}
+
+export interface HourTotal {
+  weekday: number; // 0 = Monday
+  hour: number; // 0-23, local time
+  total: number; // average per such weekday in the range
+}
+
+export interface ProductTotal {
+  product_name: string;
+  quantity: number;
+  total: number;
+}
+
+export interface NamedTotal {
+  name: string;
+  total: number;
+}
+
+// ---- Predictions
+export interface SalesForecast {
+  enough_data: boolean;
+  message: string; // one plain sentence: what to expect, or how many more days are needed
+  basis_days: number;
+  low_confidence: boolean;
+  history: DayTotal[];
+  days: ForecastDay[]; // empty when enough_data is false
+}
+
+export interface ForecastDay {
+  business_date: string;
+  expected: number;
+  low: number;
+  high: number;
+}
+
+// ---- Business packs
+export interface PackList {
+  active: string; // pack id; "general" until the owner chooses
+  packs: Pack[];
+}
+
+export interface Pack {
+  id: string;
+  name: string;
+  name_hi: string;
+  units: string[];
+  categories: string[];
+  fields: PackField[]; // stored in Product.attributes
+  bill_fields: PackField[]; // asked on each bill line, such as IMEI
+}
+
+export interface PackField {
+  key: string;
+  label: string;
+  label_hi: string;
+  type: 'text' | 'number' | 'date' | 'choice';
+  options: string[]; // only for choice
+}

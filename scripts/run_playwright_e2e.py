@@ -31,7 +31,7 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def main() -> None:
+def main(script: str = "keyboard_e2e.mjs") -> None:
     if not (DESKTOP_DIR / "dist" / "index.html").exists():
         raise RuntimeError("Run `npm run build:web` in desktop/ before E2E tests.")
 
@@ -46,7 +46,8 @@ def main() -> None:
     env["DUKAAN_DISABLE_OS_HOOKS"] = "1"
     env["DUKAAN_BACKEND_PORT"] = str(be_port)
 
-    py_exe = str(BACKEND_DIR / ".venv" / "Scripts" / "python.exe")
+    # E2E_PYTHON lets a git worktree without its own .venv reuse the main checkout's.
+    py_exe = os.environ.get("E2E_PYTHON") or str(BACKEND_DIR / ".venv" / "Scripts" / "python.exe")
     be_proc = subprocess.Popen(
         [py_exe, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(be_port)],
         cwd=str(BACKEND_DIR),
@@ -82,11 +83,13 @@ def main() -> None:
         ui_url = f"http://127.0.0.1:{web_port}/?api_base=http://127.0.0.1:{be_port}&launch_token={token}"
         e2e_env = os.environ.copy()
         e2e_env["E2E_UI_URL"] = ui_url
-        e2e_env["E2E_SCREENSHOT_DIR"] = str(ROOT / "docs" / "screenshots")
-        e2e_env["E2E_REPORT_PATH"] = str(ROOT / "results" / "e2e_keyboard_report.json")
+        # E2E_OUT keeps trial runs out of the tracked docs/ and results/ folders.
+        out = os.environ.get("E2E_OUT")
+        e2e_env["E2E_SCREENSHOT_DIR"] = out or str(ROOT / "docs" / "screenshots")
+        e2e_env["E2E_REPORT_PATH"] = str(Path(out) / "report.json" if out else ROOT / "results" / "e2e_keyboard_report.json")
 
         proc = subprocess.run(
-            ["node", str(DESKTOP_DIR / "e2e" / "keyboard_e2e.mjs")],
+            ["node", str(DESKTOP_DIR / "e2e" / script)],
             cwd=str(DESKTOP_DIR),
             env=e2e_env,
             capture_output=True,
@@ -106,4 +109,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])
