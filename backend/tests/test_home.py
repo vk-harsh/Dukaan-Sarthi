@@ -1,4 +1,4 @@
-"""Home and Hisaab numbers must match the bills: fair comparison, no cancelled bills, no gaps, no profit for staff."""
+"""Home and Hisaab numbers must match the bills: fair comparison, no cancelled bills or returned items, no gaps, no profit for staff."""
 
 from datetime import datetime, timedelta
 
@@ -6,6 +6,7 @@ import pytest
 
 from bi_engine.home_summary import hisaab, home_summary
 from bi_engine.live_analytics import LiveAnalytics
+from bi_engine.returns import ReturnService
 from tests.test_connected_core import _matches, _ok, api, shop  # noqa: F401  (pytest fixtures)
 
 NOW = datetime(2026, 7, 18, 16, 30)  # a Saturday
@@ -100,13 +101,39 @@ def test_profit_says_how_much_of_sales_it_covers(seeded):
     assert not {"profit", "profit_covers_pct"} & set(seeded.report(profit=False))
 
 
+def test_returned_items_lower_every_figure_and_the_totals_agree(seeded):
+    def take_back(invoice_no, qty):
+        ReturnService(seeded.ops).commit(invoice_no, [{"line_no": 0, "quantity": qty}], reason="kharab", confirmed=True)
+
+    last_week = (NOW - timedelta(days=7)).replace(hour=9)
+    before = NOW - timedelta(days=30)
+    take_back(seeded.bill(last_week, 400), 0.25)
+    take_back(seeded.bill(before, 100), 0.5)
+    seeded.bill(NOW, 100)
+    take_back(seeded.bill(NOW.replace(hour=10), 200), 1)  # everything came back
+    credit = seeded.bill(NOW.replace(hour=11), 500, customer_name="Ramesh", payment_mode="upi", amount_paid=300)
+    take_back(credit, 0.2)  # 100 of the 200 still owed
+    take_back(credit, 0.4)  # the other 100 owed, then 100 of the UPI money
+
+    home = home_summary(seeded.ops, NOW)
+    assert (home["sales"], home["last_week_sales"]) == (300.0, 300.0)
+    h = seeded.report()
+    assert (h["total"], h["previous_total"]) == (600.0, 50.0)
+    assert h["by_payment"] == [{"name": "cash", "total": 400.0}, {"name": "upi", "total": 200.0}]
+    assert {(c["hour"], c["total"]) for c in h["by_hour"]} == {(9, 60.0), (11, 40.0), (16, 20.0)}  # five Saturdays
+    assert h["top_products"] == [{"product_name": "Rice", "quantity": 2.15, "total": 600.0}]
+    assert (h["profit"], h["profit_covers_pct"]) == (600 - 60 * 2.15, 100.0)
+    for part in ("by_day", "by_payment", "by_category", "top_products"):
+        assert sum(row["total"] for row in h[part]) == h["total"], part
+
+
 def test_home_routes_match_the_contract_and_hide_profit_from_staff(api):  # noqa: F811
     _matches("HomeSummary", _body(api, "/api/home"))
     empty = _body(api, "/api/hisaab")
     _matches("Hisaab", empty)
     assert empty["total"] == 0 and len(empty["by_day"]) == 30 and empty["top_products"] == []
 
-    pid = _ok(api.post("/api/products", json={"product_name": "Ghee", "unit_price": 600, "cost_price": 500, "opening_stock": 5}))["product"]["id"]
+    pid = _ok(api.post("/api/products", json={"product_name": "Ghee", "unit_price": 600, "cost_price": 500, "opening_stock": 5, "reorder_level": 5}))["product"]["id"]
     item = {"product_id": pid, "product_name": "Ghee", "quantity": 1, "unit_price": 600}
     saved = _ok(api.post("/api/bills/commit", json={"customer_name": "Walk-in", "payment_mode": "cash", "confirmed": True, "items": [item]}))
 

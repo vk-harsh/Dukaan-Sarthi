@@ -25,6 +25,7 @@ Each row is one transaction: all of it is saved, or none of it.
 | Bill: udhaar | down | full amount | – | – |
 | Bill: `amount_paid` below total | down | the rest | paid part | – |
 | Cancel a bill | back up | reversed | reversed | – |
+| Return some items | back up, unless `restock: false` | unpaid part of that bill reduced first | the rest out | – |
 | Purchase | up, average cost updated | – | paid part out | unpaid part |
 | Cancel a purchase | back down | – | – | reduced; paid money becomes an advance |
 | Supplier payment | – | – | money out | reduced |
@@ -34,6 +35,7 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 - Udhaar needs a real customer name; "Walk-in" is refused.
 - Selling more than the recorded stock is allowed and returns `stock_warnings`. The counter never stops.
 - After the day is closed, new bills go to the next day's `business_date`.
+- Sales figures are net: a bill counts as `total - returned`. In SQL, `bills.total_paise - bills.returned_paise`.
 - `undo` in khata refuses entries that belong to a bill. Cancel the bill instead.
 - MRP on the product always wins over an `mrp` sent in the request.
 
@@ -59,6 +61,9 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 | `POST /api/bills/draft` `{text, active_table}` | all | `BillDraft` |
 | `POST /api/bills/commit` | all | `BillSaved` |
 | `GET /api/bills?limit=` | all | `bills: Bill[]` |
+| `GET /api/bills/{invoice_no}` | all | `bill: BillDetail` |
+| `POST /api/bills/{invoice_no}/returns/preview` `{items[{line_no, quantity, restock?}], refund_mode}` | owner | `ReturnAmounts` |
+| `POST /api/bills/{invoice_no}/returns` (same + `reason, confirmed, idempotency_key`) | owner | `bill_return: BillReturn` |
 | `POST /api/bills/{invoice_no}/cancel` `{reason}` | owner | `cancelled, invoice_no, reason` |
 
 `POST /api/purchases` body: `items[{product_id or product_name, quantity, unit_cost, gst_rate?, unit_price?, mrp?, category?, unit?}]`,
@@ -77,6 +82,8 @@ Unknown product names are created. A shop without a GSTIN has GST included in it
 | `GET /api/forecast/sales?days=7&lang=` | all | `SalesForecast` |
 | `GET /api/packs` | all | `PackList` |
 | `POST /api/packs/active` `{pack_id}` | owner | `PackList` |
+
+Forecast `days` starts today, or tomorrow once today's daybook is closed. `history` never includes an unfinished today.
 
 A screen must still work when one of these fails: show the rest, and say plainly what is missing.
 
@@ -105,7 +112,8 @@ Pack-specific fields (size, colour, IMEI, expiry, warranty) go in `Product.attri
 Two live DuckDB tables hold the shop's own data and work with every existing `/api/ml/*` and question endpoint:
 
 - `shop_sales`: one row per bill line. `date, invoice_no, product_name, category, customer_name, payment_mode, quantity,
-  unit_price, gst_rate, total_amount, stock, reorder_level, mrp, cost_price, profit_amount`. Cancelled bills are left out.
+  unit_price, gst_rate, total_amount, stock, reorder_level, mrp, cost_price, profit_amount`. Cancelled bills are left out and
+  returned items are taken off the original line.
 - `shop_stock`: one row per product. `product_name, category, unit, stock, reorder_level, unit_price, mrp, cost_price`.
 
 They appear after the first bill and the first product. SQLite is the source of truth: never write to these tables.
@@ -115,6 +123,6 @@ New write paths must call `live_analytics.sync(invoice_no, product_ids)` after s
 
 ## Known limits
 
-- Bills have no "return some items" yet; cancel and re-bill.
+- A bill with returned items cannot be cancelled; return the remaining items instead.
 - Cancelling a purchase does not change the average cost back.
 - One shop, one stock location. No batch or serial-number stock yet.

@@ -41,7 +41,7 @@ export interface StockStatus {
 export interface StockMovement {
   id: number;
   change: number;
-  reason: 'opening' | 'sale' | 'sale_cancel' | 'purchase' | 'purchase_cancel' | 'count';
+  reason: 'opening' | 'sale' | 'sale_cancel' | 'sale_return' | 'purchase' | 'purchase_cancel' | 'count';
   source_ref: string;
   note: string;
   created_at: number;
@@ -117,10 +117,49 @@ export interface Bill {
   total: number;
   total_formatted: string;
   amount_paid: number;
+  returned: number; // money value of items returned so far
   items_count: number;
   is_cancelled: boolean;
   cancel_reason: string | null;
   print_count: number;
+  created_at: number;
+}
+
+export interface BillDetail {
+  invoice_no: string;
+  customer_name: string;
+  payment_mode: PaymentMode;
+  business_date: string;
+  total: number;
+  returned: number;
+  still_owed: number; // unpaid udhaar left on this bill
+  is_cancelled: boolean;
+  lines: BillLine[];
+  returns: BillReturn[];
+}
+
+export interface BillLine {
+  line_no: number;
+  product_name: string;
+  quantity: number;
+  returned_quantity: number;
+  unit_price: number;
+  total: number;
+}
+
+export interface ReturnAmounts {
+  total: number;
+  khata_reduced: number;
+  money_back: number;
+}
+
+export interface BillReturn extends ReturnAmounts {
+  return_no: string;
+  invoice_no: string;
+  business_date: string;
+  refund_mode: 'cash' | 'upi' | 'bank' | 'khata';
+  reason: string;
+  items: Array<{ line_no: number; product_name: string; quantity: number; total: number; restock: boolean }>;
   created_at: number;
 }
 

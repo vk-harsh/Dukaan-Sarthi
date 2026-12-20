@@ -11,15 +11,16 @@ import json
 import math
 import sqlite3
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from bi_engine.money import milli_to_qty, paise_to_rupees, to_milli, to_paise
+from bi_engine.money import milli_to_qty, to_milli, to_paise
 from bi_engine.op_store import OperationalStore
 
 VELOCITY_WINDOW_DAYS = 30
 SLOW_AFTER_DAYS = 60
 LOW_STOCK_DAYS = 7
 REORDER_COVER_DAYS = 21
+MIN_RATE_DAYS = 7
 DAY_S = 86400.0
 
 
@@ -39,15 +40,15 @@ class InventoryService:
             "unit": str(r["unit"]),
             "hsn": str(r["hsn"]),
             "gst_rate": float(r["gst_rate"]),
-            "unit_price": paise_to_rupees(r["sale_price_paise"]),
-            "mrp": paise_to_rupees(r["mrp_paise"]) if r["mrp_paise"] is not None else None,
-            "reorder_level": milli_to_qty(r["reorder_level_milli"]),
-            "stock": milli_to_qty(r["stock_milli"]) if r["track_stock"] else None,
+            "unit_price": r["sale_price_paise"] / 100,
+            "mrp": r["mrp_paise"] / 100 if r["mrp_paise"] is not None else None,
+            "reorder_level": r["reorder_level_milli"] / 1000,
+            "stock": r["stock_milli"] / 1000 if r["track_stock"] else None,
             "track_stock": bool(r["track_stock"]),
-            "attributes": json.loads(r["attributes_json"]),
+            "attributes": json.loads(r["attributes_json"]) if r["attributes_json"] != "{}" else {},
         }
         if include_cost:
-            out["cost_price"] = paise_to_rupees(r["cost_price_paise"]) if r["cost_price_paise"] is not None else None
+            out["cost_price"] = r["cost_price_paise"] / 100 if r["cost_price_paise"] is not None else None
         return out
 
     def has_products(self) -> bool:
@@ -258,62 +259,91 @@ class InventoryService:
             for r in rows
         ]
 
+    def _empty_shelf_gaps(self, since: float) -> Dict[int, List[Tuple[Optional[float], float]]]:
+        """Per product, the (sold out at, refilled at) times of refills that came when nothing was left."""
+        gaps: Dict[int, List[Tuple[Optional[float], float]]] = {}
+        # Walking back by id reads only the recent movements; created_at has no index.
+        for r in self.op_store.conn.execute(
+            """
+            SELECT m.product_id, m.created_at AS refilled_at,
+                   (SELECT e.created_at FROM stock_movements e
+                    WHERE e.product_id = m.product_id AND e.id < m.id ORDER BY e.id DESC LIMIT 1) AS emptied_at
+            FROM stock_movements m JOIN products p ON p.id = m.product_id
+            WHERE m.id > COALESCE((SELECT id FROM stock_movements WHERE created_at < ? ORDER BY id DESC LIMIT 1), 0)
+              AND m.delta_milli > 0 AND m.reason IN ('purchase', 'count')
+              AND p.stock_milli <= (SELECT SUM(l.delta_milli) FROM stock_movements l
+                                    WHERE l.product_id = m.product_id AND l.id >= m.id)
+            """,
+            (since,),
+        ):
+            gaps.setdefault(int(r["product_id"]), []).append((r["emptied_at"], float(r["refilled_at"])))
+        return gaps
+
     def stock_status(self, include_cost: bool = False, now: Optional[float] = None) -> Dict[str, Any]:
-        """Days of stock left per product, from real bills of the last 30 days."""
+        """
+        Days of stock left per product, from real bills of the last 30 days.
+
+        The daily rate counts only days the product was on the shelf. A young shop is never told to keep more than it
+        has already seen sell, so one sale on the first day cannot become a three-week order.
+        """
         now = now if now is not None else time.time()
         since = now - VELOCITY_WINDOW_DAYS * DAY_S
         with self.op_store._lock:
             conn = self.op_store.conn
             first = conn.execute("SELECT MIN(created_at) FROM bills WHERE is_cancelled = 0").fetchone()[0]
             # CROSS JOIN keeps SQLite starting from the recent bills, so years of history cost nothing.
-            sold = {
-                int(r["product_id"]): (float(r["last_sold"]), int(r["recent"]))
-                for r in conn.execute(
-                    """
-                    SELECT i.product_id, MAX(b.created_at) AS last_sold, SUM(i.quantity_milli) AS recent
+            products = conn.execute(
+                """
+                WITH recent AS (
+                    SELECT i.product_id, MIN(b.created_at) AS first_sold, MAX(b.created_at) AS last_sold,
+                           SUM(i.quantity_milli - i.returned_milli) AS sold_milli
                     FROM bills b CROSS JOIN bill_items i ON i.invoice_no = b.invoice_no
                     WHERE b.created_at >= ? AND b.is_cancelled = 0 AND i.product_id IS NOT NULL
                     GROUP BY i.product_id
-                    """,
-                    (since,),
                 )
-            }
-            products = conn.execute("SELECT * FROM products WHERE is_active = 1 ORDER BY name COLLATE NOCASE").fetchall()
-            for p in products:
-                if int(p["id"]) not in sold:
-                    older = conn.execute(
-                        """
-                        SELECT b.created_at FROM bill_items i JOIN bills b ON b.invoice_no = i.invoice_no
-                        WHERE i.product_id = ? AND b.is_cancelled = 0 ORDER BY i.id DESC LIMIT 1
-                        """,
-                        (int(p["id"]),),
-                    ).fetchone()
-                    if older:
-                        sold[int(p["id"])] = (float(older["created_at"]), 0)
+                SELECT p.*, r.first_sold, COALESCE(r.sold_milli, 0) AS sold_milli,
+                       COALESCE(r.last_sold, (
+                           SELECT b.created_at FROM bill_items i JOIN bills b ON b.invoice_no = i.invoice_no
+                           WHERE i.product_id = p.id AND b.is_cancelled = 0 ORDER BY i.id DESC LIMIT 1
+                       )) AS last_sold
+                FROM products p LEFT JOIN recent r ON r.product_id = p.id
+                WHERE p.is_active = 1 ORDER BY p.name COLLATE NOCASE
+                """,
+                (since,),
+            ).fetchall()
+            gaps = self._empty_shelf_gaps(since)
         # A shop that started billing 5 days ago has 5 days of evidence, not 30.
         basis_days = max(1, min(VELOCITY_WINDOW_DAYS, math.ceil((now - first) / DAY_S))) if first else 0
 
         items: List[Dict[str, Any]] = []
+        counts = dict.fromkeys(("out", "low", "slow", "ok", "untracked"), 0)
         for p in products:
             item = self.product_dict(p, include_cost)
-            last_sold, recent = sold.get(int(p["id"]), (None, 0))
-            per_day = milli_to_qty(recent) / basis_days if basis_days else 0.0
-            stock = item["stock"]
+            stock, last_sold, sold = item["stock"], p["last_sold"], p["sold_milli"] / 1000
+            per_day = 0.0
+            if sold:
+                on_shelf_from = max(since, first, min(p["created_at"], p["first_sold"]))
+                on_shelf_to = last_sold if stock is not None and stock <= 0 else now
+                shelf_s = on_shelf_to - on_shelf_from
+                for emptied, refilled in gaps.get(p["id"], ()):
+                    shelf_s -= max(0.0, min(refilled, on_shelf_to) - max(emptied or on_shelf_from, on_shelf_from))
+                shelf_days = int(shelf_s // DAY_S) + 1
+                per_day = sold / max(shelf_days, min(basis_days, MIN_RATE_DAYS))
             days_left = round(max(stock, 0) / per_day, 1) if stock is not None and per_day > 0 else None
-            idle_since = last_sold or float(p["created_at"])
             if stock is None:
                 status = "untracked"
             elif stock <= 0:
                 status = "out"
-            elif stock <= item["reorder_level"] or (days_left is not None and days_left <= LOW_STOCK_DAYS):
+            elif stock <= item["reorder_level"] or (days_left is not None and days_left <= LOW_STOCK_DAYS and stock <= sold):
                 status = "low"
-            elif now - idle_since >= SLOW_AFTER_DAYS * DAY_S:
+            elif now - (last_sold or p["created_at"]) >= SLOW_AFTER_DAYS * DAY_S:
                 status = "slow"
             else:
                 status = "ok"
             suggested = 0
             if status in ("out", "low"):
-                suggested = max(math.ceil(per_day * REORDER_COVER_DAYS - stock), math.ceil(item["reorder_level"] - stock), 1)
+                cover = min(per_day * REORDER_COVER_DAYS, sold)
+                suggested = max(math.ceil(cover - stock), math.ceil(item["reorder_level"] - stock), 1)
             item.update(
                 avg_daily_sales=round(per_day, 2),
                 days_left=days_left,
@@ -322,5 +352,5 @@ class InventoryService:
                 suggested_order_qty=suggested,
             )
             items.append(item)
-        counts = {k: sum(1 for i in items if i["status"] == k) for k in ("out", "low", "slow", "ok", "untracked")}
+            counts[status] += 1
         return {"items": items, "counts": counts, "basis_days": basis_days, "low_confidence": basis_days < 14}

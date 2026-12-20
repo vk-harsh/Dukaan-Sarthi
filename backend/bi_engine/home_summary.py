@@ -2,7 +2,8 @@
 Numbers for the Home and Hisaab screens, read from the shop's own bills.
 
 Bill totals, hours and payments come from SQLite. Product, category and profit totals come from the `shop_sales` view,
-which is a live copy of the same bill lines. Cancelled bills are never counted. Field names: docs/CONTRACT.md.
+which is a live copy of the same bill lines. Cancelled bills are never counted, and returned items are taken off the
+bill they were sold on. Field names: docs/CONTRACT.md.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from bi_engine.shop_ops import ShopOperationsService
 
 QUARTER_HOUR_S = 900  # every time zone's local hour starts on a quarter hour
 TOP_PRODUCTS = 10
+NET = "total_paise - returned_paise"
 
 
 def _day_totals(paise: Dict[str, int], first: date, days: int) -> List[Dict[str, Any]]:
@@ -35,16 +37,16 @@ def home_summary(ops: ShopOperationsService, now: Optional[datetime] = None) -> 
         per_day = {
             str(r["business_date"]): (int(r["paise"]), int(r["bills"]))
             for r in conn.execute(
-                """
-                SELECT business_date, SUM(total_paise) AS paise, COUNT(*) AS bills FROM bills
+                f"""
+                SELECT business_date, SUM({NET}) AS paise, COUNT(*) AS bills FROM bills
                 WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ? GROUP BY business_date
                 """,
                 (last_week.isoformat(), today.isoformat()),
             )
         }
         last_week_paise = conn.execute(
-            """
-            SELECT COALESCE(SUM(total_paise), 0) FROM bills
+            f"""
+            SELECT COALESCE(SUM({NET}), 0) FROM bills
             WHERE is_cancelled = 0 AND business_date = ? AND created_at <= ?
             """,
             (last_week.isoformat(), (now - timedelta(days=7)).timestamp()),
@@ -81,8 +83,8 @@ def hisaab(
         groups = conn.execute(
             f"""
             SELECT business_date, payment_mode, CAST(created_at / {QUARTER_HOUR_S} AS INTEGER) AS slot, COUNT(*) AS bills,
-                   SUM(total_paise) AS paise,
-                   SUM(COALESCE(paid_paise, CASE WHEN payment_mode = 'udhaar' THEN 0 ELSE total_paise END)) AS paid
+                   SUM({NET}) AS paise,
+                   SUM(MIN({NET}, COALESCE(paid_paise, CASE WHEN payment_mode = 'udhaar' THEN 0 ELSE total_paise END))) AS paid
             FROM bills WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ?
             GROUP BY business_date, payment_mode, slot
             """,
@@ -90,7 +92,7 @@ def hisaab(
         ).fetchall()
         # Today is not over, so the earlier period also stops at this clock time on its last day.
         previous = conn.execute(
-            "SELECT SUM(total_paise) FROM bills WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ? AND created_at <= ?",
+            f"SELECT SUM({NET}) FROM bills WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ? AND created_at <= ?",
             (previous_first.isoformat(), (first - timedelta(days=1)).isoformat(), (now - timedelta(days=days)).timestamp()),
         ).fetchone()[0]
         first_bill = conn.execute("SELECT MIN(created_at) FROM bills WHERE is_cancelled = 0").fetchone()[0]
@@ -103,7 +105,8 @@ def hisaab(
         by_day[str(g["business_date"])] += paise
         start = datetime.fromtimestamp(int(g["slot"]) * QUARTER_HOUR_S)
         by_hour[(start.weekday(), start.hour)] += paise
-        # Money taken against an udhaar bill goes into the drawer, the same as in the daybook.
+        # Money taken against an udhaar bill goes into the drawer, the same as in the daybook. A return first reduces
+        # what was still owed on the bill, so `paid` shrinks only once nothing is owed.
         by_payment["cash" if g["payment_mode"] == "udhaar" else str(g["payment_mode"])] += paid
         by_payment["udhaar"] += paise - paid
 
@@ -120,7 +123,7 @@ def hisaab(
         "by_day": _day_totals(by_day, first, days),
         "by_hour": [
             {"weekday": weekday, "hour": hour, "total": paise_to_rupees(round(paise / max(1, weekdays[weekday])))}
-            for (weekday, hour), paise in sorted(by_hour.items())
+            for (weekday, hour), paise in sorted(by_hour.items()) if paise
         ],
         "by_payment": [{"name": m, "total": paise_to_rupees(p)} for m, p in by_payment.most_common() if p],
         "top_products": [],

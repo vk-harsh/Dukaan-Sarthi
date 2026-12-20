@@ -2,7 +2,7 @@
 Mirrors real bills and stock into DuckDB so charts, questions and forecasts read the shop's own sales.
 
 SQLite stays the only source of truth. DuckDB holds a disposable copy in schema `live`, exposed as two views:
-  shop_sales  one row per bill line (same column names an imported sales file has)
+  shop_sales  one row per bill line, less what was returned (same column names an imported sales file has)
   shop_stock  one row per product
 Each view exists only once it has something to show, so nobody opens the app on an empty chart.
 """
@@ -50,10 +50,12 @@ FROM live.products
 
 _LINES_SQL = """
 SELECT b.business_date AS date, i.invoice_no, i.product_id, i.product_name, b.customer_name, b.payment_mode,
-       i.quantity_milli / 1000.0 AS quantity, i.unit_price_paise / 100.0 AS unit_price, i.gst_rate,
-       i.total_paise / 100.0 AS total_amount, i.taxable_paise / 100.0 AS taxable_amount, i.cost_paise / 100.0 AS cost_amount
+       (i.quantity_milli - i.returned_milli) / 1000.0 AS quantity, i.unit_price_paise / 100.0 AS unit_price, i.gst_rate,
+       (i.total_paise - (2 * i.total_paise * i.returned_milli + i.quantity_milli) / (2 * i.quantity_milli)) / 100.0 AS total_amount,
+       (i.taxable_paise - (2 * i.taxable_paise * i.returned_milli + i.quantity_milli) / (2 * i.quantity_milli)) / 100.0 AS taxable_amount,
+       (i.cost_paise - (2 * i.cost_paise * i.returned_milli + i.quantity_milli) / (2 * i.quantity_milli)) / 100.0 AS cost_amount
 FROM bill_items i JOIN bills b ON b.invoice_no = i.invoice_no
-WHERE b.is_cancelled = 0
+WHERE b.is_cancelled = 0 AND i.returned_milli < i.quantity_milli
 """
 
 _PRODUCTS_SQL = """
