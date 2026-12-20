@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Product, Purchase, Supplier } from '../../api/contract';
+import { useApi } from '../../hooks/useApi';
+import type { UILanguage } from '../../i18n/strings';
+import { Button, Card, Input, Notice, pick, rupees, Select } from '../../ui/kit';
+import { Combo } from './Combo';
+import { errorText, isBarcode, nameKey, parseNumber } from './format';
+import {
+  checkLine,
+  findProducts,
+  isBlank,
+  isUntouched,
+  loadPurchase,
+  newLine,
+  newPurchase,
+  purchaseItem,
+  storePurchase,
+  type Cell,
+  type Line,
+  type PurchaseDraft,
+} from './purchaseDraft';
+import { LINE, NAME, NUMBERS, PurchaseLine } from './PurchaseLine';
+
+interface Props {
+  products: Product[];
+  suppliers: Supplier[];
+  focusIds?: number[];
+  uiLang: UILanguage;
+  onSaved: () => void;
+}
+
+const WRONG: Record<Cell, [string, string]> = {
+  name: ['Maal ka naam likhiye.', 'माल का नाम लिखिए।'],
+  quantity: ['Kitna aaya, likhiye.', 'कितना आया, लिखिए।'],
+  cost: ['Ek ka kharid daam likhiye.', 'एक का खरीद दाम लिखिए।'],
+  gst: ['GST 0 se 100 ke beech likhiye.', 'GST 0 से 100 के बीच लिखिए।'],
+  price: ['Naye maal ka bechne ka daam likhiye.', 'नए माल का बेचने का दाम लिखिए।'],
+};
+
+export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }: Props) {
+  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const { request } = useApi();
+  const [unfinished] = useState(loadPurchase);
+  const [draft, setDraft] = useState(
+    () => unfinished ?? newPurchase(products.filter((p) => focusIds?.includes(p.id)).map((p) => p.product_name)),
+  );
+  const [cursor, setCursor] = useState({ cell: 'supplier' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState(unfinished ? t('Aapka adhoora bill wapas khula hai.', 'आपका अधूरा बिल वापस खुला है।') : '');
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => storePurchase(draft), [draft]);
+  useEffect(() => box.current?.querySelector<HTMLElement>(`[data-cell="${cursor.cell}"]`)?.focus(), [cursor]);
+
+  const byName = useMemo(() => new Map(products.map((p) => [nameKey(p.product_name), p])), [products]);
+  const lines = draft.lines.map((line) => checkLine(line, byName, draft.gstIncluded));
+  const total = lines.reduce((sum, l) => sum + l.totalPaise, 0) / 100;
+  const part = draft.pay === 'part' ? parseNumber(draft.paid) : null;
+  const paid = draft.pay === 'full' ? total : (part ?? 0);
+  const supplier = suppliers.find((s) => nameKey(s.name) === nameKey(draft.supplier));
+  const typedSupplier = nameKey(draft.supplier);
+
+  const set = (change: Partial<PurchaseDraft>) => {
+    setDraft((d) => ({ ...d, ...change }));
+    setMessage('');
+  };
+  const setLine = (id: string, change: Partial<Line>) => {
+    setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.id === id ? { ...l, ...change } : l)) }));
+    setMessage('');
+  };
+  const go = (cell: string) => setCursor({ cell });
+
+  const nextLine = (index: number) => {
+    const next = draft.lines[index + 1] ?? newLine();
+    if (!draft.lines[index + 1]) setDraft((d) => ({ ...d, lines: [...d.lines, next] }));
+    go(`${next.id}.name`);
+  };
+  const enter = (index: number, from: Cell, text: string) => {
+    const { line, product } = lines[index];
+    if (from === 'name') {
+      if (!text.trim()) return go('pay');
+      if (isBarcode(text.trim()) && findProducts(products, text, 1).length === 0) {
+        return setLine(line.id, { name: '', barcode: text.trim() });
+      }
+      return go(`${line.id}.quantity`);
+    }
+    if (from === 'quantity') return go(`${line.id}.cost`);
+    if (from === 'cost' && !product && line.name.trim()) return go(`${line.id}.price`);
+    nextLine(index);
+  };
+  const removeLine = (index: number) => {
+    const left = draft.lines.filter((_, i) => i !== index);
+    const next = left.length ? left : [newLine()];
+    set({ lines: next });
+    go(`${next[Math.min(index, next.length - 1)].id}.name`);
+  };
+  const startOver = () => {
+    setDraft(newPurchase());
+    setError('');
+    go('supplier');
+  };
+
+  const save = async () => {
+    const stop = (text: string, cell: string) => {
+      setError(text);
+      go(cell);
+    };
+    const filled = lines.filter((l) => !isBlank(l.line));
+    if (!draft.supplier.trim()) return stop(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।'), 'supplier');
+    if (!filled.length) return stop(t('Kam se kam ek maal likhiye.', 'कम से कम एक माल लिखिए।'), `${draft.lines[0].id}.name`);
+    const bad = filled.find((l) => l.wrong);
+    if (bad?.wrong) return stop(`${bad.line.name.trim() || t('Khali line', 'खाली लाइन')}: ${t(...WRONG[bad.wrong])}`, `${bad.line.id}.${bad.wrong}`);
+    if (draft.pay === 'part' && !(part !== null && part >= 0 && part <= total)) {
+      return stop(t(`Diya hua paisa 0 se ${rupees(total)} ke beech likhiye.`, `दिया हुआ पैसा 0 से ${rupees(total)} के बीच लिखिए।`), 'paid');
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const { purchase } = await request<{ purchase: Purchase & { idempotent_replay: boolean } }>('post', '/api/purchases', {
+        supplier_name: draft.supplier.trim(),
+        bill_no: draft.billNo.trim(),
+        items: filled.map(purchaseItem),
+        paid_amount: paid,
+        payment_mode: draft.mode,
+        cost_includes_gst: draft.gstIncluded,
+        confirmed: true,
+        idempotency_key: draft.key,
+      });
+      const due = rupees(Math.round((purchase.total - purchase.paid) * 100) / 100);
+      setMessage(
+        purchase.idempotent_replay
+          ? t(
+              `Yeh bill pehle hi save ho chuka tha: ${purchase.supplier_name}, ${rupees(purchase.total)}. Dobara nahi juda.`,
+              `यह बिल पहले ही सेव हो चुका था: ${purchase.supplier_name}, ${rupees(purchase.total)}। दोबारा नहीं जुड़ा।`,
+            )
+          : t(
+              `Maal stock mein jud gaya. ${purchase.supplier_name} ka bill ${rupees(purchase.total)}, baaki ${due}.`,
+              `माल स्टॉक में जुड़ गया। ${purchase.supplier_name} का बिल ${rupees(purchase.total)}, बाकी ${due}।`,
+            ),
+      );
+      startOver();
+      onSaved();
+    } catch (e) {
+      setError(errorText(e, uiLang));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card
+      title={t('Maal aaya', 'माल आया')}
+      action={
+        !isUntouched(draft) && (
+          <Button data-sarthi-id="maal.purchase.clear" onClick={startOver}>
+            {t('Form khali karein', 'फ़ॉर्म खाली करें')}
+          </Button>
+        )
+      }
+    >
+      <div ref={box} className="space-y-4">
+        {message && <Notice kind="good">{message}</Notice>}
+        <div className="grid grid-cols-2 gap-4">
+          <Combo
+            label={t('Supplier (kisse aaya)', 'सप्लायर (किससे आया)')}
+            hint={draft.supplier.trim() && !supplier ? t('Naya supplier jud jayega', 'नया सप्लायर जुड़ जाएगा') : undefined}
+            value={draft.supplier}
+            choices={suppliers
+              .filter((s) => typedSupplier && nameKey(s.name).includes(typedSupplier))
+              .slice(0, 6)
+              .map((s) => ({ label: s.name, hint: s.balance_due > 0 ? t(`baaki ${rupees(s.balance_due)}`, `बाकी ${rupees(s.balance_due)}`) : undefined }))}
+            newLabel={typedSupplier && !supplier ? t(`+ "${draft.supplier.trim()}" naya supplier`, `+ "${draft.supplier.trim()}" नया सप्लायर`) : undefined}
+            sarthiId="maal.purchase.supplier"
+            cell="supplier"
+            onChange={(text) => set({ supplier: text })}
+            onEnter={(text) => text.trim() && go('bill_no')}
+          />
+          <Input
+            label={t('Bill number (agar hai)', 'बिल नंबर (अगर है)')}
+            data-sarthi-id="maal.purchase.bill_no"
+            data-cell="bill_no"
+            value={draft.billNo}
+            onChange={(e) => set({ billNo: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && go(`${draft.lines[0].id}.name`)}
+          />
+        </div>
+
+        <div>
+          <div aria-hidden="true" className={`${LINE} mb-1 text-sm font-medium text-slate-700 dark:text-slate-300`}>
+            <span className={NAME}>{t('Maal (naam ya barcode)', 'माल (नाम या बारकोड)')}</span>
+            <div className={NUMBERS}>
+              <span className="text-right">{t('Kitna', 'कितना')}</span>
+              <span className="text-right">{t('Ek ka daam', 'एक का दाम')}</span>
+              <span className="text-right">GST %</span>
+              <span className="text-right">{t('Total', 'टोटल')}</span>
+              </div>
+          </div>
+          <ul>
+            {lines.map((checked, index) => (
+              <PurchaseLine
+                key={checked.line.id}
+                checked={checked}
+                products={products}
+                showWrong={error !== '' && !isBlank(checked.line)}
+                uiLang={uiLang}
+                onChange={(change) => setLine(checked.line.id, change)}
+                onEnter={(from, text) => enter(index, from, text)}
+                onRemove={() => removeLine(index)}
+              />
+            ))}
+          </ul>
+          <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Button data-sarthi-id="maal.purchase.add_line" onClick={() => nextLine(draft.lines.length - 1)}>
+              {t('+ Aur maal', '+ और माल')}
+            </Button>
+            <label className="flex min-h-[44px] items-center gap-3">
+              <input
+                type="checkbox"
+                className="h-6 w-6"
+                data-sarthi-id="maal.purchase.gst_included"
+                checked={draft.gstIncluded}
+                onChange={(e) => set({ gstIncluded: e.target.checked })}
+              />
+              {t('GST daam mein shamil hai', 'GST दाम में शामिल है')}
+            </label>
+          </div>
+        </div>
+
+        <div className="sticky bottom-0 z-10 space-y-3 border-t border-slate-200 bg-white py-3 dark:border-slate-700 dark:bg-slate-900">
+          {error && <Notice kind="error">{error}</Notice>}
+          <div className="flex flex-wrap items-end gap-4">
+            <Select
+              label={t('Abhi kitna diya', 'अभी कितना दिया')}
+              className="w-52"
+              data-sarthi-id="maal.purchase.pay"
+              data-cell="pay"
+              value={draft.pay}
+              onChange={(e) => set({ pay: e.target.value as PurchaseDraft['pay'] })}
+            >
+              <option value="none">{t('Abhi kuch nahi', 'अभी कुछ नहीं')}</option>
+              <option value="part">{t('Thoda diya', 'थोड़ा दिया')}</option>
+              <option value="full">{t('Poora diya', 'पूरा दिया')}</option>
+            </Select>
+            {draft.pay === 'part' && (
+              <Input
+                label={t('Diya (₹)', 'दिया (₹)')}
+                className="w-32"
+                inputMode="decimal"
+                data-sarthi-id="maal.purchase.paid"
+                data-cell="paid"
+                value={draft.paid}
+                onChange={(e) => set({ paid: e.target.value })}
+              />
+            )}
+            {draft.pay !== 'none' && (
+              <Select
+                label={t('Kaise diya', 'कैसे दिया')}
+                className="w-32"
+                data-sarthi-id="maal.purchase.mode"
+                value={draft.mode}
+                onChange={(e) => set({ mode: e.target.value as PurchaseDraft['mode'] })}
+              >
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="bank">Bank</option>
+              </Select>
+            )}
+            <div className="ml-auto text-right" aria-live="polite">
+              <p>
+                {t('Bill ka total', 'बिल का टोटल')} <span className="ml-2 text-3xl font-bold tabular-nums">{rupees(total)}</span>
+              </p>
+              <p>
+                {t('Baaki rahega', 'बाकी रहेगा')} <strong className="ml-1 tabular-nums">{rupees(Math.max(0, Math.round((total - paid) * 100) / 100))}</strong>
+              </p>
+            </div>
+            <Button tone="primary" disabled={saving} data-sarthi-id="maal.purchase.save" onClick={save}>
+              {saving ? t('Save ho raha hai...', 'सेव हो रहा है...') : t('Maal save karein', 'माल सेव करें')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}

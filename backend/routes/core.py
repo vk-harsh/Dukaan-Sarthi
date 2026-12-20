@@ -56,6 +56,7 @@ class SupplierPaymentIn(BaseModel):
     payment_mode: str = "cash"
     note: str = ""
     confirmed: bool = False
+    idempotency_key: Optional[str] = None
 
 
 class PurchaseItemIn(BaseModel):
@@ -100,7 +101,11 @@ def _import_columns(columns: List[str]) -> Dict[str, Optional[str]]:
     return {
         "product_name": pick("product_name", "product", "item_name", "item", "particulars"),
         "category": pick("category", "group", "dept"),
-        "unit_price": pick("unit_price", "selling_price", "price", "rate"),
+        "sku": pick("sku", "item_code", "product_code"),
+        "barcode": pick("barcode", "ean", "upc"),
+        "hsn": pick("hsn", "hsn_code"),
+        "unit": pick("unit", "uom"),
+        "unit_price": pick("unit_price", "selling_price", "sale_price", "price", "rate"),
         "cost_price": pick("cost_price", "purchase_price", "cost"),
         "mrp": pick("mrp"),
         "gst_rate": pick("gst_rate", "gst_pct", "gst"),
@@ -152,7 +157,8 @@ def create_core_router(
         def work() -> Dict[str, Any]:
             if body.table_name not in s.ingestion_skill.list_tables() or body.table_name in ("shop_sales", "shop_stock"):
                 raise ValueError("Choose an imported file first.")
-            cols = _import_columns([c["name"] for c in s.ingestion_skill.get_table_schema(body.table_name)])
+            types = {c["name"]: c["type"] for c in s.ingestion_skill.get_table_schema(body.table_name)}
+            cols = _import_columns(list(types))
             date_col = cols.pop("_date")
             name_col = cols.pop("product_name")
             if not name_col:
@@ -160,7 +166,16 @@ def create_core_router(
             if not body.include_stock:
                 cols["opening_stock"] = None
             order = f' ORDER BY "{date_col}"' if date_col else ""
-            picks = [f'LAST("{col}"{order}) FILTER (WHERE "{col}" IS NOT NULL) AS {field}' for field, col in cols.items() if col]
+
+            def value(field: str, col: str) -> str:
+                # A code column with blank cells arrives as decimals: 8901234567890.0
+                if field in ("sku", "barcode", "hsn") and types[col] == "DOUBLE":
+                    return f'TRY_CAST("{col}" AS BIGINT)'
+                return f'"{col}"'
+
+            picks = [
+                f'LAST({value(field, col)}{order}) FILTER (WHERE "{col}" IS NOT NULL) AS {field}' for field, col in cols.items() if col
+            ]
             rows = s.ingestion_skill.execute_query(
                 f'SELECT TRIM(CAST("{name_col}" AS VARCHAR)) AS product_name{"".join(", " + p for p in picks)} '
                 f'FROM "{body.table_name}" WHERE "{name_col}" IS NOT NULL GROUP BY 1 ORDER BY 1'
@@ -234,7 +249,9 @@ def create_core_router(
     async def suppliers_pay(supplier_id: int, req: Request, body: SupplierPaymentIn):
         require_owner(req)
         return run(
-            lambda: services().purchases.pay_supplier(supplier_id, body.amount, body.payment_mode, body.note, body.confirmed)
+            lambda: services().purchases.pay_supplier(
+                supplier_id, body.amount, body.payment_mode, body.note, body.confirmed, body.idempotency_key
+            )
         )
 
     @router.get("/api/purchases")
