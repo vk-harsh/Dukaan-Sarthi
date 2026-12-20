@@ -182,15 +182,15 @@ async function run() {
     const navSettings = page.locator('[data-agent-id="nav-settings"]');
     await openMore(page);
     await tabFromTopAndActivate(page, navSettings, 'Enter');
-    await page.waitForSelector('text=/Recommendation only/i', { timeout: 10000 });
-    await page.waitForSelector('text=/Machine Code:|Export Support Report/i', { timeout: 10000 });
+    await page.waitForSelector('text=/Sirf salaah/i', { timeout: 10000 });
+    await page.waitForSelector('text=/Computer number|Madad ke liye report/i', { timeout: 10000 });
     const hiddenSettingsCount = await page.locator(
       'text=/Phone as Microphone|Offline Licence Activation|Active Plan & Shell|Cloud API Key|Ollama/i'
     ).count();
     if (hiddenSettingsCount !== 0) {
       throw new Error(`SUBMISSION_MODE=1 leaked ${hiddenSettingsCount} hidden Settings UI element(s)!`);
     }
-    await page.locator('text=/Machine Code:|Export Support Report/i').first().scrollIntoViewIfNeeded();
+    await page.locator('text=/Computer number|Madad ke liye report/i').first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05_setup_assistant.png') });
     results.push({ step: 'keyboard_setup_assistant_view', passed: true });
@@ -331,7 +331,7 @@ async function run() {
     await page.locator('[data-agent-id="asistent-chat-input"]').fill('settings kholo');
     await page.locator('[data-agent-id="asistent-chat-input"]').press('Enter');
     await page.waitForSelector('text=/sirf maalik kar sakte hain/i', { timeout: 5000 });
-    const leakedSettings = await page.locator('text=/Computer Speed Check/i').isVisible().catch(() => false);
+    const leakedSettings = await page.locator('text=/Computer ki raftaar/i').isVisible().catch(() => false);
     if (leakedSettings) {
       throw new Error('Staff role was able to navigate to Owner-only Settings via Hands-Free!');
     }

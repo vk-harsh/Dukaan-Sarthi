@@ -475,7 +475,7 @@ function Shop() {
         </>
       )}
 
-      <VirtualCursor
+      <VirtualCursor uiLang={uiLang}
         cursor={sarthi.cursor}
         onAnimationArrived={sarthi.onCursorArrived}
         onConfirmApproval={sarthi.confirm}

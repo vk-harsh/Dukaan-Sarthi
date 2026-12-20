@@ -43,15 +43,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
     <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
       {/* SVG Spotlight & Trajectory Layer */}
       <svg className="absolute inset-0 w-full h-full">
-        <defs>
-          <filter id="skydive-glow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
+        
 
         {spotlights.map((s) => {
           const pad = 8;
@@ -64,7 +56,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
           const r = Math.max(w, h) / 2 + 6;
 
           return (
-            <g key={s.id} filter="url(#skydive-glow)">
+            <g key={s.id}>
               {s.style === 'circle' ? (
                 <circle
                   cx={cx}

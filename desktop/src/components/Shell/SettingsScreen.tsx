@@ -47,7 +47,7 @@ export function SettingsScreen({
           {pick(uiLang, 'PIN banayein ya badlein', 'PIN बनाएँ या बदलें')}
         </Button>
       </Card>
-      <SetupAssistant
+      <SetupAssistant uiLang={uiLang}
         submissionMode={submissionMode}
         onCapabilitiesUpdated={onCapabilitiesUpdated}
         onAiConfigUpdated={onAiConfigUpdated}

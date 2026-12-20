@@ -1,3 +1,5 @@
+import {pick} from '../../ui/kit';
+import type {UILanguage} from '../../i18n/strings';
 import React, { useEffect, useRef, useState } from 'react';
 import { SarthiActionStep } from '../../registry/actionRegistry';
 
@@ -14,6 +16,7 @@ export interface VirtualCursorState {
 }
 
 interface VirtualCursorProps {
+  uiLang: UILanguage;
   cursor: VirtualCursorState;
   onAnimationArrived: () => void;
   onConfirmApproval: () => void;
@@ -22,12 +25,13 @@ interface VirtualCursorProps {
 }
 
 export const VirtualCursor: React.FC<VirtualCursorProps> = ({
-  cursor,
+  uiLang, cursor,
   onAnimationArrived,
   onConfirmApproval,
   onCancelApproval,
   onKillSwitch,
 }) => {
+  const t=(a:string,b:string)=>pick(uiLang,a,b);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 320, y: 240 });
   const posRef = useRef<{ x: number; y: number }>({ x: 320, y: 240 });
   const rafRef = useRef<number | null>(null);
@@ -207,7 +211,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
       <div
         data-testid="sarthi-cursor-pill"
         style={{ top: tooltipTop, left: tooltipLeft }}
-        className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-xs shadow-xl backdrop-blur-md dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
+        className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-base shadow-xl dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
       >
         <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
           <span>{cursor.hinglishLabel || cursor.label}</span>
@@ -223,13 +227,13 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
 
         {cursor.phase === 'guiding' && (
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-blue-700 dark:text-blue-300">
-            <span>Guide Mode: Khud click karein (No auto-click)</span>
+            <span>{t('Yahan khud click karein','यहाँ खुद क्लिक करें')}</span>
             <button
-              type="button"
+              type="button" style={{ minHeight: 44 }}
               onClick={onCancelApproval}
               className="rounded px-1.5 py-0.5 text-[10px] font-medium hover:bg-blue-50 dark:hover:bg-slate-800"
             >
-              Dismiss [Esc]
+              {t('Hatayein [Esc]','हटाएँ [Esc]')}
             </button>
           </div>
         )}
@@ -237,20 +241,20 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
         {cursor.phase === 'waiting_approval' && (
           <div className="mt-2 flex items-center gap-2">
             <button
-              type="button"
+              type="button" style={{ minHeight: 44 }}
               data-testid="sarthi-confirm-btn"
               onClick={onConfirmApproval}
               className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-400"
             >
-              Confirm [Enter]
+              {t('Haan [Enter]','हाँ [Enter]')}
             </button>
             <button
-              type="button"
+              type="button" style={{ minHeight: 44 }}
               data-testid="sarthi-cancel-btn"
               onClick={onCancelApproval}
               className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              Cancel [Esc]
+              {t('Rokein [Esc]','रोकें [Esc]')}
             </button>
           </div>
         )}
