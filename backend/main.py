@@ -75,6 +75,7 @@ from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
 from capabilities.profiles import effective_features
 from routes.core import create_core_router
+from routes.packs import create_packs_router
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
 
 logging.basicConfig(level=logging.INFO)
@@ -335,6 +336,7 @@ def _require_owner(request: Request) -> None:
 
 
 app.include_router(create_core_router(lambda: sys.modules[__name__], _require_owner, _current_role))
+app.include_router(create_packs_router(lambda: sys.modules[__name__], _require_owner))
 
 
 def is_submission_mode() -> bool:
