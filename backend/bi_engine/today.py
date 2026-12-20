@@ -255,7 +255,7 @@ def today_jobs(
             unsaved_since = last_backup_at or conn.execute("SELECT MIN(created_at) FROM bills").fetchone()[0] or tonight
             unsaved_bills = conn.execute("SELECT COUNT(*) FROM bills WHERE created_at >= ?", (unsaved_since,)).fetchone()[0]
             unsaved_paise = conn.execute(
-                "SELECT COALESCE(SUM(total_paise), 0) FROM bills WHERE created_at >= ?",
+                "SELECT COALESCE(SUM(total_paise - returned_paise), 0) FROM bills WHERE created_at >= ?",
                 (max(unsaved_since, tonight - 30 * DAY_S),),
             ).fetchone()[0]
         day = ops.daybook_summary(last_day) if last_day else None

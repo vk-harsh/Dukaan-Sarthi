@@ -296,7 +296,7 @@ class InventoryService:
                 """
                 WITH recent AS (
                     SELECT i.product_id, MIN(b.created_at) AS first_sold, MAX(b.created_at) AS last_sold,
-                           SUM(i.quantity_milli) AS sold_milli
+                           SUM(i.quantity_milli - i.returned_milli) AS sold_milli
                     FROM bills b CROSS JOIN bill_items i ON i.invoice_no = b.invoice_no
                     WHERE b.created_at >= ? AND b.is_cancelled = 0 AND i.product_id IS NOT NULL
                     GROUP BY i.product_id

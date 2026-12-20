@@ -83,6 +83,8 @@ Unknown product names are created. A shop without a GSTIN has GST included in it
 | `GET /api/packs` | all | `PackList` |
 | `POST /api/packs/active` `{pack_id}` | owner | `PackList` |
 
+Forecast `days` starts today, or tomorrow once today's daybook is closed. `history` never includes an unfinished today.
+
 A screen must still work when one of these fails: show the rest, and say plainly what is missing.
 
 ## Look and words

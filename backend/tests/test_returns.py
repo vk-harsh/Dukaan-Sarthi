@@ -6,6 +6,7 @@ import pytest
 
 from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.returns import ReturnService, share_paise
+from bi_engine.sales_forecast import forecast_sales
 from test_connected_core import _matches, _ok, api, shop  # noqa: F401  (pytest fixtures)
 
 
@@ -144,6 +145,19 @@ def test_charts_show_net_sales_after_a_return(shop, ret):  # noqa: F811
     live.sync(no, [pid])
     row = shop.duck.execute_query("SELECT quantity AS q, total_amount AS t, profit_amount AS p, stock AS s FROM shop_sales")[0]
     assert row == {"q": 3.0, "t": 300.0, "p": 120.0, "s": 7.0}
+
+
+def test_returned_items_do_not_count_as_demand_or_income(shop, ret):  # noqa: F811
+    pid = shop.inv.create_product({"product_name": "Fan", "opening_stock": 50})["id"]
+    no = shop.sell(pid, 40)["invoice_no"]
+    before = shop.inv.stock_status()["items"][0]
+    ret.commit(no, [{"line_no": 0, "quantity": 40}], reason="x", confirmed=True)
+    after = shop.inv.stock_status()["items"][0]
+    assert before["avg_daily_sales"] > 0 and before["status"] == "low"
+    assert (after["avg_daily_sales"], after["status"], after["suggested_order_qty"]) == (0.0, "ok", 0)
+
+    shop.store.conn.execute("UPDATE bills SET business_date = date(business_date, '-1 day')")
+    assert forecast_sales(shop.store)["basis_days"] == 0
 
 
 def test_api_names_roles_and_route_order(api):  # noqa: F811

@@ -126,7 +126,7 @@ def forecast_sales(
         totals = {
             date.fromisoformat(r["business_date"]): r["paise"] / 100
             for r in op_store.conn.execute(
-                "SELECT business_date, SUM(total_paise) AS paise FROM bills "
+                "SELECT business_date, SUM(total_paise - returned_paise) AS paise FROM bills "
                 "WHERE business_date >= ? AND is_cancelled = 0 GROUP BY business_date",
                 (since.isoformat(),),
             )
