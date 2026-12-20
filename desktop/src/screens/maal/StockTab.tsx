@@ -37,11 +37,11 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
       i.product_name.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q) || (i.barcode ?? '').toLowerCase().includes(q);
     return sorted.filter((i) => (!onlyIds || onlyIds.includes(i.id)) && (!chip || i.status === chip) && (!q || matches(i)));
   }, [sorted, query, chip, onlyIds]);
-  // Products sent by another screen start ticked, until the owner changes the ticks.
-  const selected = useMemo(
-    () => picked ?? new Set(sorted.filter((i) => onlyIds?.includes(i.id) && needsOrder(i)).map((i) => i.id)),
-    [picked, sorted, onlyIds],
-  );
+  // Products sent by another screen start ticked, until the owner changes the ticks. Restocked ones drop out.
+  const selected = useMemo(() => {
+    const ticked = picked ?? new Set(focusIds);
+    return new Set(sorted.filter((i) => ticked.has(i.id) && needsOrder(i)).map((i) => i.id));
+  }, [picked, sorted, focusIds]);
 
   // Coming back from a product puts the cursor where the owner left it.
   useEffect(() => {
@@ -124,8 +124,14 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
           }
         >
           {isOwner
-            ? t('Abhi koi maal nahi hai. Pehla maal jodiye, phir bill aur stock apne aap chalega.', 'अभी कोई माल नहीं है। पहला माल जोड़िए, फिर बिल और स्टॉक अपने आप चलेगा।')
-            : t('Abhi koi maal nahi hai. Malik maal jodenge to yahan dikhega.', 'अभी कोई माल नहीं है। मालिक माल जोड़ेंगे तो यहाँ दिखेगा।')}
+            ? t(
+                'Abhi koi maal nahi hai. Pehla maal jodiye, phir bill aur stock apne aap chalega.',
+                'अभी कोई माल नहीं है। पहला माल जोड़िए, फिर बिल और स्टॉक अपने आप चलेगा।',
+              )
+            : t(
+                'Abhi koi maal nahi hai. Malik maal jodenge to yahan dikhega.',
+                'अभी कोई माल नहीं है। मालिक माल जोड़ेंगे तो यहाँ दिखेगा।',
+              )}
         </Empty>
       </Card>
     );
@@ -151,8 +157,14 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
         {data.low_confidence && (
           <p className="mt-2 text-slate-700 dark:text-slate-300">
             {data.basis_days === 0
-              ? t('Abhi koi bill nahi bana. Bill banne lagenge to pata chalega maal kitne din chalega.', 'अभी कोई बिल नहीं बना। बिल बनने लगेंगे तो पता चलेगा माल कितने दिन चलेगा।')
-              : t(`Abhi sirf ${data.basis_days} din ke bill hain, isliye din ka andaza kachcha hai. 14 din baad pakka hoga.`, `अभी सिर्फ़ ${data.basis_days} दिन के बिल हैं, इसलिए दिन का अंदाज़ा कच्चा है। 14 दिन बाद पक्का होगा।`)}
+              ? t(
+                  'Abhi koi bill nahi bana. Bill banne lagenge to pata chalega maal kitne din chalega.',
+                  'अभी कोई बिल नहीं बना। बिल बनने लगेंगे तो पता चलेगा माल कितने दिन चलेगा।',
+                )
+              : t(
+                  `Abhi sirf ${data.basis_days} din ke bill hain, isliye din ka andaza kachcha hai. 14 din ke bill hone par pakka hoga.`,
+                  `अभी सिर्फ़ ${data.basis_days} दिन के बिल हैं, इसलिए दिन का अंदाज़ा कच्चा है। 14 दिन के बिल होने पर पक्का होगा।`,
+                )}
           </p>
         )}
       </Card>

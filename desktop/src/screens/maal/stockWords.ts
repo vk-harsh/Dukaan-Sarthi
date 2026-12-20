@@ -33,7 +33,13 @@ export function daysText(item: StockItem, lang: UILanguage): string {
     return perDay > 0 ? pick(lang, `Roz lagbhag ${perDay} bikta hai`, `रोज़ लगभग ${perDay} बिकता है`) : '';
   }
   if (item.last_sold_at === null) return pick(lang, 'Abhi tak bika nahi', 'अभी तक बिका नहीं');
-  if (item.days_left === null) return pick(lang, '30 din se nahi bika', '30 दिन से नहीं बिका');
+  if (item.days_left === null) {
+    const idleDays = Math.floor(Date.now() / 86400000 - item.last_sold_at / 86400);
+    // Sold lately but all of it came back: there is no rate to count days with.
+    return idleDays < 30
+      ? pick(lang, 'Din ka andaza nahi', 'दिन का अंदाज़ा नहीं')
+      : pick(lang, `${idleDays} din se nahi bika`, `${idleDays} दिन से नहीं बिका`);
+  }
   if (item.days_left < 1) return pick(lang, '1 din se kam ka maal', '1 दिन से कम का माल');
   if (item.days_left > 90) return pick(lang, '3 mahine se zyada ka maal', '3 महीने से ज़्यादा का माल');
   const days = Math.floor(item.days_left);

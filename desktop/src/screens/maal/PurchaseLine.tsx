@@ -61,7 +61,10 @@ export function PurchaseLine({ checked, products, showWrong, uiLang, onChange, o
           label={t('Maal', 'माल')}
           hideLabel
           value={line.name}
-          choices={findProducts(products, line.name).map((p) => ({ label: p.product_name, hint: p.cost_price != null ? t(`kharid ${rupees(p.cost_price)}`, `खरीद ${rupees(p.cost_price)}`) : undefined }))}
+          choices={findProducts(products, line.name).map((p) => ({
+            label: p.product_name,
+            hint: p.cost_price != null ? t(`kharid ${rupees(p.cost_price)}`, `खरीद ${rupees(p.cost_price)}`) : undefined,
+          }))}
           newLabel={line.name.trim() && !product ? t(`+ "${line.name.trim()}" naya maal`, `+ "${line.name.trim()}" नया माल`) : undefined}
           sarthiId="maal.purchase.line.name"
           cell={`${line.id}.name`}

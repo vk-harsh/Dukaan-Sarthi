@@ -168,7 +168,7 @@ try {
   await shoot('stock');
   await at('maal.stock.order_list').click();
   const order = await at('maal.order.text').inputValue();
-  check('order list is product and quantity', /^Surf Excel 1kg - 1 pcs\nParle-G 100g - \d+ pcs$/.test(order), order);
+  check('order list is product and quantity', order === 'Surf Excel 1kg - 1 pcs\nParle-G 100g - 39 pcs', order);
   await shoot('order');
   await at('maal.back').click();
 
@@ -183,14 +183,23 @@ try {
   await shoot('product');
   await at('maal.back').click();
   check('cursor returns to the search box', (await focused()) === 'maal.stock.search', await focused());
+  const sold = (await call('GET', `/api/bills/${encodeURIComponent(bill.invoice_no)}`)).bill.lines[0];
+  const { bill_return } = await call('POST', `/api/bills/${encodeURIComponent(bill.invoice_no)}/returns`, {
+    items: [{ line_no: sold.line_no, quantity: 5 }],
+    refund_mode: 'cash',
+    reason: 'Kharab nikla',
+    confirmed: true,
+    idempotency_key: 'maal-e2e-return',
+  });
   await at('maal.stock.search').fill('');
   await at('maal.stock.open').nth(1).click();
   await page.waitForSelector(`text=Bill ${bill.invoice_no} se 45 gaye`);
+  await page.waitForSelector(`text=Grahak ne 5 wapas kiye (${bill_return.return_no})`);
   await at('maal.product.unit_price').fill('6');
   await at('maal.product.save').click();
   await page.waitForSelector('text=Badlav save ho gaya');
   const parle = (await products())['Parle-G 100g'];
-  check('edit changed the price and nothing else', parle.unit_price === 6 && parle.cost_price !== null && parle.stock === 6, parle);
+  check('edit changed the price and nothing else', parle.unit_price === 6 && parle.cost_price !== null && parle.stock === 11, parle);
   await at('maal.back').click();
   check('cursor returns to the product', (await page.evaluate(() => document.activeElement?.textContent)).startsWith('Parle-G 100g'));
 

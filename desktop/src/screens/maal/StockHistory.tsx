@@ -16,6 +16,8 @@ function sentence(m: StockMovement, lang: UILanguage): string {
       return pick(lang, `Bill ${m.source_ref} se ${n} gaye`, `बिल ${m.source_ref} से ${n} गए`);
     case 'sale_cancel':
       return pick(lang, `Bill ${m.source_ref} cancel hua, ${n} wapas aaye`, `बिल ${m.source_ref} कैंसिल हुआ, ${n} वापस आए`);
+    case 'sale_return':
+      return pick(lang, `Grahak ne ${n} wapas kiye (${m.source_ref})`, `ग्राहक ने ${n} वापस किए (${m.source_ref})`);
     case 'purchase':
       return pick(lang, `Supplier se ${n} aaye`, `सप्लायर से ${n} आए`);
     case 'purchase_cancel':
