@@ -644,6 +644,10 @@ class LocalMLEngine:
                 daily_vel = max(0.05, total_units / span_days)
                 days_left = round(cur_stock / daily_vel, 1) if cur_stock > 0 else 0.0
                 suggested_order = max(10, int(math.ceil(daily_vel * 21 - cur_stock)))  # 21-day cover
+                runs_out_soon = days_left <= 7.0
+                if span_days < 21:  # too few days to project three weeks: never assume more than has already sold
+                    suggested_order = max(1, int(math.ceil(min(daily_vel * 21, total_units) - cur_stock)))
+                    runs_out_soon = runs_out_soon and cur_stock <= total_units
 
                 if cur_stock <= 0:
                     kyun_stock = f"Stock 0 units bacha hai aur roz ~{daily_vel:.1f} units bikte hain, isliye {suggested_order} units reorder zaroori hai."
@@ -664,7 +668,7 @@ class LocalMLEngine:
                         "urgency": "critical",
                         "kyun": kyun_stock,
                     })
-                elif cur_stock <= reorder_lvl or days_left <= 7.0:
+                elif cur_stock <= reorder_lvl or runs_out_soon:
                     sev = "high" if days_left <= 4.0 or cur_stock <= 5 else "medium"
                     kyun_low = f"Stock {days_left} din ka bacha hai ({int(cur_stock)} units, ~{daily_vel:.1f}/day), isliye {suggested_order} units reorder karein."
                     alerts.append({
