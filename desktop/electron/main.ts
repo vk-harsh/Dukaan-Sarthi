@@ -2,7 +2,7 @@
  * Electron Main Process for Dukaan Sarthi + Asistent.
  * Creates:
  *   1) Main BI & Asistent Workspace Window
- *   2) Transparent Click-Through Skydive Overlay Window
+ *   2) Transparent Click-Through Skydive Overlay Window (only while automating other programs)
  *   3) Embedded Python FastAPI Backend Child Process (packaged & dev)
  *   4) Global Esc-Esc & >6px Mouse-Move Kill Switch
  */
@@ -22,6 +22,10 @@ process.env.DUKAAN_LAUNCH_TOKEN = LAUNCH_TOKEN;
 const isDev = !app.isPackaged;
 let isQuitting = false;
 let crashRestarts = 0;
+const STABLE_AFTER_MS = 60_000;
+
+/** Tests set DUKAAN_DATA_DIR so they never touch a real shop. */
+const shopDataDir = (): string => process.env.DUKAAN_DATA_DIR || path.join(app.getPath('appData'), 'DukaanSarthi');
 
 function findFreePort(preferred: number): Promise<number> {
   return new Promise((resolve) => {
@@ -68,13 +72,17 @@ function isBackendHealthy(): Promise<boolean> {
   });
 }
 
-async function startEmbeddedBackend(): Promise<void> {
-  if (await isBackendHealthy()) {
-    return;
-  }
+/** Fixes the port before any window opens. Returns false when a backend of ours already answers there. */
+async function chooseBackendPort(): Promise<boolean> {
+  const free = await findFreePort(BACKEND_PORT);
+  if (free !== BACKEND_PORT && (await isBackendHealthy())) return false;
+  BACKEND_PORT = free;
+  return true;
+}
 
-  BACKEND_PORT = await findFreePort(BACKEND_PORT);
-  const dataDir = path.join(app.getPath('appData'), 'DukaanSarthi');
+/** Does not wait for the backend: the window is already open and keeps asking until it answers. */
+function startEmbeddedBackend(): void {
+  const dataDir = shopDataDir();
   fs.mkdirSync(dataDir, { recursive: true });
 
   const env = {
@@ -85,13 +93,20 @@ async function startEmbeddedBackend(): Promise<void> {
   };
 
   const attachCrashHandler = (proc: ChildProcess) => {
+    const startedAt = Date.now();
+    proc.on('error', (err) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        dialog.showErrorBox('Dukaan Sarthi', `App ka engine shuru nahi hua. App dobara install karein.\n\n${err.message}`);
+      }
+    });
     proc.on('exit', (code) => {
+      if (Date.now() - startedAt > STABLE_AFTER_MS) crashRestarts = 0;
       if (!isQuitting && code !== 0 && crashRestarts < 2) {
         crashRestarts += 1;
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('backend:crashed', { code, restarting: true, attempt: crashRestarts });
         }
-        void startEmbeddedBackend();
+        startEmbeddedBackend();
       }
     });
   };
@@ -116,14 +131,6 @@ async function startEmbeddedBackend(): Promise<void> {
       });
       attachCrashHandler(backendProcess);
     }
-  }
-
-  // Wait up to ~8s for embedded backend to bind so initial renderer requests don't hit ECONNREFUSED
-  for (let i = 0; i < 40; i++) {
-    if (await isBackendHealthy()) {
-      break;
-    }
-    await new Promise((r) => setTimeout(r, 200));
   }
 }
 
@@ -152,13 +159,15 @@ function hardenWebContents(win: BrowserWindow): void {
 }
 
 function createMainWindow(): void {
+  // Old shop computers have 1024x768 or 1366x768 screens, less the taskbar.
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1080,
-    minHeight: 720,
+    width: Math.min(1440, width),
+    height: Math.min(920, height),
+    minWidth: Math.min(1000, width),
+    minHeight: Math.min(640, height),
     title: 'Dukaan Sarthi + Assistant',
-    backgroundColor: '#09090b',
+    backgroundColor: '#fafafa',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -166,6 +175,7 @@ function createMainWindow(): void {
       sandbox: true,
     },
   });
+  if (width <= 1440) mainWindow.maximize();
   hardenWebContents(mainWindow);
 
   const apiParam = `api_base=${encodeURIComponent(`http://127.0.0.1:${BACKEND_PORT}`)}`;
@@ -184,7 +194,9 @@ function createMainWindow(): void {
   });
 }
 
+/** A second copy of the app over the whole screen costs a weak PC a lot of memory, so it exists only while needed. */
 function createOverlayWindow(): void {
+  if (overlayWindow && !overlayWindow.isDestroyed()) return;
   const primary = screen.getPrimaryDisplay();
   const { x, y, width, height } = primary.workArea;
 
@@ -276,7 +288,7 @@ function registerIPC(): void {
 
   ipcMain.handle('ai:get-key', async () => {
     try {
-      const keyFile = path.join(app.getPath('appData'), 'DukaanSarthi', 'gemini_key.enc');
+      const keyFile = path.join(shopDataDir(), 'gemini_key.enc');
       if (!fs.existsSync(keyFile) || !safeStorage.isEncryptionAvailable()) {
         return '';
       }
@@ -288,7 +300,7 @@ function registerIPC(): void {
   });
 
   ipcMain.handle('ai:set-key', async (_event, apiKey: string) => {
-    const dataDir = path.join(app.getPath('appData'), 'DukaanSarthi');
+    const dataDir = shopDataDir();
     fs.mkdirSync(dataDir, { recursive: true });
     const keyFile = path.join(dataDir, 'gemini_key.enc');
     const cleaned = typeof apiKey === 'string' ? apiKey.trim() : '';
@@ -324,6 +336,8 @@ function registerIPC(): void {
 
   ipcMain.on('safety:set-automating', (_event, active: boolean) => {
     takeoverWatcher?.setAutomating(Boolean(active));
+    if (active) createOverlayWindow();
+    else overlayWindow?.close();
   });
 }
 
@@ -356,25 +370,22 @@ app.whenReady().then(async () => {
     callback(permission === 'media' || permission === 'mediaKeySystem');
   });
 
-  await startEmbeddedBackend();
+  takeoverWatcher = new InputTakeoverWatcher(broadcastTakeover);
+  const needsBackend = await chooseBackendPort();
+  if (needsBackend) startEmbeddedBackend();
   registerIPC();
   createMainWindow();
-  createOverlayWindow();
-
-  takeoverWatcher = new InputTakeoverWatcher(broadcastTakeover);
-  takeoverWatcher.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
-      createOverlayWindow();
     }
   });
 });
 
 app.on('will-quit', () => {
   isQuitting = true;
-  takeoverWatcher?.stop();
+  takeoverWatcher?.setAutomating(false);
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill();
   }

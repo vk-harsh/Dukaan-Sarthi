@@ -3,6 +3,9 @@
  * Triggers immediately on:
  *   1) Double-Esc within 500ms
  *   2) Physical mouse movement > 6px while automation is armed
+ *
+ * A global shortcut takes the key away from every program on the computer, including this app's own dialogs.
+ * So Escape is taken only while automation is armed.
  */
 
 import { globalShortcut, screen } from 'electron';
@@ -23,7 +26,7 @@ export class InputTakeoverWatcher {
     this.onTakeover = onTakeover;
   }
 
-  public start(): void {
+  private holdEscape(): void {
     if (!this.shortcutRegistered) {
       try {
         this.shortcutRegistered = globalShortcut.register('Escape', () => {
@@ -35,8 +38,7 @@ export class InputTakeoverWatcher {
     }
   }
 
-  public stop(): void {
-    this.setAutomating(false);
+  private releaseEscape(): void {
     if (this.shortcutRegistered) {
       try {
         globalShortcut.unregister('Escape');
@@ -53,8 +55,10 @@ export class InputTakeoverWatcher {
       this.lastEscAt = 0;
       this.anchorPoint = screen.getCursorScreenPoint();
       this.startMousePolling();
+      this.holdEscape();
     } else {
       this.stopMousePolling();
+      this.releaseEscape();
     }
   }
 

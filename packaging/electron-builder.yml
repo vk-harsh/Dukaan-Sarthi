@@ -4,6 +4,10 @@ copyright: Copyright (c) 2026 Dukaan Sarthi
 directories:
   output: ../release
   buildResources: resources
+# The app has its own Hinglish and Hindi text; the other 50 Chromium languages are 48 MB of dead weight.
+electronLanguages:
+  - en-US
+  - hi
 files:
   - dist/**/*
   - dist-electron/**/*
