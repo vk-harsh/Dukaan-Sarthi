@@ -39,24 +39,26 @@ export const newPurchase = (names: string[] = []): PurchaseDraft => ({
 
 export const isBlank = (line: Line): boolean => !line.name.trim() && !line.quantity && !line.cost;
 export const isUntouched = (draft: PurchaseDraft): boolean => !draft.supplier && !draft.billNo && draft.lines.every(isBlank);
+/** Product names alone may have been filled in by another screen, so they are not worth restoring. */
+const isWorthKeeping = (draft: PurchaseDraft): boolean =>
+  Boolean(draft.supplier || draft.billNo) || draft.lines.some((l) => l.quantity || l.cost);
 
 const STORE = 'maal.purchase.v1';
 
 /** A half-typed bill survives a tab change, a restart or a power cut. */
-export function loadPurchase(): PurchaseDraft {
+export function loadPurchase(): PurchaseDraft | null {
   try {
     const saved = window.localStorage.getItem(STORE);
-    if (saved) return JSON.parse(saved) as PurchaseDraft;
+    return saved ? (JSON.parse(saved) as PurchaseDraft) : null;
   } catch {
-    // Storage blocked or damaged: start with an empty form.
+    return null; // storage blocked or damaged
   }
-  return newPurchase();
 }
 
 export function storePurchase(draft: PurchaseDraft): void {
   try {
-    if (isUntouched(draft)) window.localStorage.removeItem(STORE);
-    else window.localStorage.setItem(STORE, JSON.stringify(draft));
+    if (isWorthKeeping(draft)) window.localStorage.setItem(STORE, JSON.stringify(draft));
+    else window.localStorage.removeItem(STORE);
   } catch {
     // Without storage the form still works; it is only not remembered.
   }

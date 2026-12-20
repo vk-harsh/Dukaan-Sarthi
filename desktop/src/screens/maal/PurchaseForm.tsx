@@ -37,20 +37,17 @@ const WRONG: Record<Cell, [string, string]> = {
   price: ['Naye maal ka bechne ka daam likhiye.', 'नए माल का बेचने का दाम लिखिए।'],
 };
 
-function firstDraft(products: Product[], focusIds?: number[]): PurchaseDraft {
-  const saved = loadPurchase();
-  const wanted = products.filter((p) => focusIds?.includes(p.id)).map((p) => p.product_name);
-  return wanted.length && isUntouched(saved) ? newPurchase(wanted) : saved;
-}
-
 export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }: Props) {
   const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
   const { request } = useApi();
-  const [draft, setDraft] = useState(() => firstDraft(products, focusIds));
+  const [unfinished] = useState(loadPurchase);
+  const [draft, setDraft] = useState(
+    () => unfinished ?? newPurchase(products.filter((p) => focusIds?.includes(p.id)).map((p) => p.product_name)),
+  );
   const [cursor, setCursor] = useState({ cell: 'supplier' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(unfinished ? t('Aapka adhoora bill wapas khula hai.', 'आपका अधूरा बिल वापस खुला है।') : '');
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => storePurchase(draft), [draft]);

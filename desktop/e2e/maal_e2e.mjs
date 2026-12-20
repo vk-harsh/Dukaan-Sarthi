@@ -127,6 +127,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('[data-agent-id="nav-maal"]').click();
   await at('maal.tab.purchase').click();
+  await page.waitForSelector('text=adhoora bill wapas khula hai');
   check('typed bill is still there', (await at('maal.purchase.line.quantity').first().inputValue()) === '10');
   await at('maal.purchase.save').click();
   await page.waitForSelector('text=pehle hi save ho chuka tha');
