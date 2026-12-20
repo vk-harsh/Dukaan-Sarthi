@@ -22,7 +22,9 @@ export function EChart({ option, height, label }: { option: EChartsCoreOption; h
     };
   }, []);
 
-  useEffect(() => chart.current?.setOption(option, true), [option]);
+  useEffect(() => {
+    chart.current?.setOption(option, true);
+  }, [option]);
 
   return <div ref={box} role="img" aria-label={label} style={{ height }} />;
 }

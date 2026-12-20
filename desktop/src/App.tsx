@@ -186,7 +186,9 @@ function Shop() {
   useEffect(() => {
     document.documentElement.lang = uiLang === 'hi' ? 'hi' : 'hi-Latn';
   }, [uiLang]);
-  useEffect(() => window.scrollTo(0, 0), [view, advanced]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, advanced]);
   useEffect(() => sarthi.realignCursor(), [panelOpen, moreOpen]);
   useEffect(() => {
     if (!toast) return;
