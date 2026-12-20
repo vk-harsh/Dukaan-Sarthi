@@ -49,7 +49,7 @@
 
 ## Honest Measured Benchmarks (From `docs/EVAL.json`)
 
-- **Backend & Security Suite:** `190 passed` (`pytest`), `0` false negatives across `66` SQL/NL + `10` mutation attacks, `0` outbound network calls in default `Local Offline` mode, and `0` lost commits across `6` forced power-cut process kills.
+- **Backend & Security Suite:** `218 passed` (`pytest`), `0` false negatives across `66` SQL/NL + `10` mutation attacks, `0` outbound network calls in default `Local Offline` mode, and `0` lost commits across `6` forced power-cut process kills.
 - **Playwright Keyboard E2E:** `18 steps` passing against the built Vite bundle.
 - **NL-to-SQL Honesty Note:** `48.4% (15/31)` on 31 unseen held-out questions (frozen parser); `96.8% (30/31)` after fixing those same questions (not an independent test).
 - **Statistical Forecast (3-fold rolling-origin):** `seasonal_naive` WAPE `67.93%` on synthetic demo data (`supermart_2yr_sales.csv`, 2,635 rows, 24 SKUs) and `blended_seasonal` `41.03%` on public UCI Online Retail (#352); 80% split-conformal intervals are labeled **`approximate range (not a guarantee)`**.

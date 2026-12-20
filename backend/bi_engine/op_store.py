@@ -16,9 +16,10 @@ import shutil
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 
 class StorageIntegrityError(RuntimeError):
@@ -73,6 +74,120 @@ MIGRATIONS: List[Tuple[int, str, str, str]] = [
             FROM khata_entries;
         DROP TABLE khata_entries;
         ALTER TABLE khata_entries_v1 RENAME TO khata_entries;
+        """,
+    ),
+    (
+        3,
+        "connected_core_products_stock_purchases",
+        # Quantities are integer thousandths (*_milli), money is integer paise.
+        # products.stock_milli is a cache: it always equals SUM(stock_movements.delta_milli).
+        """
+        CREATE TABLE products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            sku TEXT NOT NULL DEFAULT '',
+            barcode TEXT,
+            category TEXT NOT NULL DEFAULT '',
+            unit TEXT NOT NULL DEFAULT 'pcs',
+            hsn TEXT NOT NULL DEFAULT '',
+            gst_rate REAL NOT NULL DEFAULT 0,
+            sale_price_paise INTEGER NOT NULL DEFAULT 0,
+            cost_price_paise INTEGER,
+            mrp_paise INTEGER,
+            reorder_level_milli INTEGER NOT NULL DEFAULT 0,
+            stock_milli INTEGER NOT NULL DEFAULT 0,
+            track_stock INTEGER NOT NULL DEFAULT 1,
+            attributes_json TEXT NOT NULL DEFAULT '{}',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_products_name ON products(name COLLATE NOCASE) WHERE is_active = 1;
+        CREATE UNIQUE INDEX idx_products_barcode ON products(barcode) WHERE is_active = 1 AND barcode IS NOT NULL;
+        CREATE TABLE stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id INTEGER NOT NULL REFERENCES products(id),
+            delta_milli INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            source_ref TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX idx_stock_movements_product ON stock_movements(product_id, id);
+        CREATE INDEX idx_stock_movements_ref ON stock_movements(source_ref);
+        CREATE TABLE suppliers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            mobile TEXT NOT NULL DEFAULT '',
+            gstin TEXT NOT NULL DEFAULT '',
+            address TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_suppliers_name ON suppliers(name COLLATE NOCASE);
+        CREATE TABLE purchases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+            bill_no TEXT NOT NULL DEFAULT '',
+            business_date TEXT NOT NULL,
+            taxable_paise INTEGER NOT NULL,
+            gst_paise INTEGER NOT NULL,
+            total_paise INTEGER NOT NULL,
+            paid_paise INTEGER NOT NULL DEFAULT 0,
+            is_cancelled INTEGER NOT NULL DEFAULT 0,
+            cancel_reason TEXT,
+            idempotency_key TEXT UNIQUE,
+            created_at REAL NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_purchases_bill ON purchases(supplier_id, bill_no COLLATE NOCASE)
+            WHERE is_cancelled = 0 AND bill_no <> '';
+        CREATE TABLE purchase_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            purchase_id INTEGER NOT NULL REFERENCES purchases(id),
+            product_id INTEGER NOT NULL REFERENCES products(id),
+            product_name TEXT NOT NULL,
+            quantity_milli INTEGER NOT NULL,
+            unit_cost_paise INTEGER NOT NULL,
+            gst_rate REAL NOT NULL DEFAULT 0,
+            total_paise INTEGER NOT NULL
+        );
+        CREATE TABLE supplier_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+            kind TEXT NOT NULL,
+            amount_paise INTEGER NOT NULL,
+            source_ref TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+        );
+        CREATE INDEX idx_supplier_ledger ON supplier_ledger(supplier_id, id);
+        CREATE TABLE bill_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_no TEXT NOT NULL,
+            line_no INTEGER NOT NULL,
+            product_id INTEGER REFERENCES products(id),
+            product_name TEXT NOT NULL,
+            quantity_milli INTEGER NOT NULL,
+            unit_price_paise INTEGER NOT NULL,
+            gst_rate REAL NOT NULL DEFAULT 0,
+            taxable_paise INTEGER NOT NULL,
+            total_paise INTEGER NOT NULL,
+            cost_paise INTEGER,
+            UNIQUE (invoice_no, line_no)
+        );
+        CREATE INDEX idx_bill_items_product ON bill_items(product_id);
+        ALTER TABLE khata_entries ADD COLUMN source_type TEXT NOT NULL DEFAULT '';
+        ALTER TABLE khata_entries ADD COLUMN source_ref TEXT NOT NULL DEFAULT '';
+        """,
+        """
+        DROP TABLE bill_items;
+        DROP TABLE supplier_ledger;
+        DROP TABLE purchase_items;
+        DROP TABLE purchases;
+        DROP TABLE suppliers;
+        DROP TABLE stock_movements;
+        DROP TABLE products;
+        ALTER TABLE khata_entries DROP COLUMN source_ref;
+        ALTER TABLE khata_entries DROP COLUMN source_type;
         """,
     ),
 ]
@@ -138,6 +253,30 @@ class OperationalStore:
                 self.conn.close()
             except Exception:
                 pass
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """All-or-nothing write. Any exception rolls everything back; nested use joins the outer transaction."""
+        with self._lock:
+            if self.conn.in_transaction:
+                yield self.conn
+                return
+            try:
+                self.conn.execute("BEGIN IMMEDIATE")
+                yield self.conn
+                self.conn.execute("COMMIT")
+            except BaseException as exc:
+                if self.conn.in_transaction:
+                    self.conn.execute("ROLLBACK")
+                if isinstance(exc, sqlite3.OperationalError):
+                    raise _translate_os_db_error(exc, self.db_path) from exc
+                raise
+
+    def audit(self, op: str, details: Dict[str, Any], entry_id: Optional[int] = None) -> None:
+        self.conn.execute(
+            "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, ?, ?, ?)",
+            (time.time(), op, entry_id, json.dumps(details, ensure_ascii=False)),
+        )
 
     def _ensure_migrations_table(self) -> None:
         self.conn.execute(

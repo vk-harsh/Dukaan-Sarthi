@@ -433,6 +433,11 @@ class KhataSkill:
             ).fetchone()
             if not row:
                 return {"undone": False, "message": "No active khata entries to undo."}
+            if str(row["source_type"]).startswith("bill"):
+                return {
+                    "undone": False,
+                    "message": f"This khata entry belongs to bill {row['source_ref']}. Cancel the bill instead.",
+                }
             entry = self._row_to_entry_dict(row)
             entry_id = entry["id"]
             now = time.time()

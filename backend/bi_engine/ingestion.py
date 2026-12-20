@@ -21,6 +21,10 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
+# Live views of the shop's own bills and stock (live_analytics.py). An uploaded file may not replace them.
+RESERVED_TABLES = ("shop_sales", "shop_stock")
+
+
 def sanitize_identifier(name: str, fallback: str = "data") -> str:
     """Sanitize a string into a safe DuckDB SQL identifier."""
     cleaned = re.sub(r"[^a-zA-Z0-9_]", "_", str(name or "").strip())
@@ -223,6 +227,13 @@ class DataIngestionSkill:
         except Exception:
             return val_str
 
+    def _count_unparseable_dates(self, values: pd.Series) -> int:
+        """Count date strings that normalize_date cannot turn into a real date (day-first, like storage)."""
+        parsed = pd.to_datetime(values, format="mixed", dayfirst=True, errors="coerce", utc=True)
+        # Leftovers may still be valid Excel serials, which only normalize_date understands.
+        leftovers = values[parsed.isna()].map(self.normalize_date)
+        return int(pd.to_datetime(leftovers, format="%Y-%m-%d", errors="coerce").isna().sum())
+
     def infer_and_convert_types(self, df: pd.DataFrame) -> pd.DataFrame:
         """Infer and convert numeric/currency and date columns cleanly."""
         df = df.copy()
@@ -293,6 +304,8 @@ class DataIngestionSkill:
             raise FileNotFoundError(f"File not found: {file_path}")
 
         safe_table = sanitize_identifier(table_name if table_name else path.stem, fallback="dataset")
+        if safe_table in RESERVED_TABLES:
+            safe_table = f"{safe_table}_import"
         suffix = path.suffix.lower()
 
         if suffix == ".csv":
@@ -343,8 +356,7 @@ class DataIngestionSkill:
             raw_non_null = df[dc].dropna().astype(str).str.strip()
             raw_non_null = raw_non_null[raw_non_null != ""]
             if not raw_non_null.empty:
-                parsed = pd.to_datetime(raw_non_null, errors="coerce")
-                bad_date_count += int(parsed.isna().sum())
+                bad_date_count += self._count_unparseable_dates(raw_non_null)
 
         df = self.infer_and_convert_types(df)
         df = df.dropna(how="all")

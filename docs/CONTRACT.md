@@ -1,0 +1,90 @@
+# Shared contract: connected core
+
+Every screen and every backend feature uses these names. The exact fields live in
+[`desktop/src/api/contract.ts`](../desktop/src/api/contract.ts); import types from there and do not redeclare them.
+`backend/tests/test_connected_core.py` compares that file with real responses, so a rename on one side fails the tests.
+
+## Rules
+
+- Money is in **rupees** (`61.5`) in the API. The database keeps whole paise.
+- Quantity is a plain number (`2.5`). The database keeps whole thousandths.
+- `*_at` is Unix seconds. `business_date` is `YYYY-MM-DD`.
+- The product name field is always `product_name`. Never `item`, `name` or `product`.
+- `null` means unknown. Show "—"; never invent a price, GST rate or stock figure.
+- Errors are `{"detail": "..."}`: 400 = the user can fix it (show the text), 403 = owner only.
+- Anything that writes money or stock from a draft needs `confirmed: true`.
+- Send one `idempotency_key` per bill or purchase form, and keep it when retrying.
+
+## What one action changes
+
+Each row is one transaction: all of it is saved, or none of it.
+
+| Action | Stock | Khata | Daybook | Supplier dues |
+|---|---|---|---|---|
+| Bill: cash, UPI, bank | down | – | money in, same mode | – |
+| Bill: udhaar | down | full amount | – | – |
+| Bill: `amount_paid` below total | down | the rest | paid part | – |
+| Cancel a bill | back up | reversed | reversed | – |
+| Purchase | up, average cost updated | – | paid part out | unpaid part |
+| Cancel a purchase | back down | – | – | reduced; paid money becomes an advance |
+| Supplier payment | – | – | money out | reduced |
+
+Screens must not post the khata or daybook entry themselves after saving a bill. That would count it twice.
+
+- Udhaar needs a real customer name; "Walk-in" is refused.
+- Selling more than the recorded stock is allowed and returns `stock_warnings`. The counter never stops.
+- After the day is closed, new bills go to the next day's `business_date`.
+- `undo` in khata refuses entries that belong to a bill. Cancel the bill instead.
+- MRP on the product always wins over an `mrp` sent in the request.
+
+## Endpoints
+
+| Endpoint | Who | Returns |
+|---|---|---|
+| `GET /api/products?q=&limit=` | all | `products: Product[]` |
+| `POST /api/products` (+ `opening_stock`) | owner | `product: Product` |
+| `PATCH /api/products/{id}` (only the changed fields; `null` clears) | owner | `product: Product` |
+| `DELETE /api/products/{id}` (hides it; history stays) | owner | `removed, id` |
+| `POST /api/products/{id}/stock-count` `{counted_stock, reason}` | owner | `id, stock, change` |
+| `GET /api/products/{id}/movements` | all | `movements: StockMovement[]` |
+| `POST /api/products/import` `{table_name, include_stock}` | owner | `created, skipped_existing, errors` |
+| `GET /api/stock/status` | all | `StockStatus` |
+| `GET` / `POST /api/suppliers` | owner | `suppliers: Supplier[]` / `supplier: {id, name}` |
+| `POST /api/suppliers/{id}/payments` `{amount, payment_mode, note, confirmed}` | owner | `paid, supplier_id, balance_due` |
+| `GET /api/purchases`, `GET /api/purchases/{id}` | owner | `purchases` / `purchase: Purchase` |
+| `POST /api/purchases` | owner | `purchase: Purchase` + `new_products, idempotent_replay` |
+| `POST /api/purchases/{id}/cancel` `{reason}` | owner | `cancelled, id` |
+| `GET /api/khata/balances` | all | `balances: KhataBalance[]` |
+| `GET /api/bills/catalog` | all | `items: CatalogItem[]` |
+| `POST /api/bills/draft` `{text, active_table}` | all | `BillDraft` |
+| `POST /api/bills/commit` | all | `BillSaved` |
+| `GET /api/bills?limit=` | all | `bills: Bill[]` |
+| `POST /api/bills/{invoice_no}/cancel` `{reason}` | owner | `cancelled, invoice_no, reason` |
+
+`POST /api/purchases` body: `items[{product_id or product_name, quantity, unit_cost, gst_rate?, unit_price?, mrp?, category?, unit?}]`,
+`supplier_id` or `supplier_name`, `bill_no`, `paid_amount`, `payment_mode`, `cost_includes_gst`, `confirmed`, `idempotency_key`.
+Unknown product names are created. A shop without a GSTIN has GST included in its cost price.
+
+## Business packs
+
+Pack-specific fields (size, colour, IMEI, expiry, warranty) go in `Product.attributes`. Do not add columns for them.
+`attributes` is replaced as a whole on `PATCH`, so send the complete object.
+
+## Charts, questions and forecasts
+
+Two live DuckDB tables hold the shop's own data and work with every existing `/api/ml/*` and question endpoint:
+
+- `shop_sales`: one row per bill line. `date, invoice_no, product_name, category, customer_name, payment_mode, quantity,
+  unit_price, gst_rate, total_amount, stock, reorder_level, mrp, cost_price, profit_amount`. Cancelled bills are left out.
+- `shop_stock`: one row per product. `product_name, category, unit, stock, reorder_level, unit_price, mrp, cost_price`.
+
+They appear after the first bill and the first product. SQLite is the source of truth: never write to these tables.
+New write paths must call `live_analytics.sync(invoice_no, product_ids)` after saving.
+
+`stock_status` and any prediction must show `low_confidence` (fewer than 14 days of bills) in plain words.
+
+## Known limits
+
+- Bills have no "return some items" yet; cancel and re-bill.
+- Cancelling a purchase does not change the average cost back.
+- One shop, one stock location. No batch or serial-number stock yet.

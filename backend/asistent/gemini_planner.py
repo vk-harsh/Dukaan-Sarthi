@@ -237,7 +237,7 @@ def validate_gemini_plan(
 
     if intent_type == "READ":
         if role == "staff" and any(k in nl_question.lower() for k in ("cost_price", "cost", "profit", "munafa", "margin")):
-            raise PermissionError("Staff role cannot query cost, margin, or profit metrics.")
+            raise PermissionError("Owner permission required: Staff role cannot query cost, margin, or profit metrics.")
         return {
             "intent_type": "READ",
             "sub_intent": "nl2sql",

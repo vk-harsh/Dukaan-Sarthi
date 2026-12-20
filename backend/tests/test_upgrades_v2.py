@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -130,6 +133,82 @@ def test_gemini_planner_validation_and_safety_boundaries():
     assert write_plan["ui_plan"][-1]["action"] == "prefill_confirm"
 
 
+UNKNOWN_PHRASE = "kuch ajeeb sa bolo yaar"
+
+
+@contextmanager
+def _fake_gemini_http(plan=None, *, raw=None, status=200, text="", exc=None):
+    """Replace only the planner's HTTP client; yields the request bodies it sent."""
+    sent: list[dict] = []
+    reply = raw if raw is not None else json.dumps(plan or {})
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, _url, headers=None, json=None):
+            sent.append(json)
+            if exc:
+                raise exc
+            return SimpleNamespace(
+                status_code=status,
+                text=text,
+                json=lambda: {"candidates": [{"content": {"parts": [{"text": reply}]}}]},
+            )
+
+    with patch("asistent.gemini_planner.httpx", SimpleNamespace(Client=FakeClient)):
+        yield sent
+
+
+def _enable_gemini(client: TestClient) -> None:
+    r = client.post(
+        "/api/ai/config",
+        headers=HEADERS,
+        json={"ai_provider": "gemini", "api_key": "mock-gemini-MockedKeyForUnitTests999"},
+    )
+    assert r.status_code == 200
+
+
+def test_gemini_prompt_has_schema_but_no_row_values_and_unknown_keeps_local_help(client: TestClient):
+    r_load = client.post("/api/sample-datasets/load", headers=HEADERS, json={"filename": "general_store_sales.csv"})
+    table = r_load.json()["table_name"]
+    product = client.get(f"/api/bills/catalog?table={table}", headers=HEADERS).json()["items"][0]["product_name"]
+    _enable_gemini(client)
+    try:
+        with _fake_gemini_http({"intent_type": "UNKNOWN"}) as sent:
+            r = client.post("/api/intent/route", headers=HEADERS, json={"text": UNKNOWN_PHRASE})
+    finally:
+        client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "local", "clear_key": True})
+    prompt = sent[0]["contents"][0]["parts"][0]["text"]
+    assert table in prompt and "product_name" in prompt
+    assert product not in prompt
+    assert r.status_code == 200
+    assert r.json()["ai_used"] == "local"
+    assert "Samajh nahi aaya" in r.json()["message"]
+
+
+def test_gemini_owner_only_plan_is_403_for_staff(client: TestClient):
+    _enable_gemini(client)
+    try:
+        with patch("main._current_role", return_value="staff"):
+            for plan in (
+                {"intent_type": "CONTROL", "target_id": "nav.settings"},
+                {"intent_type": "READ", "nl_question": "total profit"},
+            ):
+                with _fake_gemini_http(plan):
+                    r = client.post("/api/intent/route", headers=HEADERS, json={"text": UNKNOWN_PHRASE})
+                assert r.status_code == 403
+                assert "Owner permission required" in r.json()["detail"]
+    finally:
+        client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "local", "clear_key": True})
+
+
 def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     # 1. Default must be Local Offline
     cfg0 = client.get("/api/ai/config", headers=HEADERS).json()
@@ -150,46 +229,33 @@ def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     assert r_set.json()["effective_provider"] == "gemini"
     assert "MockedKey" not in r_set.json()["masked_key"]
 
-    # 4. Mocked Gemini returns structured CONTROL plan for ambiguous phrase
-    with patch("main.plan_with_gemini") as mock_gem:
-        mock_gem.return_value = {
-            "ok": True,
-            "plan": {
-                "intent_type": "CONTROL",
-                "sub_intent": "switch_screen",
-                "target_screen": "billing",
-                "target_id": "nav.billing",
-                "risk": "safe_read_nav",
-                "allowed_roles": ["owner", "staff"],
-                "ui_plan": [
-                    {
-                        "target_id": "nav.billing",
-                        "action": "click",
-                        "risk": "safe_read_nav",
-                        "allowed_roles": ["owner", "staff"],
-                        "label": "Open Billing POS",
-                        "hinglish_label": "Billing kholein",
-                    }
-                ],
-                "clean_text": "counter chalu kar",
-            },
-        }
-        r_ok = client.post("/api/intent/route", headers=HEADERS, json={"text": "kuch ajeeb sa bolo yaar"})
-        assert r_ok.status_code == 200
-        assert r_ok.json()["ai_used"] == "gemini"
-        assert r_ok.json()["target_id"] == "nav.billing"
+    # 4. Gemini resolves a phrase the offline rules do not understand.
+    #    Only the HTTP layer is faked, so the real planner call and its contract are exercised.
+    plan = {"intent_type": "CONTROL", "sub_intent": "switch_screen", "target_id": "nav.billing"}
+    with _fake_gemini_http(plan) as sent:
+        r_ok = client.post("/api/intent/route", headers=HEADERS, json={"text": UNKNOWN_PHRASE})
+    assert r_ok.status_code == 200
+    assert r_ok.json()["ai_used"] == "gemini"
+    assert r_ok.json()["target_id"] == "nav.billing"
+    assert r_ok.json()["ui_plan"][0]["target_id"] == "nav.billing"
+    assert len(sent) == 1
+    assert UNKNOWN_PHRASE in sent[0]["contents"][0]["parts"][0]["text"]
 
-    # 5. Network failure / timeout falls back gracefully to Local Offline without leaking key
-    with patch("main.plan_with_gemini") as mock_fail:
-        mock_fail.return_value = {
-            "ok": False,
-            "error": "Timeout contacting Gemini with key=mock-gemini-MockedKeyForUnitTests999",
-        }
-        r_fb = client.post("/api/intent/route", headers=HEADERS, json={"text": "kuch ajeeb sa bolo"})
+    # 5. Network failure, bad key or bad JSON falls back to Local Offline without leaking the key
+    leaky = "Timeout contacting Gemini with key=mock-gemini-MockedKeyForUnitTests999"
+    for failure in (
+        {"exc": RuntimeError(leaky)},
+        {"status": 400, "text": leaky},
+        {"raw": "not json"},
+    ):
+        with _fake_gemini_http(**failure):
+            r_fb = client.post("/api/intent/route", headers=HEADERS, json={"text": UNKNOWN_PHRASE})
         assert r_fb.status_code == 200
         body = r_fb.json()
         assert body["ai_used"] == "local"
+        assert body["intent_type"] == "UNKNOWN"
         assert body["fallback_to_local"] is True
+        assert body["fallback_reason"]
         assert "MockedKey" not in body["fallback_reason"]
 
     # 6. Clear key restores clean Local Offline

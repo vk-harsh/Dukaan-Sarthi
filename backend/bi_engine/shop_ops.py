@@ -11,14 +11,15 @@ import json
 import re
 import sqlite3
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.ingestion import DataIngestionSkill
 from bi_engine.hinglish_lexicon import normalize_indian_numbers_and_units
 from bi_engine.intent_router import format_inr, normalize_hinglish_spoken_numbers, parse_indian_mobile, validate_assistant_name
-from bi_engine.money import compute_invoice_line_paise, paise_to_rupees, to_paise
+from bi_engine.inventory import InventoryService
+from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
 from bi_engine.op_store import OperationalStore
 from bi_engine.security import escape_html_text
 
@@ -29,12 +30,14 @@ class ShopOperationsService:
     """Manages Customers, Daybook, Immutable FY Billing, Print CSS, and Shop Profile."""
 
     VALID_DAYBOOK_CATS = {
-        "sale", "udhaar_received", "expense", "supplier_payment", "owner_withdrawal", "other"
+        "sale", "udhaar_received", "expense", "supplier_payment", "owner_withdrawal", "sale_refund", "other"
     }
+    ANONYMOUS_CUSTOMERS = {"", "walk-in", "walk in", "walkin", "walk-in customer", "customer", "cash"}
 
     def __init__(self, op_store: OperationalStore, ingestion: Optional[DataIngestionSkill] = None):
         self.op_store = op_store
         self.ingestion = ingestion
+        self.inventory = InventoryService(op_store)
         self._ensure_tables()
 
     def _ensure_tables(self) -> None:
@@ -105,6 +108,43 @@ class ShopOperationsService:
                 pass
             self.op_store.conn.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_bills_idem ON bills(idempotency_key) WHERE idempotency_key IS NOT NULL"
+            )
+            for table, column, ddl in (
+                ("bills", "business_date", "TEXT NOT NULL DEFAULT ''"),
+                ("bills", "paid_paise", "INTEGER"),
+                ("daybook_entries", "source_type", "TEXT NOT NULL DEFAULT ''"),
+                ("daybook_entries", "source_ref", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                have = {r["name"] for r in self.op_store.conn.execute(f"PRAGMA table_info({table})")}
+                if column not in have:
+                    self.op_store.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_created ON bills(created_at)")
+            self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_date ON bills(business_date)")
+            self._backfill_old_bills()
+
+    def _backfill_old_bills(self) -> None:
+        """Bills saved before bill_items existed still belong in charts. Their stock and cash are left alone."""
+        with self.op_store.transaction() as conn:
+            conn.execute(
+                "UPDATE bills SET business_date = date(created_at, 'unixepoch', 'localtime') WHERE business_date = ''"
+            )
+            old = conn.execute(
+                "SELECT invoice_no, items_json FROM bills WHERE invoice_no NOT IN (SELECT invoice_no FROM bill_items)"
+            ).fetchall()
+            for r in old:
+                self._insert_bill_items(str(r["invoice_no"]), json.loads(r["items_json"]), {})
+
+    def _insert_bill_items(self, invoice_no: str, items: List[Dict[str, Any]], costs: Dict[int, int]) -> None:
+        for n, it in enumerate(items):
+            self.op_store.conn.execute(
+                """
+                INSERT INTO bill_items (invoice_no, line_no, product_id, product_name, quantity_milli, unit_price_paise, gst_rate, taxable_paise, total_paise, cost_paise)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    invoice_no, n, it.get("product_id"), it["product_name"], to_milli(it["quantity"]), to_paise(it["unit_price"]),
+                    float(it.get("gst_rate") or 0), int(it["taxable_paise"]), int(it["total_paise"]), costs.get(n),
+                ),
             )
 
     # ------------------------------------------------------------------
@@ -277,6 +317,78 @@ class ShopOperationsService:
         if row and int(row["is_closed"]) == 1:
             raise ValueError(f"Daybook for {bdate} is CLOSED. Reopen with a reason before adding entries.")
 
+    def next_open_date(self) -> str:
+        """Today, or the next day that is not closed. The counter keeps billing after the day is closed."""
+        d = date.fromisoformat(self._today_str())
+        closed = {
+            str(r["business_date"])
+            for r in self.op_store.conn.execute(
+                "SELECT business_date FROM daybook_closures WHERE is_closed = 1 AND business_date >= ?", (d.isoformat(),)
+            )
+        }
+        while d.isoformat() in closed:
+            d += timedelta(days=1)
+        return d.isoformat()
+
+    def post_daybook(
+        self, direction: str, amount_paise: int, mode: str, category: str, party_name: str, note: str, source_type: str, source_ref: str
+    ) -> int:
+        """Automatic daybook line for a bill or purchase. Call inside op_store.transaction()."""
+        cur = self.op_store.conn.execute(
+            """
+            INSERT INTO daybook_entries (business_date, direction, amount_paise, mode, category, party_name, note, created_at, source_type, source_ref)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (self.next_open_date(), direction, amount_paise, mode, category, party_name, note, time.time(), source_type, source_ref),
+        )
+        return int(cur.lastrowid)
+
+    def _post_khata(self, customer: str, item: str, action: str, amount_paise: int, source_type: str, source_ref: str) -> int:
+        cur = self.op_store.conn.execute(
+            """
+            INSERT INTO khata_entries (created_at, customer, item, quantity, unit, action, amount_paise, is_undone, base_quantity, base_unit, source_type, source_ref)
+            VALUES (?, ?, ?, 1, 'unit', ?, ?, 0, 1, 'unit', ?, ?)
+            """,
+            (time.time(), customer, item, action, amount_paise, source_type, source_ref),
+        )
+        return int(cur.lastrowid)
+
+    def khata_balances(self, now: Optional[float] = None) -> List[Dict[str, Any]]:
+        """Who owes the shop, oldest first. Payments clear the oldest udhaar first."""
+        now = now if now is not None else time.time()
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute("SELECT * FROM khata_entries WHERE is_undone = 0 ORDER BY id").fetchall()
+            mobiles = {
+                str(r["name"]).strip().lower(): str(r["mobile"])
+                for r in self.op_store.conn.execute("SELECT name, mobile FROM customers WHERE is_deleted = 0")
+            }
+        accounts: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            key = str(r["customer"]).strip().lower()
+            acc = accounts.setdefault(key, {"customer": str(r["customer"]).strip(), "debits": [], "paid": 0})
+            if r["action"] == "udhaar_debit":
+                acc["debits"].append((float(r["created_at"]), int(r["amount_paise"])))
+            else:
+                acc["paid"] += int(r["amount_paise"])
+        out = []
+        for key, acc in accounts.items():
+            balance = sum(a for _, a in acc["debits"]) - acc["paid"]
+            oldest, left = None, acc["paid"]
+            for when, amt in acc["debits"]:
+                if amt > left:
+                    oldest = when
+                    break
+                left -= amt
+            out.append({
+                "customer": acc["customer"],
+                "mobile": mobiles.get(key, ""),
+                "balance": paise_to_rupees(balance),
+                "balance_formatted": format_inr(paise_to_rupees(balance)),
+                "oldest_due_days": int((now - oldest) // 86400) if balance > 0 and oldest is not None else 0,
+            })
+        out.sort(key=lambda a: (-a["oldest_due_days"], -a["balance"]))
+        return out
+
     def add_daybook_entry(
         self,
         direction: str,
@@ -447,8 +559,15 @@ class ShopOperationsService:
         return f"{str(yr)[2:]}{str(yr + 1)[2:]}"
 
     def _load_product_catalog_map(self, active_table: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
-        catalog: Dict[str, Dict[str, Any]] = {}
-        if not self.ingestion or not active_table:
+        """The shop's own product list. Until it has one, fall back to the imported file."""
+        catalog: Dict[str, Dict[str, Any]] = {
+            p["product_name"]: {
+                "id": p["id"], "price": p["unit_price"], "mrp": p["mrp"], "gst": p["gst_rate"], "stock": p["stock"],
+                "unit": p["unit"], "barcode": p["barcode"], "category": p["category"],
+            }
+            for p in self.inventory.list_products()
+        }
+        if catalog or not self.ingestion or not active_table:
             return catalog
         try:
             schema = self.ingestion.get_table_schema(active_table)
@@ -461,8 +580,8 @@ class ShopOperationsService:
             if not prod_col or not price_col:
                 return catalog
             mrp_sel = f'MAX(CAST("{mrp_col}" AS DOUBLE)) AS mrp_val' if mrp_col else "NULL AS mrp_val"
-            gst_sel = f'MAX(CAST("{gst_col}" AS DOUBLE)) AS gst' if gst_col else "5.0 AS gst"
-            stk_sel = f'MIN(CAST("{stock_col}" AS DOUBLE)) AS s' if stock_col else "20.0 AS s"
+            gst_sel = f'MAX(CAST("{gst_col}" AS DOUBLE)) AS gst' if gst_col else "NULL AS gst"
+            stk_sel = f'MIN(CAST("{stock_col}" AS DOUBLE)) AS s' if stock_col else "NULL AS s"
             rows = self.ingestion.execute_query(
                 f'SELECT "{prod_col}" AS pname, MAX(CAST("{price_col}" AS DOUBLE)) AS p, {gst_sel}, {stk_sel}, {mrp_sel} '
                 f'FROM "{active_table}" GROUP BY "{prod_col}" LIMIT 300'
@@ -471,14 +590,14 @@ class ShopOperationsService:
                 pname = str(r.get("pname") or "").strip()
                 if not pname:
                     continue
-                up = float(r.get("p") or 50.0)
+                up = float(r.get("p") or 0.0)
                 raw_mrp = r.get("mrp_val")
                 mrp_val = float(raw_mrp) if raw_mrp is not None and float(raw_mrp) > 0 else None
                 catalog[pname] = {
                     "price": round(up, 2),
                     "mrp": round(mrp_val, 2) if mrp_val is not None else None,
-                    "gst": round(float(r.get("gst") if r.get("gst") is not None else 5.0), 2),
-                    "stock": round(float(r.get("s") if r.get("s") is not None else 20.0), 2),
+                    "gst": round(float(r.get("gst") or 0.0), 2),
+                    "stock": round(float(r["s"]), 2) if r.get("s") is not None else None,
                 }
         except Exception:
             pass
@@ -489,7 +608,11 @@ class ShopOperationsService:
         cmap = self._load_product_catalog_map(active_table)
         return [
             {
+                "product_id": v.get("id"),
                 "product_name": k,
+                "category": v.get("category", ""),
+                "unit": v.get("unit", "pcs"),
+                "barcode": v.get("barcode"),
                 "unit_price": v["price"],
                 "mrp": v["mrp"],
                 "gst_rate": v["gst"],
@@ -531,8 +654,9 @@ class ShopOperationsService:
                 hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
                 cands = [p for p in catalog if hint.lower() in p.lower()]
                 pname = cands[0] if cands else hint.title()
-                meta = catalog.get(pname, {"price": fixed_amt, "mrp": None, "gst": 5.0, "stock": 10.0})
+                meta = catalog.get(pname, {"price": fixed_amt, "mrp": None, "gst": 0.0, "stock": None})
                 items_out.append({
+                    "product_id": meta.get("id"),
                     "product_name": pname,
                     "quantity": 1.0,
                     "unit_price": fixed_amt,
@@ -560,8 +684,9 @@ class ShopOperationsService:
             if len(cands) > 1:
                 ambiguous.append(f"{raw_item}: {', '.join(cands[:4])}")
             pname = cands[0] if cands else hint.title()
-            meta = catalog.get(pname, {"price": 50.0, "mrp": None, "gst": 5.0, "stock": 10.0})
+            meta = catalog.get(pname, {"price": 0.0, "mrp": None, "gst": 0.0, "stock": None})
             items_out.append({
+                "product_id": meta.get("id"),
                 "product_name": pname,
                 "quantity": qty,
                 "unit_price": meta["price"],
@@ -580,6 +705,7 @@ class ShopOperationsService:
                 "confirmed": False,
             },
             "ambiguous_items": ambiguous,
+            "missing_prices": [i["product_name"] for i in items_out if i["unit_price"] <= 0],
             "requires_confirmation": True,
         }
 
@@ -592,7 +718,12 @@ class ShopOperationsService:
         confirmed: bool = False,
         active_table: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        amount_paid: Optional[float] = None,
     ) -> Dict[str, Any]:
+        """
+        Save a bill and everything it changes: stock, khata, daybook. All of it, or none of it.
+        amount_paid below the total puts the rest on the customer's khata.
+        """
         if not confirmed:
             raise ValueError("Bill save requires explicit confirmation (cannot print or save unconfirmed draft).")
         if not items:
@@ -601,29 +732,8 @@ class ShopOperationsService:
         if pm not in ("cash", "upi", "udhaar", "bank"):
             raise ValueError("Invalid payment mode.")
 
-        if idempotency_key:
-            with self.op_store._lock:
-                existing = self.op_store.conn.execute(
-                    "SELECT * FROM bills WHERE idempotency_key = ?", (str(idempotency_key),)
-                ).fetchone()
-                if existing:
-                    ex_items = json.loads(existing["items_json"])
-                    return {
-                        "saved": True,
-                        "idempotent_replay": True,
-                        "id": int(existing["id"]),
-                        "invoice_no": str(existing["invoice_no"]),
-                        "fy_label": str(existing["fy_label"]),
-                        "doc_type": str(existing["doc_type"]),
-                        "taxable": paise_to_rupees(int(existing["taxable_paise"])),
-                        "gst": paise_to_rupees(int(existing["gst_paise"])),
-                        "total": paise_to_rupees(int(existing["total_paise"])),
-                        "total_formatted": format_inr(paise_to_rupees(int(existing["total_paise"]))),
-                        "items": ex_items,
-                        "stock_warnings": [],
-                    }
-
-        catalog = self._load_product_catalog_map(active_table)
+        # With a product list, price limits come from each product row; the imported file is only the fallback.
+        catalog = {} if self.inventory.has_products() else self._load_product_catalog_map(active_table)
         stock_warnings: List[str] = []
         taxable_p = 0
         gst_p = 0
@@ -631,9 +741,16 @@ class ShopOperationsService:
         sgst_p = 0
         total_p = 0
         computed_items: List[Dict[str, Any]] = []
+        products: List[Optional[sqlite3.Row]] = []
 
         for it in items:
             pname = str(it.get("product_name") or it.get("item") or "").strip() or "Item"
+            product = self.inventory.find_row(it.get("product_id"), pname)
+            if product is None and it.get("product_id") is not None:
+                raise ValueError(f"'{pname}' is no longer in the product list.")
+            if product is not None:
+                pname = str(product["name"])
+            products.append(product)
             qty = float(it.get("quantity") if it.get("quantity") is not None else it.get("qty", 1.0))
             if qty <= 0:
                 raise ValueError(f"Quantity for '{pname}' must be > 0.")
@@ -642,12 +759,14 @@ class ShopOperationsService:
                 raise ValueError(f"Unit price for '{pname}' cannot be negative.")
             # MRP cap enforcement (when MRP is known on line item or catalog)
             item_mrp = it.get("mrp")
-            if item_mrp is None and pname in catalog:
-                item_mrp = catalog[pname].get("mrp")
+            if product is not None and product["mrp_paise"] is not None:
+                item_mrp = paise_to_rupees(product["mrp_paise"])
+            elif pname in catalog and catalog[pname].get("mrp") is not None:
+                item_mrp = catalog[pname]["mrp"]
             if item_mrp is not None and float(item_mrp) > 0 and up > float(item_mrp) + 1e-6:
                 raise ValueError(f"Unit price ₹{up:.2f} exceeds MRP ₹{float(item_mrp):.2f} for '{pname}'.")
 
-            rate = float(it.get("gst_rate", 0.0))
+            rate = float(it["gst_rate"] if it.get("gst_rate") is not None else (product["gst_rate"] if product else 0.0))
             disc = float(it.get("discount_pct", 0.0))
             line = compute_invoice_line_paise(up, qty, rate, disc, gst_inclusive=gst_inclusive)
             taxable_p += line["taxable_paise"]
@@ -656,6 +775,7 @@ class ShopOperationsService:
             sgst_p += line["sgst_paise"]
             total_p += line["total_paise"]
             computed_items.append({
+                "product_id": int(product["id"]) if product else None,
                 "product_name": pname,
                 "quantity": qty,
                 "unit_price": up,
@@ -668,7 +788,7 @@ class ShopOperationsService:
                 "total_paise": line["total_paise"],
             })
 
-            if self.ingestion and active_table:
+            if product is None and self.ingestion and active_table:
                 try:
                     s_rows = self.ingestion.conn.execute(
                         f'SELECT MIN(stock) FROM "{active_table}" WHERE LOWER(CAST(product_name AS VARCHAR)) = ?',
@@ -685,53 +805,86 @@ class ShopOperationsService:
         fy = self.current_fy_label()
         now = time.time()
 
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            seq_row = self.op_store.conn.execute(
-                "SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (fy,)
-            ).fetchone()
+        customer = " ".join(str(customer_name or "").split()) or "Walk-in"
+        if amount_paid is None:
+            paid_p = 0 if pm == "udhaar" else total_p
+        else:
+            paid_p = to_paise(amount_paid)
+        if not 0 <= paid_p <= total_p:
+            raise ValueError("Amount paid must be between 0 and the bill total.")
+        due_p = total_p - paid_p
+        if due_p and customer.lower() in self.ANONYMOUS_CUSTOMERS:
+            raise ValueError("Udhaar ke liye customer ka naam likhein. (Udhaar needs a customer name.)")
+
+        with self.op_store.transaction() as conn:
+            if idempotency_key:
+                existing = conn.execute("SELECT * FROM bills WHERE idempotency_key = ?", (str(idempotency_key),)).fetchone()
+                if existing:
+                    return self._bill_result(existing, replay=True)
+            seq_row = conn.execute("SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (fy,)).fetchone()
             seq_num = int(seq_row["next_seq"]) if seq_row else 1
-            self.op_store.conn.execute(
-                "INSERT OR REPLACE INTO bill_sequences (fy_label, next_seq) VALUES (?, ?)",
-                (fy, seq_num + 1),
-            )
+            conn.execute("INSERT OR REPLACE INTO bill_sequences (fy_label, next_seq) VALUES (?, ?)", (fy, seq_num + 1))
             inv_no = f"DS-{fy}-{seq_num:05d}"
-            cur = self.op_store.conn.execute(
+            cur = conn.execute(
                 """
                 INSERT INTO bills (
                     invoice_no, fy_label, customer_name, payment_mode, doc_type,
                     taxable_paise, gst_paise, total_paise, items_json, shop_snapshot_json,
-                    is_cancelled, print_count, idempotency_key, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+                    is_cancelled, print_count, idempotency_key, created_at, business_date, paid_paise
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
                 """,
                 (
-                    inv_no, fy, customer_name.strip() or "Walk-in", pm, doc_type,
-                    taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop),
-                    str(idempotency_key) if idempotency_key else None, now,
+                    inv_no, fy, customer, pm, doc_type, taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop),
+                    str(idempotency_key) if idempotency_key else None, now, self.next_open_date(), paid_p,
                 ),
             )
             bid = int(cur.lastrowid)
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'BILL_SAVE', ?, ?)",
-                (now, bid, json.dumps({"invoice_no": inv_no, "total_paise": total_p})),
-            )
-            self.op_store.conn.execute("COMMIT")
 
+            costs: Dict[int, int] = {}
+            for n, (line, product) in enumerate(zip(computed_items, products)):
+                if product is None:
+                    continue
+                qty_milli = to_milli(line["quantity"])
+                if product["cost_price_paise"] is not None:
+                    costs[n] = round(int(product["cost_price_paise"]) * qty_milli / 1000)
+                if product["track_stock"]:
+                    after = self.inventory.move_stock(int(product["id"]), -qty_milli, "sale", inv_no)
+                    if after < 0:
+                        stock_warnings.append(
+                            f"{line['product_name']}: stock ab {milli_to_qty(after):g} hai. Maal ginkar sahi karein."
+                        )
+            self._insert_bill_items(inv_no, computed_items, costs)
+            if paid_p:
+                self.post_daybook("in", paid_p, "cash" if pm == "udhaar" else pm, "sale", customer, f"Bill {inv_no}", "bill", inv_no)
+            if due_p:
+                self._post_khata(customer, f"Bill {inv_no}", "udhaar_debit", due_p, "bill", inv_no)
+            self.op_store.audit("BILL_SAVE", {"invoice_no": inv_no, "total_paise": total_p, "due_paise": due_p}, bid)
+            row = conn.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+        return self._bill_result(row, replay=False, stock_warnings=stock_warnings)
+
+    @staticmethod
+    def _bill_result(row: sqlite3.Row, replay: bool, stock_warnings: Optional[List[str]] = None) -> Dict[str, Any]:
+        items = json.loads(row["items_json"])
+        total = paise_to_rupees(int(row["total_paise"]))
+        paid_p = int(row["paid_paise"]) if row["paid_paise"] is not None else int(row["total_paise"])
         return {
             "saved": True,
-            "idempotent_replay": False,
-            "id": bid,
-            "invoice_no": inv_no,
-            "fy_label": fy,
-            "doc_type": doc_type,
-            "taxable": paise_to_rupees(taxable_p),
-            "gst": paise_to_rupees(gst_p),
-            "cgst": paise_to_rupees(cgst_p),
-            "sgst": paise_to_rupees(sgst_p),
-            "total": paise_to_rupees(total_p),
-            "total_formatted": format_inr(paise_to_rupees(total_p)),
-            "items": computed_items,
-            "stock_warnings": stock_warnings,
+            "idempotent_replay": replay,
+            "id": int(row["id"]),
+            "invoice_no": str(row["invoice_no"]),
+            "fy_label": str(row["fy_label"]),
+            "business_date": str(row["business_date"]),
+            "doc_type": str(row["doc_type"]),
+            "taxable": paise_to_rupees(int(row["taxable_paise"])),
+            "gst": paise_to_rupees(int(row["gst_paise"])),
+            "cgst": paise_to_rupees(sum(int(i.get("cgst_paise", 0)) for i in items)),
+            "sgst": paise_to_rupees(sum(int(i.get("sgst_paise", 0)) for i in items)),
+            "total": total,
+            "total_formatted": format_inr(total),
+            "amount_paid": paise_to_rupees(paid_p),
+            "amount_due": paise_to_rupees(int(row["total_paise"]) - paid_p),
+            "items": items,
+            "stock_warnings": stock_warnings or [],
         }
 
     def list_bills(self, limit: int = 50) -> List[Dict[str, Any]]:
@@ -758,6 +911,8 @@ class ShopOperationsService:
                 "sgst": paise_to_rupees(sgst_p),
                 "total": tot_r,
                 "total_formatted": format_inr(tot_r),
+                "amount_paid": paise_to_rupees(int(r["paid_paise"] if r["paid_paise"] is not None else r["total_paise"])),
+                "business_date": str(r["business_date"]),
                 "items_count": len(items),
                 "is_cancelled": bool(r["is_cancelled"]),
                 "cancel_reason": r["cancel_reason"],
@@ -769,12 +924,10 @@ class ShopOperationsService:
     def get_dashboard_summary(self, active_table: Optional[str] = None, ml_engine: Any = None) -> Dict[str, Any]:
         """Operational 'Aaj ki Dukaan' live summary (zero cost/profit PII)."""
         bdate = self._today_str()
-        now_dt = datetime.now()
-        day_start = datetime(now_dt.year, now_dt.month, now_dt.day).timestamp()
         with self.op_store._lock:
             bill_rows = self.op_store.conn.execute(
-                "SELECT * FROM bills WHERE is_cancelled = 0 AND created_at >= ? ORDER BY id DESC",
-                (day_start,),
+                "SELECT * FROM bills WHERE is_cancelled = 0 AND business_date = ? ORDER BY id DESC",
+                (bdate,),
             ).fetchall()
             recent_bill_rows = self.op_store.conn.execute(
                 "SELECT * FROM bills ORDER BY id DESC LIMIT 6"
@@ -785,12 +938,7 @@ class ShopOperationsService:
         todays_sales_p = sum(int(r["total_paise"]) for r in bill_rows)
         db_sum = self.daybook_summary(business_date=bdate)
 
-        # Net pending udhaar from SQLite Khata ledger (debit - payment_credit)
-        khata_net_p = sum(
-            int(r["amount_paise"]) if str(r["action"]) == "udhaar_debit" else -int(r["amount_paise"])
-            for r in khata_rows
-        )
-        khata_net_r = max(0.0, paise_to_rupees(khata_net_p))
+        khata_net_r = sum(max(0.0, acc["balance"]) for acc in self.khata_balances())
         table_due_r = 0.0
         critical_low_stock = 0
         if ml_engine and active_table:
@@ -800,6 +948,10 @@ class ShopOperationsService:
                 table_due_r = sum(float(p.get("due_amount", 0.0)) for p in al.get("overdue_payments", []))
             except Exception:
                 pass
+
+        if self.inventory.has_products():
+            counts = self.inventory.stock_status()["counts"]
+            critical_low_stock = counts["out"] + counts["low"]
 
         total_pending_udhaar = round(khata_net_r + table_due_r, 2)
         recent_activity: List[Dict[str, Any]] = []
@@ -834,8 +986,8 @@ class ShopOperationsService:
             "todays_sales": paise_to_rupees(todays_sales_p),
             "todays_sales_formatted": format_inr(paise_to_rupees(todays_sales_p)),
             "todays_bills_count": len(bill_rows),
-            "cash_in_galla": float(db_sum.get("closing", 0.0)),
-            "cash_in_galla_formatted": str(db_sum.get("closing_formatted", "Rs 0.00")),
+            "cash_in_galla": float(db_sum["expected_cash"]),
+            "cash_in_galla_formatted": format_inr(float(db_sum["expected_cash"])),
             "pending_udhaar": total_pending_udhaar,
             "pending_udhaar_formatted": format_inr(total_pending_udhaar),
             "critical_low_stock_count": critical_low_stock,
@@ -845,22 +997,30 @@ class ShopOperationsService:
     def cancel_bill(self, invoice_no: str, reason: str) -> Dict[str, Any]:
         if not str(reason or "").strip():
             raise ValueError("Cancelling a bill requires a reason (bills are immutable and never deleted).")
-        now = time.time()
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            res = self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            res = conn.execute(
                 "UPDATE bills SET is_cancelled = 1, cancel_reason = ? WHERE invoice_no = ? AND is_cancelled = 0",
                 (reason.strip(), invoice_no),
             )
             if res.rowcount != 1:
-                self.op_store.conn.execute("ROLLBACK")
                 raise ValueError(f"Active invoice '{invoice_no}' not found or already cancelled.")
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'BILL_CANCEL', NULL, ?)",
-                (now, json.dumps({"invoice_no": invoice_no, "reason": reason.strip()})),
-            )
-            self.op_store.conn.execute("COMMIT")
-        return {"cancelled": True, "invoice_no": invoice_no, "reason": reason.strip()}
+            # Reverse only what this bill posted. Bills from before the connected core posted nothing.
+            product_ids = self.inventory.reverse_movements(invoice_no, "sale", "sale_cancel")
+            for r in conn.execute(
+                "SELECT * FROM daybook_entries WHERE source_type = 'bill' AND source_ref = ?", (invoice_no,)
+            ).fetchall():
+                self.post_daybook(
+                    "out", int(r["amount_paise"]), str(r["mode"]), "sale_refund", str(r["party_name"]),
+                    f"Cancelled {invoice_no}", "bill_cancel", invoice_no,
+                )
+            for r in conn.execute(
+                "SELECT * FROM khata_entries WHERE source_type = 'bill' AND source_ref = ?", (invoice_no,)
+            ).fetchall():
+                self._post_khata(
+                    str(r["customer"]), f"Cancelled {invoice_no}", "payment_credit", int(r["amount_paise"]), "bill_cancel", invoice_no
+                )
+            self.op_store.audit("BILL_CANCEL", {"invoice_no": invoice_no, "reason": reason.strip()})
+        return {"cancelled": True, "invoice_no": invoice_no, "reason": reason.strip(), "product_ids": product_ids}
 
     def render_bill_print(self, invoice_no: str, layout: str = "80mm") -> str:
         """Render 58mm, 80mm, or A4 print-CSS bill (marks reprint as DUPLICATE; bundles Devanagari fonts)."""

@@ -10,9 +10,11 @@ import {
   FiShoppingBag,
   FiTrash2,
 } from 'react-icons/fi';
-import { API_BASE, BillCatalogItem, LAUNCH_TOKEN, SavedBillRow, useApi, useBilling } from '../hooks/useApi';
+import type { Bill, CatalogItem } from '../api/contract';
+import { API_BASE, LAUNCH_TOKEN, useApi, useBilling } from '../hooks/useApi';
 
 export interface BillingCartLine {
+  product_id: number | null;
   item: string;
   qty: number;
   rate: number;
@@ -44,8 +46,8 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
   const { request } = useApi();
   const { getCatalog, listBills, buildDraft, commitBill } = useBilling();
 
-  const [catalog, setCatalog] = useState<BillCatalogItem[]>([]);
-  const [recentBills, setRecentBills] = useState<SavedBillRow[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [recentBills, setRecentBills] = useState<Bill[]>([]);
   const [customers, setCustomers] = useState<Array<{ id: number; name: string }>>([]);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -57,7 +59,6 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
   const [customItemName, setCustomItemName] = useState('');
   const [customQty, setCustomQty] = useState('1');
   const [customRate, setCustomRate] = useState('');
-  const [customGst] = useState('5');
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -88,14 +89,14 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
   const filteredCatalog = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return catalog.slice(0, 12);
-    return catalog.filter((c) => c.item.toLowerCase().includes(q)).slice(0, 16);
+    return catalog.filter((c) => c.product_name.toLowerCase().includes(q) || c.barcode === q).slice(0, 16);
   }, [catalog, searchTerm]);
 
-  const addProductToCart = useCallback((prod: BillCatalogItem, qtyToAdd = 1) => {
+  const addProductToCart = useCallback((prod: CatalogItem, qtyToAdd = 1) => {
     setErrorMsg(null);
     setStatusMsg(null);
     setCart((prev) => {
-      const idx = prev.findIndex((x) => x.item.toLowerCase() === prod.item.toLowerCase());
+      const idx = prev.findIndex((x) => x.item.toLowerCase() === prod.product_name.toLowerCase());
       if (idx >= 0) {
         const copy = [...prev];
         copy[idx] = { ...copy[idx], qty: Number((copy[idx].qty + qtyToAdd).toFixed(2)) };
@@ -104,11 +105,12 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
       return [
         ...prev,
         {
-          item: prod.item,
+          product_id: prod.product_id,
+          item: prod.product_name,
           qty: qtyToAdd,
           rate: prod.unit_price,
           mrp: prod.mrp,
-          gst_rate: prod.gst_rate ?? 5,
+          gst_rate: prod.gst_rate,
           stock: prod.stock,
         },
       ];
@@ -119,17 +121,16 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
     const name = customItemName.trim();
     const qty = Number(customQty);
     const rate = Number(customRate);
-    const gst = Number(customGst || '0');
     if (!name || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(rate) || rate <= 0) {
       setErrorMsg(isHi ? 'सही आइटम नाम, मात्रा और रेट भरें।' : 'Sahi item name, qty aur rate bharein.');
       return;
     }
     setErrorMsg(null);
-    setCart((prev) => [...prev, { item: name, qty, rate, mrp: null, gst_rate: gst, stock: null }]);
+    setCart((prev) => [...prev, { product_id: null, item: name, qty, rate, mrp: null, gst_rate: 0, stock: null }]);
     setCustomItemName('');
     setCustomQty('1');
     setCustomRate('');
-  }, [customGst, customItemName, customQty, customRate, isHi]);
+  }, [customItemName, customQty, customRate, isHi]);
 
   const updateCartLine = useCallback((index: number, patch: Partial<BillingCartLine>) => {
     setErrorMsg(null);
@@ -183,6 +184,10 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
       return;
     }
     for (const line of cart) {
+      if (!(line.rate > 0)) {
+        setErrorMsg(isHi ? `${line.item} का रेट भरें।` : `${line.item} ka rate bharein.`);
+        return;
+      }
       if (line.mrp !== null && line.rate > line.mrp) {
         setErrorMsg(`MRP cap violation: ${line.item} rate ₹${line.rate} > MRP ₹${line.mrp}.`);
         return;
@@ -195,6 +200,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
       const res = await commitBill({
         customer_name: customerName.trim() || 'Walk-in',
         items: cart.map((c) => ({
+          product_id: c.product_id,
           product_name: c.item,
           quantity: c.qty,
           unit_price: c.rate,
@@ -208,12 +214,14 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
         idempotency_key: idempotencyKey,
       });
       setLastInvoiceNo(res.invoice_no);
-      setStatusMsg(
-        isHi
-          ? `बिल ${res.invoice_no} सेव हो गया (${res.total_formatted})।`
-          : `Bill ${res.invoice_no} save ho gaya (${res.total_formatted}, CGST ₹${res.cgst} + SGST ₹${res.sgst}).`
-      );
+      const saved = isHi
+        ? `बिल ${res.invoice_no} सेव हो गया (${res.total_formatted})।`
+        : `Bill ${res.invoice_no} save ho gaya (${res.total_formatted}, CGST ₹${res.cgst} + SGST ₹${res.sgst}).`;
+      setStatusMsg([saved, ...res.stock_warnings].join(' '));
       setCart([]);
+      // The next customer must not inherit this one's name or udhaar.
+      setCustomerName('Walk-in');
+      setPaymentMode('cash');
       setIdempotencyKey(`bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       await refreshAll();
     } catch (e) {
@@ -246,17 +254,18 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
       const phrase = String(detail.raw_text || detail.text || '').trim();
       if (!phrase) return;
       try {
-        const draft = await buildDraft(phrase, activeTable);
+        const { draft } = await buildDraft(phrase, activeTable);
         if (draft.customer_name) setCustomerName(draft.customer_name);
         if (Array.isArray(draft.items) && draft.items.length > 0) {
           setCart(
             draft.items.map((it) => ({
-              item: it.item,
-              qty: Number(it.qty || 1),
-              rate: Number(it.rate || 0),
-              mrp: it.mrp ?? null,
-              gst_rate: Number(it.gst_rate ?? 5),
-              stock: null,
+              product_id: it.product_id,
+              item: it.product_name,
+              qty: it.quantity,
+              rate: it.unit_price,
+              mrp: it.mrp,
+              gst_rate: it.gst_rate,
+              stock: it.available_stock,
             }))
           );
           setStatusMsg(`Bill cart pre-filled (${draft.items.length} item${draft.items.length > 1 ? 's' : ''}). Confirm [Enter] karke save karein.`);
@@ -357,12 +366,12 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
               const outOfStock = prod.stock !== null && prod.stock <= 0;
               return (
                 <button
-                  key={prod.item}
+                  key={prod.product_name}
                   type="button"
                   onClick={() => addProductToCart(prod, 1)}
                   className="text-left p-2.5 rounded-xl border border-slate-200/80 bg-white/75 hover:bg-blue-50/70 hover:border-blue-300 transition flex flex-col justify-between gap-1"
                 >
-                  <div className="text-xs font-semibold text-slate-800 line-clamp-1">{prod.item}</div>
+                  <div className="text-xs font-semibold text-slate-800 line-clamp-1">{prod.product_name}</div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
                     <span className="font-semibold text-blue-700">₹{prod.unit_price}</span>
                     {prod.mrp !== null && <span>MRP ₹{prod.mrp}</span>}
@@ -639,7 +648,7 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
       <div className="glass-card rounded-2xl p-4 space-y-2">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-800">
-            {isHi ? 'हाल के बिल (Immutable FY Bills)' : 'Recent Saved Bills (Immutable FY Ledger)'}
+            {isHi ? 'हाल के बिल' : 'Recent bills'}
           </h3>
           <span className="text-[11px] text-slate-500">{recentBills.length} bills</span>
         </div>
@@ -659,10 +668,13 @@ export const BillingPOS: React.FC<BillingPOSProps> = ({ activeTable, role, uiLan
               {recentBills.slice(0, 10).map((b) => (
                 <tr key={b.invoice_no} className="border-b border-slate-100">
                   <td className="py-2 px-2 font-mono font-semibold text-slate-800">{b.invoice_no}</td>
-                  <td className="py-2 px-2 text-slate-700">{b.customer_name}</td>
+                  <td className="py-2 px-2 text-slate-700">
+                    {b.customer_name}
+                    {b.is_cancelled && <span className="ml-1 font-semibold text-red-600">(Cancelled)</span>}
+                  </td>
                   <td className="py-2 px-2 uppercase text-[10px] font-semibold text-slate-500">{b.payment_mode}</td>
-                  <td className="py-2 px-2 text-right text-slate-600">{formatRupeesFromPaise(b.gst_paise)}</td>
-                  <td className="py-2 px-2 text-right font-semibold text-slate-900">{formatRupeesFromPaise(b.total_paise)}</td>
+                  <td className="py-2 px-2 text-right text-slate-600">{formatRupeesFromPaise(toPaise(b.gst))}</td>
+                  <td className="py-2 px-2 text-right font-semibold text-slate-900">{formatRupeesFromPaise(toPaise(b.total))}</td>
                   <td className="py-2 px-2 text-right">
                     <button
                       type="button"

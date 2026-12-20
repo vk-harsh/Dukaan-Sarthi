@@ -11,7 +11,7 @@
 **Dukaan Sarthi + Assistant** is an offline-first Windows desktop application combining **Business Intelligence (BI)**, **keyboard-first shop accounting & GST billing**, and a **safety-gated Hinglish/English voice & guide assistant** built specifically for Indian *kirana* and neighbourhood retail counters.
 
 ### Problems Solved
-1. **Unstable Internet & Customer Privacy:** Small shops suffer frequent Wi-Fi drops and do not want customer phone numbers, *udhaar* (credit) ledgers, or profit margins stored on external cloud servers. All active workflows run **100% offline locally**.
+1. **Unstable Internet & Customer Privacy:** Small shops suffer frequent Wi-Fi drops and do not want customer phone numbers, *udhaar* (credit) ledgers, or profit margins stored on external cloud servers. By default every active workflow runs **offline on the PC**. The only exception is the optional Gemini AI mode (Owner opt-in, own API key), described in section 5.1.
 2. **Language & BI Jargon Barrier:** Shopkeepers naturally ask questions in Hinglish (*"pichle mahine sabse zyada kya bika"*, *"jinka stock kam hai unki list dikhao"*) rather than writing SQL or interpreting raw ERP tables.
 3. **Low-End Hardware & Power Cuts:** Counter PCs frequently run 4–8 GB RAM with mechanical drives and experience abrupt AC power cuts. The system separates crash-safe `SQLite WAL (synchronous=FULL)` transactional writes from read-only `DuckDB` analytics and includes a local PC Speed Check (`Dhimi / Theek / Tez`).
 4. **LLM / AI Hallucination & SQL Risks:** Sending shop tables to unguarded prompts risks destructive SQL (`DROP TABLE`, DuckDB file reads) or invented rationales. Dukaan Sarthi enforces a strict **SQLGlot AST read-only firewall** and builds every explanation deterministically from code and AST nodes.
@@ -26,7 +26,7 @@ On the `submission` branch, `SUBMISSION_MODE=1` is enabled by default in [`backe
 | Domain | Prototype v1.0 (`SUBMISSION_MODE=1` Active) | Next Version / Future Scope (`HTTP 404` & Hidden in UI) |
 | :--- | :--- | :--- |
 | **BI & NL-to-SQL** | Offline rule Hinglish/English NL-to-SQL, SQLGlot AST guard, **Samjhao** AST breakdown, `"did you mean"`, CSV/Excel/Tally ingest + health report | Optional **Ollama / hybrid SQL fallback** (`NOT VERIFIED` — no live Ollama daemon evaluated); `/api/privacy/local-mode`, `/api/ollama/status`, `/api/nl2sql/hybrid` return `404` |
-| **Voice & Copilot** | **Local PC-microphone** (`Faster-Whisper`, push-to-talk), **Guide** & **Approve** modes, RMS silence gate, hallucination filter, Hinglish/Hindi/English normalization | **Phone-mic LAN gateway** (`/api/phone-mic/*`) & **Auto mode / desktop UIA / Vision** (`/api/asistent/mode` `handsfree`/`auto`, `/uia`, `/vision`, `/takeover/*`, `/action-log`) — *designed and unit-tested, not validated on real hardware* |
+| **Voice & Copilot** | **Local PC-microphone** (`Faster-Whisper`, push-to-talk), **Guide**, **Approve** & **in-app Auto** modes (Auto needs an explicit UI confirmation and runs only safe in-app navigation; writes still ask for approval), opt-in `"Sarthi"` wake word, optional **Gemini AI (BYOK)** for commands the offline rules do not understand, RMS silence gate, hallucination filter, Hinglish/Hindi/English normalization | **Phone-mic LAN gateway** (`/api/phone-mic/*`) & **external desktop automation (UIA / Vision)** (`/uia`, `/vision`, `/takeover/*`, `/action-log`) — *designed and unit-tested, not validated on real hardware* |
 | **Forecasting & Analytics** | Statistical demand forecasting (rolling-origin WAPE + `approximate range (not a guarantee)`), stock/reorder/overdue alerts with `Kyun?`, ABC-XYZ segments, Market Basket pairs, GST slab summary, Udhaar heuristic risk & `wa.me` drafts | **Pricing optimizer, Festival planner & Clearance combos** (`/api/ml/pricing/*`, `/api/pricing/adjust`, `/api/ml/festivals/*`, `/api/ml/clearance/*`) — *designed and unit-tested, not validated on real hardware* |
 | **Billing, Khata & Daybook** | Sequential financial-year **A4 (`210mm`)** GST bills, Print Preview, Save PDF, immutable audit/cancel/`DUPLICATE` reprint, Customers + spoken Indian mobile parser, Khata Debit/Credit + single-step Undo, Daybook + day close variance | **Thermal `58 mm` & `80 mm` direct-print options** (`layout=58mm`/`80mm` return `404`) — *designed and unit-tested, not validated on real hardware* |
 | **Setup, Profiles & Security** | **Setup Assistant PC Speed Check (`Dhimi / Theek / Tez`, labeled `"Recommendation only"`)**, offline Support Report `.zip` (zero customer PII), Owner/Staff salted `scrypt` RBAC, automatic backups & clock sanity | **Ed25519 Offline Licence Activation & Commercial `Lite/Plus/Pro` Plan Selling** (`/api/license/activate` returns `404`) — *designed and unit-tested, not validated on real hardware* |
@@ -51,7 +51,8 @@ dukaan-sarthi/
 │   ├── requirements.txt / .lock.txt  # Pinned runtime & audit dependencies (incl. cryptography)
 │   ├── asistent/                     # Voice STT (Faster-Whisper), Safety, Privacy Router & gated UIA/Vision
 │   │   ├── voice.py                  # RMS silence gate, hallucination filter, Hinglish/Hindi fast-paths
-│   │   ├── router.py / safety.py     # Guide/Approve gate (+ gated handsfree/allowlist for Next Version)
+│   │   ├── router.py / safety.py     # Guide/Approve/in-app Auto gate (+ external-app allowlist for Next Version)
+│   │   ├── gemini_planner.py         # Optional BYOK Gemini intent planner (off by default)
 │   │   └── privacy_router.py / uia_driver.py / vision_driver.py
 │   ├── bi_engine/
 │   │   ├── ingestion.py              # CSV/XLSX/Tally cleaner, import health report, restricted DuckDB exec
@@ -68,7 +69,7 @@ dukaan-sarthi/
 │   ├── config/                       # hardware_profiles.json, plans.json, product_aliases.json, lead_times.json, perf_budget.json
 │   ├── sample_data/                  # Synthetic fixtures: supermart_2yr_sales.csv (2,635 rows, 24 SKUs), supermart_large_sales.csv, general_store_sales.csv, tally_export.csv, sales_data.csv, inventory.xlsx
 │   ├── voice_gateway/                # Phase 15 LAN phone-mic service (HTTP 404 when SUBMISSION_MODE=1)
-│   └── tests/                        # 24 pytest files (140 tests) + JSONL eval & attack corpora
+│   └── tests/                        # 25 pytest files (218 tests) + JSONL eval & attack corpora
 ├── desktop/
 │   ├── electron/                     # main.ts, preload.ts, input-hooks.ts
 │   ├── e2e/keyboard_e2e.mjs          # Playwright keyboard-only E2E + SUBMISSION_MODE=1 hidden-DOM checks
@@ -78,14 +79,14 @@ dukaan-sarthi/
 │       │   ├── Dashboard/Dashboard.tsx     # Analytics, Alerts + Kyun?, Samjhao, Forecast, Segments, Basket, GST, Udhaar
 │       │   ├── ShopOperations.tsx          # Keyboard POS Billing (A4/PDF), Customers, Daybook
 │       │   ├── SetupAssistant.tsx          # PC Speed Check (recommendation only), language/voice & Support Report
-│       │   ├── AsistentPanel/AsistentPanel.tsx # Docked Copilot, Guide/Approve tabs, Voice Mic Orb
+│       │   ├── AsistentPanel/AsistentPanel.tsx # Docked Copilot, Guide/Approve/Auto tabs, Voice Mic Orb
 │       │   └── SkydiveOverlay/SkydiveOverlay.tsx # Transparent SVG spotlight & approval bar overlay
 │       ├── hooks/                    # useApi.ts, useOverlay.ts
 │       ├── i18n/strings.ts           # Hinglish & Devanagari Hindi UI strings + friendly error sanitizer
 │       ├── registry/semanticIds.ts   # Typed `data-agent-id` registry for in-app Guide spotlights
 │       └── utils/formatters.ts       # `en-IN` INR formatting (`Rs 1,23,456.78`) & safe helpers
 ├── packaging/                        # build.ps1, pyinstaller.spec (--onedir), electron-builder.yml
-├── scripts/                          # 34 evaluation, security scan, benchmark, grading, figure & PDF/PPTX scripts
+├── scripts/                          # 35 evaluation, security scan, benchmark, grading, figure & PDF/PPTX scripts
 ├── tools/licensing/                  # Offline Ed25519 keygen & make_license utilities (Next Version)
 └── docs/                             # ADR 0001-0004, EVAL.json/.md, VIVA_QA.md, CLAIMS_TABLE.md, SECURITY.md, HUMAN_TODO.md, etc.
 ```
@@ -112,12 +113,19 @@ Uploaded `.csv` / `.xlsx` / Tally spreadsheets (or bundled synthetic demo fixtur
 
 ---
 
+### C. Connected Core (branch `v2`)
+One bill or purchase updates stock, khata, daybook and supplier dues in a single SQLite transaction (`shop_ops.py`,
+`inventory.py`, `purchases.py`). Real bills are mirrored into DuckDB as `shop_sales` and `shop_stock` (`live_analytics.py`),
+so charts and questions work without importing a file. Field names and rules: [`docs/CONTRACT.md`](docs/CONTRACT.md).
+
 ## 5. Core Feature Modules (Active in Prototype v1.0)
 
 ### 5.1 Unified Command & Voice Pipeline (`F0`)
-- All typed queries (`Quick Command` / Copilot chat) and PC-microphone voice clips (`Faster-Whisper` lazy-loaded on press, zero wake words) route through [`intent_router.py`](backend/bi_engine/intent_router.py) into `READ`, `WRITE`, `CONTROL`, or `UNKNOWN`.
+- All typed queries (`Quick Command` / Copilot chat) and PC-microphone voice clips (`Faster-Whisper` lazy-loaded on press, or after the opt-in `"Sarthi"` wake word) route through [`intent_router.py`](backend/bi_engine/intent_router.py) into `READ`, `WRITE`, `CONTROL`, or `UNKNOWN`.
 - Any `WRITE` intent (*"Sharma ji ko 2 kilo chini udhaar likh do"*, *"500 rupaye chai kharch"*) constructs an **expiring confirmation draft** (`120s` TTL) requiring explicit click/Enter confirmation before SQLite commit.
 - Voice protection in [`voice.py`](backend/asistent/voice.py) applies an acoustic RMS silence gate, YouTube/low-speech Whisper hallucination filtering, Hinglish phonetic normalization, and Indian spoken-number parsing (*"nau aath saat ... double nine"* -> 10-digit mobile).
+
+- **Optional Gemini AI (BYOK, off by default):** only when the Owner turns it on and the offline router returns `UNKNOWN`, [`gemini_planner.py`](backend/asistent/gemini_planner.py) sends the command text plus table and column names (never row values) to Google Gemini. The command text itself can contain a customer name or amount. Replies are checked against a screen-target allowlist and the user's role, writes always need confirmation, and any network, key or JSON error falls back to the offline reply. Tests fake the HTTP layer; a live Gemini call is `NOT VERIFIED`.
 
 ### 5.2 Hinglish NL-to-SQL, SQLGlot Firewall & `Samjhao`
 - [`nl_to_sql.py`](backend/bi_engine/nl_to_sql.py) uses rule templates, user-editable [`product_aliases.json`](backend/config/product_aliases.json), and fuzzy matching, returning `"did you mean"` annotations when interpreting fuzzy terms.
@@ -141,12 +149,13 @@ Uploaded `.csv` / `.xlsx` / Tally spreadsheets (or bundled synthetic demo fixtur
 - **System & Capabilities:** `GET /health`, `GET /api/skills`, `GET /api/privacy/status`, `GET /api/system/capabilities` (`recommendation_only: true`), `POST /api/system/setup` (*Owner*), `GET /api/system/support-report` (PII-free zip), `GET /api/system/clock-check`, `POST /api/backup` / `GET /api/backups` / `POST /api/restore` (*Owner*), `POST /api/auth/role`, `GET /api/auth/role`.
 - **Ingest & BI Queries:** `POST /api/ingest`, `POST /api/ingest/upload`, `GET /api/sample-datasets`, `POST /api/sample-datasets/load`, `POST /api/sample-datasets/reset-demo`, `GET /api/tables`, `GET /api/tables/{table_name}/schema`, `POST /api/nl2sql`, `POST /api/query`, `POST /api/explain`, `POST /api/insights`, `GET /api/exports/{filename}`.
 - **Statistical Modules:** `GET /api/ml/alerts/{table_name}`, `POST /api/ml/forecast`, `GET /api/ml/segments/{table_name}`, `GET /api/ml/basket/{table_name}`, `GET /api/ml/gst/{table_name}`, `GET /api/ml/udhaar/{table_name}`.
-- **Shop Operations:** `POST /api/intent/route`, `GET/POST /api/shop/profile`, `POST /api/khata/parse|commit|undo`, `GET /api/khata/entries`, `POST/GET/DELETE /api/customers*`, `POST/GET /api/daybook/*`, `POST /api/bills/draft|commit`, `POST /api/bills/{invoice_no}/cancel` (*Owner*), `GET /api/bills/{invoice_no}/print` (`A4` active; `58mm`/`80mm` -> `404`), `POST /api/bill/preview-html`.
-- **Copilot & PC Voice:** `WS /ws`, `POST /api/asistent/chat`, `POST /api/asistent/guide`, `POST /api/asistent/voice` (PC mic), `GET/POST /api/asistent/mode` (`guide`/`approve` active; `handsfree`/`auto` -> `404`), `POST/GET /api/asistent/approval*`.
+- **Dashboard & AI Switch:** `GET /api/dashboard/summary`, `GET/POST /api/ai/config` (*Owner* to change), `GET /api/intent/commands`.
+- **Shop Operations:** `POST /api/intent/route`, `GET/POST /api/shop/profile`, `POST /api/khata/parse|commit|undo`, `GET /api/khata/entries`, `POST/GET/DELETE /api/customers*`, `POST/GET /api/daybook/*`, `GET /api/bills`, `GET /api/bills/catalog`, `POST /api/bills/draft|commit`, `POST /api/bills/{invoice_no}/cancel` (*Owner*), `GET /api/bills/{invoice_no}/print` (`A4` active; `58mm`/`80mm` -> `404`), `POST /api/bill/preview-html`.
+- **Copilot & PC Voice:** `WS /ws`, `POST /api/asistent/chat`, `POST /api/asistent/guide`, `POST /api/asistent/voice` (PC mic), `GET/POST /api/asistent/mode` (`guide`/`approve`/`handsfree`; `auto` is an alias of `handsfree`, which returns `403` unless confirmed from the UI), `POST /api/asistent/wake|wake-spot` (opt-in), `POST/GET /api/asistent/approval*`.
 
 ### Gated Endpoints (`HTTP 404` under `SUBMISSION_MODE=1`, Next Version Only)
 - `GET/POST /api/phone-mic/*` (`status`, `start`, `disconnect`, `stop`)
-- `POST /api/asistent/mode` (`mode in {"handsfree", "auto"}`), `POST /api/asistent/uia`, `GET /api/asistent/uia/windows`, `POST /api/asistent/vision`, `GET /api/asistent/action-log`, `GET/POST /api/asistent/takeover/*`
+- `POST /api/asistent/uia`, `GET /api/asistent/uia/windows`, `POST /api/asistent/vision`, `GET /api/asistent/action-log`, `GET/POST /api/asistent/takeover/*`
 - `POST /api/privacy/local-mode`, `GET /api/ollama/status`, `POST /api/nl2sql/hybrid`
 - `GET /api/bills/{invoice_no}/print?layout=58mm|80mm`
 - `GET /api/ml/pricing/{table_name}`, `POST /api/pricing/adjust`, `GET /api/ml/festivals/{table_name}`, `GET /api/ml/clearance/{table_name}`
@@ -161,7 +170,7 @@ Uploaded `.csv` / `.xlsx` / Tally spreadsheets (or bundled synthetic demo fixtur
 | **Localhost & Browser Isolation** | API binds to `127.0.0.1` only; validates constant-time `X-Dukaan-Token` & `Origin`/`Host` (`test_b3`). Electron `45.8.1` enforces `contextIsolation=true`, `nodeIntegration=false`, `sandbox=true`, strict CSP, `window.open` denied, `openExternal` restricted to `https://wa.me` (`check_electron_security.py`: `8/8`). |
 | **SQL & DuckDB Hardening** | SQLGlot AST guard + DuckDB `enable_external_access=false`, `lock_configuration=true` + schema allowlist (`0/70` false negatives across 60-case `attack_corpus.jsonl` + 10 Step 1 mutation attacks). Prompts send schema metadata only—never row values (`test_b5`). |
 | **RBAC & PIN Security** | `SessionAuthManager` hashes PINs with salted `hashlib.scrypt` (`5`-try lockout). Staff sessions get `403` on cost/profit queries, bill cancel, day close/reopen, backups, and setup; `redact_sensitive_fields()` + Dashboard filters strip cost/profit fields (`test_b4`, E2E verified). |
-| **XSS, PII & Network Isolation** | HTML bills/reports escape strings via `html.escape(..., quote=True)` (`test_b8`). `PIIRedactingFilter` masks phones/amounts/PINs (`test_b7`). `test_no_outbound_network.py` fails on any external IP dial (`test_d1`); `scan_urls.py` finds `0` external CDNs/fonts; `scan_secrets.py` reports `clean: true` (`220` tracked files). |
+| **XSS, PII & Network Isolation** | HTML bills/reports escape strings via `html.escape(..., quote=True)` (`test_b8`). `PIIRedactingFilter` masks phones/amounts/PINs (`test_b7`). `test_no_outbound_network.py` fails on any external IP dial in the default `Local Offline` mode (`test_d1`); `scan_urls.py` finds `0` external CDNs/fonts; `scan_secrets.py` reports `clean: true` (`232` tracked files). |
 | **Guard Mutation Self-Tests** | `test_guard_mutations_step1.py` verifies scanners fail on planted API keys, PKCS#8 PEMs, external URLs, `8.8.8.8` socket attempts, and 10 SQL attacks ([`docs/GUARD_REVIEW.md`](docs/GUARD_REVIEW.md)). |
 | **Dependency Audit Posture** | Locked via `requirements.lock.txt` & `package-lock.json`. `npm audit --omit=dev` shows `1` moderate (`echarts < 6.1.0`; `28` total incl. devDependencies). `pip-audit` shows `3` packages (`filelock 4.1.0` & `pillow 12.3.0` remediation releases require `Python >= 3.11`; `setuptools` is `81.0.0`, documented in [`docs/SECURITY.md`](docs/SECURITY.md)). |
 
@@ -180,8 +189,8 @@ Uploaded `.csv` / `.xlsx` / Tally spreadsheets (or bundled synthetic demo fixtur
 | **Scale Latency (`A8`, 10k / 100k / 500k)** | Median SQL: `6.16` / `9.28` / `12.25 ms` (p95 `34.08 ms` @ 500k) | `500k` cold ingest `3016.1 ms`, alerts `1049.2 ms`, peak RSS `643.7 MiB` (`perf_scale.json`). |
 | **Full-App Memory & Startup (`bench_full_app`)** | Electron 45 + BE idle **`459.0 MiB`** (`478.0 MiB` @ 100k forecast) | Uvicorn `2507.1 ms` / `146.7 MiB`; fresh Edge `--app` + BE `938.8 MiB`; backend Lite import overhead **`54.5 ms / 17.9 MiB` [backend only]**. |
 | **Low-End Simulation (`lowend_sim.ps1`)** | 2-yr ingest `172.9 ms`; NL2SQL median `6.97 ms` | Simulated `2` cores / `BelowNormal` / `1.5 GB` cap; real 4 GB/HDD PC is `BLOCKED-ON-HUMAN`. |
-| **Power-Cut Simulation (`powercut_test.py`)** | **`6/6` SIGKILL cycles pass (`651` acked / `656` DB, `0` missing)** | SQLite `WAL` (`FULL`), `PRAGMA integrity_check = ok`, `0` half entries. |
-| **Automated Tests & Keyboard E2E** | **`140 passed` (`pytest`) + `11/11` Playwright keyboard steps** | Proves `SUBMISSION_MODE=1` returns `404` on hidden routes & `count() === 0` in UI DOM (`test_submission_mode.py`, `e2e_keyboard_report.json`). |
+| **Power-Cut Simulation (`powercut_test.py`)** | **`6/6` SIGKILL cycles pass (`750` acked / `756` DB, `0` missing)** | SQLite `WAL` (`FULL`), `PRAGMA integrity_check = ok`, `0` half entries. |
+| **Automated Tests & Keyboard E2E** | **`218 passed` (`pytest`) + `18/18` Playwright keyboard steps** | Proves `SUBMISSION_MODE=1` returns `404` on hidden routes & `count() === 0` in UI DOM (`test_submission_mode.py`, `e2e_keyboard_report.json`). |
 
 ---
 

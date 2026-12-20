@@ -2,6 +2,7 @@
  * API Hook for communicating with the FastAPI backend.
  */
 
+import type { Bill, BillCommitRequest, BillDraft, BillSaved, CatalogItem } from '../api/contract';
 import { useState, useCallback } from 'react';
 import axios from 'axios';
 
@@ -600,12 +601,11 @@ export interface DashboardSummaryResponse {
   pending_udhaar_formatted: string;
   critical_low_stock_count: number;
   recent_activity: Array<{
-    type: string;
+    kind: 'bill' | 'khata' | 'daybook';
     title: string;
     subtitle: string;
     amount_formatted: string;
-    status: string;
-    ts: string;
+    created_at: number;
   }>;
 }
 
@@ -620,65 +620,24 @@ export function useDashboardSummary() {
   return { getSummary };
 }
 
-export interface BillCatalogItem {
-  item: string;
-  unit_price: number;
-  mrp: number | null;
-  gst_rate: number;
-  stock: number | null;
-}
-
-export interface SavedBillRow {
-  invoice_no: string;
-  customer_name: string;
-  payment_mode: string;
-  subtotal_paise: number;
-  gst_paise: number;
-  total_paise: number;
-  status: string;
-  created_at: string;
-}
-
 export function useBilling() {
   const { request } = useApi();
 
   const getCatalog = useCallback(async (tableName?: string) => {
     const q = tableName ? `?table=${encodeURIComponent(tableName)}` : '';
-    return request<{ success: boolean; items: BillCatalogItem[] }>('get', `/api/bills/catalog${q}`);
+    return request<{ success: boolean; items: CatalogItem[] }>('get', `/api/bills/catalog${q}`);
   }, [request]);
 
   const listBills = useCallback(async (limit = 50) => {
-    return request<{ success: boolean; bills: SavedBillRow[] }>('get', `/api/bills?limit=${limit}`);
+    return request<{ success: boolean; bills: Bill[] }>('get', `/api/bills?limit=${limit}`);
   }, [request]);
 
   const buildDraft = useCallback(async (text: string, activeTable?: string) => {
-    return request<{
-      success: boolean;
-      customer_name: string;
-      items: Array<{ item: string; qty: number; rate: number; mrp?: number | null; gst_rate: number }>;
-    }>('post', '/api/bills/draft', { text, active_table: activeTable });
+    return request<{ success: boolean } & BillDraft>('post', '/api/bills/draft', { text, active_table: activeTable });
   }, [request]);
 
-  const commitBill = useCallback(async (payload: {
-    customer_name: string;
-    items: Array<{ product_name: string; quantity: number; unit_price: number; mrp?: number | null; gst_rate: number }>;
-    payment_mode: 'cash' | 'upi' | 'udhaar';
-    gst_inclusive?: boolean;
-    confirmed: boolean;
-    active_table?: string;
-    idempotency_key?: string;
-  }) => {
-    return request<{
-      success: boolean;
-      invoice_no: string;
-      taxable: number;
-      gst: number;
-      cgst: number;
-      sgst: number;
-      total: number;
-      total_formatted: string;
-      idempotent_replay?: boolean;
-    }>('post', '/api/bills/commit', payload);
+  const commitBill = useCallback(async (payload: BillCommitRequest) => {
+    return request<{ success: boolean } & BillSaved>('post', '/api/bills/commit', payload);
   }, [request]);
 
   return { getCatalog, listBills, buildDraft, commitBill };

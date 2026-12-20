@@ -32,6 +32,15 @@ def to_paise(amount_rupees: float | int | str | Decimal | None) -> int:
     return int((d * Decimal("100")).quantize(PAISE_QUANT, rounding=ROUND_HALF_UP))
 
 
+def to_milli(quantity: float | int | str | Decimal | None) -> int:
+    """Convert a quantity into integer thousandths, so 0.1 kg never drifts."""
+    return int((to_decimal(quantity) * Decimal("1000")).quantize(PAISE_QUANT, rounding=ROUND_HALF_UP))
+
+
+def milli_to_qty(milli: int) -> float:
+    return float(Decimal(int(milli)) / Decimal("1000"))
+
+
 def paise_to_rupees(paise: int) -> float:
     """Convert integer paise cleanly back to 2-decimal rupees."""
     return float((Decimal(int(paise)) / Decimal("100")).quantize(RUPEE_QUANT, rounding=ROUND_HALF_UP))

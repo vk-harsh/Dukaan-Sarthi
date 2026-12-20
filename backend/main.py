@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
@@ -51,10 +52,12 @@ from bi_engine.hinglish_lexicon import KIRANA_COMMAND_CATEGORIES
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
 from bi_engine.intent_router import route_utterance
 from bi_engine.khata import KhataSkill
+from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
 from bi_engine.op_store import OperationalStore, StorageIntegrityError
+from bi_engine.purchases import PurchaseService
 from bi_engine.security import (
     PIIRedactingFilter,
     SessionAuthManager,
@@ -71,6 +74,7 @@ from capabilities.governor import ResourceGovernor
 from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
 from capabilities.profiles import effective_features
+from routes.core import create_core_router
 from skills import SkillName, SkillRegistry, get_all_skill_definitions
 
 logging.basicConfig(level=logging.INFO)
@@ -106,6 +110,8 @@ ml_engine: Optional[LocalMLEngine] = None
 khata_skill: Optional[KhataSkill] = None
 op_store: Optional[OperationalStore] = None
 shop_ops: Optional[ShopOperationsService] = None
+purchases: Optional[PurchaseService] = None
+live_analytics: Optional[LiveAnalytics] = None
 resource_governor: ResourceGovernor = ResourceGovernor()
 auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
@@ -172,7 +178,7 @@ def _sync_wake_word_process(enabled: bool) -> bool:
 async def lifespan(app: FastAPI):
     global ingestion_skill, nl_to_sql_skill, insight_skill, ml_engine, khata_skill, op_store, shop_ops, privacy_router, auth_manager
     global uia_driver, vision_driver, voice_skill, approval_gate, human_takeover, speed_router
-    global skill_registry, main_loop
+    global skill_registry, main_loop, purchases, live_analytics
 
     auth_manager = SessionAuthManager(initial_pin=os.getenv("DUKAAN_OWNER_PIN"))
     main_loop = asyncio.get_running_loop()
@@ -197,6 +203,9 @@ async def lifespan(app: FastAPI):
     ml_engine = create_ml_engine(ingestion_skill)
     khata_skill = KhataSkill(ingestion_skill, op_store=op_store)
     shop_ops = ShopOperationsService(op_store, ingestion_skill)
+    purchases = PurchaseService(op_store, shop_ops.inventory, shop_ops)
+    live_analytics = LiveAnalytics(ingestion_skill, op_store)
+    live_analytics.rebuild()
 
     uia_driver = create_uia_driver()
     vision_driver = create_vision_driver()
@@ -311,7 +320,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session"],
 )
 
@@ -323,6 +332,9 @@ def _current_role(request: Request) -> str:
 def _require_owner(request: Request) -> None:
     if _current_role(request) != "owner":
         raise HTTPException(status_code=403, detail="Owner permission required (Staff restricted).")
+
+
+app.include_router(create_core_router(lambda: sys.modules[__name__], _require_owner, _current_role))
 
 
 def is_submission_mode() -> bool:
@@ -842,7 +854,11 @@ async def get_backups(http_req: Request):
 async def restore_backup(request: RestoreRequest, http_req: Request):
     _require_owner(http_req)
     try:
-        return {"success": True, **restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill, op_store=op_store)}
+        result = restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill, op_store=op_store)
+        op_store.migrate_to()  # a backup from an older version needs today's tables
+        shop_ops._ensure_tables()
+        live_analytics.rebuild()
+        return {"success": True, **result}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1079,13 +1095,22 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
     if routed.get("intent_type") == "UNKNOWN" and _get_ai_provider() == "gemini":
         key = _get_gemini_key()
         if key:
-            gem = plan_with_gemini(text=text, api_key=key, role=role)
-            if gem.get("ok") and gem.get("plan"):
-                routed = gem["plan"]
-                ai_used = "gemini"
-            else:
+            try:
+                # Schema names only (never row values); threadpool keeps the event loop free during the HTTP call.
+                schema_tables = {
+                    t: [c["name"] for c in ingestion_skill.get_table_schema(t)]
+                    for t in ingestion_skill.list_tables()
+                }
+                plan = await run_in_threadpool(plan_with_gemini, text, key, schema_tables, role)
+                # If Gemini did not understand either, keep the local reply: it carries the helpful message.
+                if plan.get("intent_type") != "UNKNOWN":
+                    routed = plan
+                    ai_used = "gemini"
+            except PermissionError as e:
+                raise HTTPException(status_code=403, detail=str(e))
+            except Exception as e:
                 fallback_to_local = True
-                fallback_reason = sanitize_api_error(str(gem.get("error") or "Gemini fallback to Local Offline"), key)
+                fallback_reason = sanitize_api_error(str(e) or "Gemini fallback to Local Offline", key)
 
     allowed_roles = routed.get("allowed_roles") or ["owner", "staff"]
     if role not in allowed_roles:
@@ -1334,18 +1359,18 @@ async def bills_draft(payload: Dict[str, Any] = Body(...)):
 @app.post("/api/bills/commit")
 async def bills_commit(payload: Dict[str, Any] = Body(...)):
     try:
-        return {
-            "success": True,
-            **shop_ops.commit_bill(
-                customer_name=payload.get("customer_name", "Walk-in"),
-                items=list(payload.get("items", [])),
-                payment_mode=payload.get("payment_mode", "cash"),
-                gst_inclusive=bool(payload.get("gst_inclusive", False)),
-                confirmed=bool(payload.get("confirmed", False)),
-                active_table=payload.get("active_table"),
-                idempotency_key=payload.get("idempotency_key"),
-            ),
-        }
+        bill = shop_ops.commit_bill(
+            customer_name=payload.get("customer_name", "Walk-in"),
+            items=list(payload.get("items", [])),
+            payment_mode=payload.get("payment_mode", "cash"),
+            gst_inclusive=bool(payload.get("gst_inclusive", False)),
+            confirmed=bool(payload.get("confirmed", False)),
+            active_table=payload.get("active_table"),
+            idempotency_key=payload.get("idempotency_key"),
+            amount_paid=payload.get("amount_paid"),
+        )
+        live_analytics.sync(bill["invoice_no"], [i["product_id"] for i in bill["items"] if i.get("product_id")])
+        return {"success": True, **bill}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1354,7 +1379,9 @@ async def bills_commit(payload: Dict[str, Any] = Body(...)):
 async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, Any] = Body(...)):
     _require_owner(http_req)
     try:
-        return {"success": True, **shop_ops.cancel_bill(invoice_no, reason=payload.get("reason", ""))}
+        result = shop_ops.cancel_bill(invoice_no, reason=payload.get("reason", ""))
+        live_analytics.sync(invoice_no, result.pop("product_ids"))
+        return {"success": True, **result}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

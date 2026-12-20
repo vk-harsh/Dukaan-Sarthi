@@ -608,7 +608,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       </div>
                       <div className="text-right">
                         <div className="font-bold text-slate-900">{act.amount_formatted}</div>
-                        <div className="text-[10px] uppercase text-slate-400">{act.type}</div>
+                        <div className="text-[10px] uppercase text-slate-400">{act.kind}</div>
                       </div>
                     </div>
                   ))}

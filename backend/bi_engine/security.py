@@ -25,6 +25,8 @@ from urllib.parse import urlparse
 SENSITIVE_COST_PROFIT_KEYS: Set[str] = {
     "cost",
     "cost_price",
+    "cost_amount",
+    "unit_cost",
     "landing_cost",
     "purchase_price",
     "profit",

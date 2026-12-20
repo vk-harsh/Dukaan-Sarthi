@@ -198,3 +198,25 @@ def test_c5_c7_c8_clock_sanity_disk_errors_and_migrations(tmp_path):
     err_ro = _translate_os_db_error(sqlite3.OperationalError("attempt to write a readonly database"), tmp_path / "x.sqlite")
     assert isinstance(err_ro, StorageIntegrityError) and "read-only" in str(err_ro).lower()
     store.close()
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected", "bad"),
+    [
+        (["05/03/2026", "13/03/2026", "31/03/2026"], ["2026-03-05", "2026-03-13", "2026-03-31"], 0),
+        (["05/03/2026", "2026-03-25", "7 Mar 2026"], ["2026-03-05", "2026-03-25", "2026-03-07"], 0),
+        (["45992", "45993", "46022"], ["2025-12-01", "2025-12-02", "2025-12-31"], 0),
+        (
+            ["05/03/2026", "13/03/2026", "25/03/2026", "31/02/2026", "kal"],
+            ["2026-03-05", "2026-03-13", "2026-03-25", "31/02/2026", "kal"],
+            2,
+        ),
+    ],
+)
+def test_date_health_report_agrees_with_stored_dates(tmp_path, dates, expected, bad):
+    csv_p = tmp_path / "dates.csv"
+    csv_p.write_text("bill_date,product_name\n" + "\n".join(f"{d},Atta" for d in dates), encoding="utf-8")
+    skill = create_ingestion_skill(":memory:")
+    res = skill.ingest_file(str(csv_p), "dates")
+    assert [r["bill_date"] for r in skill.execute_query("SELECT bill_date FROM dates")] == expected
+    assert res.health_report["bad_date_rows"] == bad

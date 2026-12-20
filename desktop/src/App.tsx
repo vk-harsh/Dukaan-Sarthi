@@ -197,7 +197,11 @@ export function App() {
       const { tables: tbls } = await ingestApi.listTables();
       setTables(tbls);
       if (tbls.length > 0 && !tbls.includes(selectedTable)) {
-        setSelectedTable(tbls[0]);
+        // Own bills lead once the shop has its own product list. Before that, a practice bill must not hide the
+        // imported or demo data.
+        const imported = tbls.find((t) => t !== 'shop_sales' && t !== 'shop_stock');
+        const ownShop = tbls.includes('shop_sales') && tbls.includes('shop_stock');
+        setSelectedTable(ownShop ? 'shop_sales' : imported ?? tbls[0]);
       }
     } catch {
       // Backend might still be warming up
