@@ -1,6 +1,11 @@
 # Dukaan Sarthi + Assistant — Complete Project Reference (`PROJECT.md`)
 
-> **Branch:** `submission` (branched from tag `v1-rc2`, `SUBMISSION_MODE=1` enabled by default)  
+[Wave 3 verification](docs/WAVE3.md) covers 296 backend tests and the browser and desktop checks.
+See [Home](docs/screenshots/home_1024.png), [Khata](docs/screenshots/khata_1024.png),
+[Maal](docs/screenshots/maal_stock_1024.png) and [Hisaab](docs/screenshots/hisaab_1024.png).
+
+
+> **Branch:** `v2` (`SUBMISSION_MODE=1` enabled by default)  
 > **Evaluated Snapshot:** [`docs/EVAL.json`](docs/EVAL.json) (commit `c448f6d2690e`, timestamp `2026-12-17T19:10:50Z`, Python `3.10.11`, DuckDB `1.5.6`, Node `v26.13.0`, Electron `45.8.1`)  
 > **Note:** [`PROJECT_BLUEPRINT.md`](PROJECT_BLUEPRINT.md) was the initial Phase 0 build prompt; this `PROJECT.md` documents the **actual implemented, verified system** across backend, desktop shell, data stores, security, evaluations, packaging, and scope gates.
 
@@ -69,15 +74,16 @@ dukaan-sarthi/
 │   ├── config/                       # hardware_profiles.json, plans.json, product_aliases.json, lead_times.json, perf_budget.json
 │   ├── sample_data/                  # Synthetic fixtures: supermart_2yr_sales.csv (2,635 rows, 24 SKUs), supermart_large_sales.csv, general_store_sales.csv, tally_export.csv, sales_data.csv, inventory.xlsx
 │   ├── voice_gateway/                # Phase 15 LAN phone-mic service (HTTP 404 when SUBMISSION_MODE=1)
-│   └── tests/                        # 25 pytest files (218 tests) + JSONL eval & attack corpora
+│   └── tests/                        # 34 pytest files (296 tests) + JSONL eval & attack corpora
 ├── desktop/
 │   ├── electron/                     # main.ts, preload.ts, input-hooks.ts
 │   ├── e2e/keyboard_e2e.mjs          # Playwright keyboard-only E2E + SUBMISSION_MODE=1 hidden-DOM checks
 │   └── src/
 │       ├── App.tsx                   # Glassmorphism shell (Light default / Dark), Role toggle, Guide/Approve host
 │       ├── components/
+│       ├── screens/khata/KhataScreen.tsx   # Customers, balances, repayments and daybook
 │       │   ├── Dashboard/Dashboard.tsx     # Analytics, Alerts + Kyun?, Samjhao, Forecast, Segments, Basket, GST, Udhaar
-│       │   ├── ShopOperations.tsx          # Keyboard POS Billing (A4/PDF), Customers, Daybook
+│       │   ├── BillingPOS.tsx              # Counter and locally saved bill draft
 │       │   ├── SetupAssistant.tsx          # PC Speed Check (recommendation only), language/voice & Support Report
 │       │   ├── AsistentPanel/AsistentPanel.tsx # Docked Copilot, Guide/Approve/Auto tabs, Voice Mic Orb
 │       │   └── SkydiveOverlay/SkydiveOverlay.tsx # Transparent SVG spotlight & approval bar overlay
@@ -190,7 +196,7 @@ so charts and questions work without importing a file. Field names and rules: [`
 | **Full-App Memory & Startup (`bench_full_app`)** | Electron 45 + BE idle **`459.0 MiB`** (`478.0 MiB` @ 100k forecast) | Uvicorn `2507.1 ms` / `146.7 MiB`; fresh Edge `--app` + BE `938.8 MiB`; backend Lite import overhead **`54.5 ms / 17.9 MiB` [backend only]**. |
 | **Low-End Simulation (`lowend_sim.ps1`)** | 2-yr ingest `172.9 ms`; NL2SQL median `6.97 ms` | Simulated `2` cores / `BelowNormal` / `1.5 GB` cap; real 4 GB/HDD PC is `BLOCKED-ON-HUMAN`. |
 | **Power-Cut Simulation (`powercut_test.py`)** | **`6/6` SIGKILL cycles pass (`750` acked / `756` DB, `0` missing)** | SQLite `WAL` (`FULL`), `PRAGMA integrity_check = ok`, `0` half entries. |
-| **Automated Tests & Keyboard E2E** | **`218 passed` (`pytest`) + `18/18` Playwright keyboard steps** | Proves `SUBMISSION_MODE=1` returns `404` on hidden routes & `count() === 0` in UI DOM (`test_submission_mode.py`, `e2e_keyboard_report.json`). |
+| **Automated Tests & Keyboard E2E** | **`296 passed` (`pytest`) + `18/18` Playwright keyboard steps** | Proves `SUBMISSION_MODE=1` returns `404` on hidden routes & `count() === 0` in UI DOM (`test_submission_mode.py`, `e2e_keyboard_report.json`). |
 
 ---
 
