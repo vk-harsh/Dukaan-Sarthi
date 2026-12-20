@@ -264,6 +264,17 @@ def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     assert r_clr.json()["has_key"] is False
 
 
+def test_obsidian_summary_is_private_and_owner_only(client: TestClient):
+    with patch("main._current_role", return_value="staff"):
+        assert client.get("/api/obsidian/daily").status_code == 403
+    with patch("main._current_role", return_value="owner"):
+        result = client.get("/api/obsidian/daily")
+        assert result.status_code == 200
+        assert set(result.json()) == {
+            "business_date", "todays_sales", "todays_bills_count", "cash_in_galla", "pending_udhaar"
+        }
+
+
 def test_billing_pos_mrp_cap_cgst_sgst_idempotency_and_dashboard(client: TestClient):
     # Load sample dataset so catalog has items
     r_sample = client.post("/api/sample-datasets/load", headers=HEADERS, json={"filename": "general_store_sales.csv"})

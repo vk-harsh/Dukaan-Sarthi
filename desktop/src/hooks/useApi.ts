@@ -81,6 +81,9 @@ export function useApi() {
       data,
       headers: isForm ? undefined : { 'Content-Type': 'application/json' },
     });
+    if (method === 'post' && /^\/api\/(bills|khata|daybook|restore)\b/.test(url)) {
+      window.dispatchEvent(new Event('dukaan:ledger-changed'));
+    }
     return response.data;
   }, [client]);
 

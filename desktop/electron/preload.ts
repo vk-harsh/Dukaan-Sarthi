@@ -3,9 +3,13 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
+import type { SyncAction } from './obsidian';
 
 contextBridge.exposeInMainWorld('dukaanAPI', {
   isElectron: true,
+  obsidianSync: (action: SyncAction) =>
+    ipcRenderer.invoke('obsidian:sync', action, window.sessionStorage.getItem('dukaan_session_id') || ''),
+  exportDailyNote: (summary: unknown) => ipcRenderer.invoke('obsidian:daily', summary),
   openFileDialog: (): Promise<string | null> => ipcRenderer.invoke('dialog:open-file'),
   setOverlayInteractive: (interactive: boolean): void => {
     ipcRenderer.send('overlay:set-interactive', interactive);

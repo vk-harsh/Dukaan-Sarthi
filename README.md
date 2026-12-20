@@ -58,6 +58,16 @@ Full details: [Dukaan_Sarthi_Full_Report.pdf](docs/Dukaan_Sarthi_Full_Report.pdf
 
 ---
 
+## Obsidian daily notes
+
+In the desktop app, open **More → Settings → Obsidian** as the owner. Choose **Auto-sync** and select a private folder inside your vault. Obsidian can be closed. The app remembers that folder for this shop and updates `Dukaan Sarthi YYYY-MM-DD - Live.md` with today's bill count, net sales, expected cash and outstanding Khata balance. Search Obsidian for `tag:#dukaan-sarthi`.
+
+Sync runs on owner startup, after ledger changes and about every 30 seconds while the app is open in owner mode. It updates today's report only. Use **Sync now** before closing if you just made a change. Turning sync off forgets the folder and leaves notes in place. One-time export remains available for separate snapshots.
+
+Write your comments under **Shop notes**. Only the marked totals table is managed. If you edit that table or delete its markers, sync stops updating that note. Rename it to keep your edits, then sync again to create a fresh report. Folder errors are retried automatically.
+
+Sync is one-way. Editing a note never changes the shop database. Customer names and individual transactions are excluded. Anyone with access to the folder can read the totals, including through any vault sync service you enable.
+
 ## Development Setup
 
 ### 1. Backend (Python 3.10+)

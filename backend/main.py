@@ -1337,6 +1337,16 @@ async def daybook_reopen(http_req: Request, payload: Dict[str, Any] = Body(...))
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/obsidian/daily")
+async def obsidian_daily(http_req: Request):
+    _require_owner(http_req)
+    summary = shop_ops.get_dashboard_summary()
+    # Exclude recent activity, customer names and imported datasets.
+    return {key: summary[key] for key in (
+        "business_date", "todays_sales", "todays_bills_count", "cash_in_galla", "pending_udhaar"
+    )}
+
+
 @app.get("/api/dashboard/summary")
 async def dashboard_summary(table: Optional[str] = Query(None)):
     return {

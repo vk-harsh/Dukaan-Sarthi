@@ -1,11 +1,13 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useApi, useAsistent } from '../../hooks/useApi';
+import type { useObsidianSync } from '../../hooks/useObsidianSync';
 import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { PackPicker } from '../../screens/packs/PackPicker';
 import { Button, Card, Input, Notice, pick } from '../../ui/kit';
 import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
 
 interface SettingsScreenProps {
+  obsidian: ReturnType<typeof useObsidianSync>;
   uiLang: UILanguage;
   onChangePin: () => void;
   submissionMode: boolean;
@@ -16,6 +18,7 @@ interface SettingsScreenProps {
 }
 
 export function SettingsScreen({
+  obsidian,
   uiLang,
   onChangePin,
   submissionMode,
@@ -30,6 +33,7 @@ export function SettingsScreen({
         <ShopName uiLang={uiLang} />
         <Backup uiLang={uiLang} />
       </div>
+      {obsidian.available && <Obsidian uiLang={uiLang} sync={obsidian} />}
       <PackPicker uiLang={uiLang} />
       <Card title={pick(uiLang, 'Maalik ka PIN', 'मालिक का PIN')}>
         <p className="mb-3">
@@ -146,6 +150,68 @@ function ShopName({ uiLang }: { uiLang: UILanguage }) {
           <Notice kind={status.kind}>{status.text}</Notice>
         </div>
       )}
+    </Card>
+  );
+}
+
+function Obsidian({ uiLang, sync }: { uiLang: UILanguage; sync: SettingsScreenProps['obsidian'] }) {
+  const { request } = useApi();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'good' | 'error'; text: string } | null>(null);
+  const t = (en: string, hi: string) => pick(uiLang, en, hi);
+  const save = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const summary = await request('get', '/api/obsidian/daily');
+      const name = await window.dukaanAPI!.exportDailyNote(summary);
+      if (name) setStatus({ kind: 'good', text: t('Note ban gaya — ', 'नोट बन गया — ') + name });
+    } catch {
+      setStatus({ kind: 'error', text: t('Owner login aur folder permission check karein.', 'मालिक का लॉगिन और फ़ोल्डर की अनुमति जाँचें।') });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t('Obsidian · Aaj ki report', 'Obsidian · आज की रिपोर्ट')}>
+      <p className="mb-3">{t(
+        'Apne vault mein bills ki ginti, bikri, galla aur udhaar ka naya note banayein. Customer ke naam nahi jaayenge. Synced vault mein report share ho sakti hai.',
+        'अपने वॉल्ट में बिलों की गिनती, बिक्री, गल्ला और उधार का नया नोट बनाएँ। ग्राहक के नाम नहीं जाएँगे। सिंक वाले वॉल्ट में रिपोर्ट साझा हो सकती है।'
+      )}</p>
+      <p className="mb-3 text-sm">
+        {t('Owner mode mein har 30 second mein totals check honge. Apni baatein “Shop notes” mein likhein.',
+          'मालिक मोड में हर 30 सेकंड में हिसाब जाँचा जाएगा। अपनी बातें “Shop notes” में लिखें।')}
+      </p>
+      {sync.status?.folder && (
+        <div className="mb-3 break-all rounded-lg bg-slate-100 p-3 dark:bg-slate-800">
+          <strong>Auto-sync · {t('Chalu', 'चालू')}</strong>
+          <p className="text-sm">{sync.status.folder}</p>
+          {sync.status.checked && <p className="text-sm">
+            {t('Aakhri jaanch', 'आखिरी जाँच')} · {new Date(sync.status.checked).toLocaleTimeString('en-IN')}
+          </p>}
+        </div>
+      )}
+      {sync.status?.error && <Notice kind="error">
+        {sync.status.error === 'conflict'
+          ? t('Live note badla hua hai. Use rename karein, phir sync karein. Purana note surakshit hai.',
+            'लाइव नोट बदला हुआ है। उसका नाम बदलें और फिर सिंक करें। पुराना नोट सुरक्षित है।')
+          : t('Sync nahi hua. Folder aur owner login check karein.', 'सिंक नहीं हुआ। फ़ोल्डर और मालिक का लॉगिन जाँचें।')}
+      </Notice>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button tone="primary" data-testid="obsidian-enable" disabled={busy || sync.busy} onClick={() => void sync.run('enable')}>
+          {sync.status?.folder ? t('Vault badlein', 'वॉल्ट बदलें') : t('Vault chunein aur auto-sync chalu karein', 'वॉल्ट चुनें और ऑटो-सिंक चालू करें')}
+        </Button>
+        {sync.status?.folder && <>
+          <Button disabled={busy || sync.busy} onClick={() => void sync.run('sync')}>{t('Abhi sync karein', 'अभी सिंक करें')}</Button>
+          <Button data-testid="obsidian-disable" disabled={busy || sync.busy} onClick={() => void sync.run('disable')}>
+            {t('Auto-sync band karein', 'ऑटो-सिंक बंद करें')}
+          </Button>
+        </>}
+        <Button disabled={busy || sync.busy} onClick={() => void save()}>
+          {t('Ek baar export karein', 'एक बार एक्सपोर्ट करें')}
+        </Button>
+      </div>
+      {status && <Notice kind={status.kind}>{status.text}</Notice>}
     </Card>
   );
 }

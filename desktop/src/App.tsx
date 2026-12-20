@@ -12,6 +12,7 @@ import { ShopOperations } from './components/ShopOperations';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import { VirtualCursor } from './components/SkydiveOverlay/VirtualCursor';
 import { useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
+import { useObsidianSync } from './hooks/useObsidianSync';
 import { useOverlay } from './hooks/useOverlay';
 import type { UILanguage } from './i18n/strings';
 import { homeOfControl } from './registry/actionRegistry';
@@ -100,6 +101,7 @@ function Shop() {
   const [homeReady, setHomeReady] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
   const [role, setRole] = useState<'owner' | 'staff'>('owner');
+  const obsidian = useObsidianSync(online === true && role === 'owner');
   const [uiLang, setUiLang] = useSaved<UILanguage>('dukaan_sarthi_lang', ['hinglish', 'hi']);
   const [theme, setTheme] = useSaved('dukaan_sarthi_theme', ['light', 'dark']);
   const [textSize, setTextSize] = useSaved('dukaan_sarthi_text', ['normal', 'large']);
@@ -356,6 +358,7 @@ function Shop() {
       case 'settings':
         return (
           <SettingsScreen
+            obsidian={obsidian}
             uiLang={uiLang}
             onChangePin={() => setPinFor('change')}
             submissionMode={submissionMode}

@@ -11,6 +11,7 @@ import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shel
 import { ChildProcess, spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
+import { NoteConflict, saveSyncFolder, syncDailyNote, syncFolder, writeDailyNote, type SyncAction, type SyncStatus } from './obsidian';
 import http from 'http';
 import net from 'net';
 import path from 'path';
@@ -258,7 +259,67 @@ function broadcastTakeover(reason: TakeoverReason): void {
   req.end();
 }
 
+async function runSync(action: SyncAction, sessionId: string): Promise<SyncStatus | null> {
+  const settings = path.join(shopDataDir(), 'obsidian-sync.json');
+  let folder: string | null = null;
+  if (action === 'sync') {
+    folder = await syncFolder(settings);
+    if (!folder) return { folder: null };
+  }
+  let chosen: string | undefined;
+  if (action === 'enable' && mainWindow) {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Enable automatic daily reports in this Obsidian folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    chosen = result.filePaths[0];
+  }
+  // Only the backend can authorize the current owner. Never persist a session or accept a path from the renderer.
+  const res = await fetch(`http://127.0.0.1:${BACKEND_PORT}/api/obsidian/daily`, {
+    headers: { 'X-Dukaan-Token': LAUNCH_TOKEN, 'X-Dukaan-Session': sessionId },
+    signal: AbortSignal.timeout(10000), redirect: 'error',
+  });
+  if (!res.ok) throw new Error('Owner session required');
+  if (action === 'disable') {
+    await saveSyncFolder(settings, null);
+    return { folder: null };
+  }
+  if (chosen) {
+    await saveSyncFolder(settings, chosen);
+    folder = chosen;
+  }
+  if (!folder) throw new Error('No vault configured');
+  try {
+    await syncDailyNote(folder, await res.json());
+    return { folder, checked: Date.now() };
+  } catch (error) {
+    return { folder, error: error instanceof NoteConflict ? 'conflict' : 'unavailable' };
+  }
+}
+
 function registerIPC(): void {
+  // Serialize periodic checks, transaction refreshes and folder changes.
+  let pending = Promise.resolve();
+  ipcMain.handle('obsidian:sync', (event, action: SyncAction, sessionId: string) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || !['enable', 'disable', 'sync'].includes(action)) {
+      throw new Error('Invalid sync request');
+    }
+    const task = pending.then(() => runSync(action, sessionId));
+    pending = task.then(() => undefined, () => undefined);
+    return task;
+  });
+
+  ipcMain.handle('obsidian:daily', async (event, summary) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Main window required');
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select an Obsidian vault or notes folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    return writeDailyNote(result.filePaths[0], summary);
+  });
+
   ipcMain.handle('dialog:open-file', async () => {
     if (!mainWindow) return null;
     const res = await dialog.showOpenDialog(mainWindow, {
