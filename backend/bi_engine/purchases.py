@@ -87,7 +87,13 @@ class PurchaseService:
         return int(cur.lastrowid)
 
     def pay_supplier(
-        self, supplier_id: int, amount: float, mode: str = "cash", note: str = "", confirmed: bool = False
+        self,
+        supplier_id: int,
+        amount: float,
+        mode: str = "cash",
+        note: str = "",
+        confirmed: bool = False,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         if not confirmed:
             raise ValueError("Supplier payment requires confirmation (confirmed=True).")
@@ -96,13 +102,17 @@ class PurchaseService:
         amt = to_paise(amount)
         if amt <= 0:
             raise ValueError("Amount must be greater than 0.")
+        note = str(note or "").strip()[:200]
+        ref = f"payment:{idempotency_key}" if idempotency_key else ""
         with self.op_store.transaction() as conn:
             sup = self._resolve_supplier(supplier_id, "")
-            lid = self._post_ledger(int(sup["id"]), "payment", -amt, note=str(note or "").strip()[:200])
-            self.shop_ops.post_daybook(
-                "out", amt, mode, "supplier_payment", str(sup["name"]), str(note or "").strip()[:200], "supplier_payment", str(lid)
-            )
-            self.op_store.audit("SUPPLIER_PAY", {"supplier_id": int(sup["id"]), "amount_paise": amt}, lid)
+            replay = ref and conn.execute(
+                "SELECT 1 FROM supplier_ledger WHERE supplier_id = ? AND source_ref = ?", (int(sup["id"]), ref)
+            ).fetchone()
+            if not replay:
+                lid = self._post_ledger(int(sup["id"]), "payment", -amt, ref, note)
+                self.shop_ops.post_daybook("out", amt, mode, "supplier_payment", str(sup["name"]), note, "supplier_payment", str(lid))
+                self.op_store.audit("SUPPLIER_PAY", {"supplier_id": int(sup["id"]), "amount_paise": amt}, lid)
             bal = conn.execute("SELECT SUM(amount_paise) FROM supplier_ledger WHERE supplier_id = ?", (int(sup["id"]),)).fetchone()[0]
         return {"paid": True, "supplier_id": int(sup["id"]), "balance_due": paise_to_rupees(bal)}
 
