@@ -4,6 +4,7 @@ export type SarthiActionRisk = 'safe_read_nav' | 'write_confirm';
 export type SarthiDomId =
   | 'nav.dashboard'
   | 'nav.billing'
+  | 'nav.maal'
   | 'nav.khata'
   | 'nav.data_sources'
   | 'nav.insights'
@@ -68,16 +69,24 @@ function clickElement(el: HTMLElement, payload?: Record<string, unknown>): void 
 export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
   'nav.dashboard': {
     id: 'nav.dashboard',
-    label: 'Open Dashboard',
-    hinglishLabel: 'Dashboard kholein',
+    label: 'Open Home',
+    hinglishLabel: 'Home kholein',
     allowedRoles: ['owner', 'staff'],
     risk: 'safe_read_nav',
     execute: (el, payload) => clickElement(el, payload),
   },
   'nav.billing': {
     id: 'nav.billing',
-    label: 'Open Billing POS',
-    hinglishLabel: 'Billing counter kholein',
+    label: 'Open Billing',
+    hinglishLabel: 'Bill kholein',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: (el, payload) => clickElement(el, payload),
+  },
+  'nav.maal': {
+    id: 'nav.maal',
+    label: 'Open Maal',
+    hinglishLabel: 'Maal kholein',
     allowedRoles: ['owner', 'staff'],
     risk: 'safe_read_nav',
     execute: (el, payload) => clickElement(el, payload),
@@ -100,8 +109,8 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
   },
   'nav.insights': {
     id: 'nav.insights',
-    label: 'Open Insights & Charts',
-    hinglishLabel: 'Insights aur Charts kholein',
+    label: 'Open Hisaab',
+    hinglishLabel: 'Hisaab kholein',
     allowedRoles: ['owner', 'staff'],
     risk: 'safe_read_nav',
     execute: (el, payload) => clickElement(el, payload),
@@ -221,19 +230,9 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
     hinglishLabel: 'Yahan apna sawaal poochein',
     allowedRoles: ['owner', 'staff'],
     risk: 'safe_read_nav',
-    prefill: (el, payload) => {
+    execute: (el) => {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
       el.focus();
-      if (payload && typeof payload.text === 'string') {
-        dispatchSarthiEvent('sarthi:fill-ask', { text: payload.text });
-      }
-    },
-    execute: (el, payload) => {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      el.focus();
-      if (payload && typeof payload.text === 'string') {
-        dispatchSarthiEvent('sarthi:fill-ask', { text: payload.text, submit: Boolean(payload.submit) });
-      }
     },
   },
   'form.khata_add': {
@@ -326,8 +325,18 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
   },
 };
 
+/** The control, or null when it is absent or inside a closed menu or panel. */
 export function findSarthiElement(targetId: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-sarthi-id="${CSS.escape(targetId)}"]`);
+  const el = document.querySelector<HTMLElement>(`[data-sarthi-id="${CSS.escape(targetId)}"]`);
+  return el && el.getClientRects().length > 0 ? el : null;
+}
+
+/** Controls that live in the "Aur" menu, the assistant panel, or the detailed view of Hisaab. */
+export function homeOfControl(targetId: string): 'more' | 'assistant' | 'analysis' | null {
+  if (/^(nav\.(data_sources|settings|help)|role\.|lang\.)/.test(targetId)) return 'more';
+  if (targetId.startsWith('mode.')) return 'assistant';
+  if (targetId.startsWith('btn.export_') || targetId === 'input.ask_business') return 'analysis';
+  return null;
 }
 
 export function isRoleAllowedForAction(

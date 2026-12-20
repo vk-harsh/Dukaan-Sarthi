@@ -1,0 +1,399 @@
+import { useRef, useState } from 'react';
+import { useAsistent } from '../../hooks/useApi';
+import type { useOverlay } from '../../hooks/useOverlay';
+import type { UILanguage } from '../../i18n/strings';
+import {
+  SARTHI_ACTION_REGISTRY,
+  type SarthiActionStep,
+  type SarthiDomId,
+  type SarthiRole,
+  findSarthiElement,
+  isRoleAllowedForAction,
+} from '../../registry/actionRegistry';
+import { isValidAgentId } from '../../registry/semanticIds';
+import { pick } from '../../ui/kit';
+import { type Answer, type Analysis, withoutCostFields } from '../Dashboard/useAnalysis';
+import type { VirtualCursorState } from '../SkydiveOverlay/VirtualCursor';
+import type { ChatMessage, CopilotMode } from './AsistentPanel';
+
+const IDLE: Omit<VirtualCursorState, 'mode'> = {
+  active: false,
+  phase: 'idle',
+  targetId: null,
+  targetRect: null,
+  label: '',
+  hinglishLabel: '',
+};
+const REVEAL_STEP_MS = 50;
+const REVEAL_TRIES = 40;
+
+function rectOf(el: HTMLElement) {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  return { left, top, width, height };
+}
+
+interface SarthiOptions {
+  mode: CopilotMode;
+  role: SarthiRole;
+  uiLang: UILanguage;
+  analysis: Analysis;
+  overlay: ReturnType<typeof useOverlay>;
+  /** Open the menu or panel that holds this control. False when it is simply not on this screen. */
+  reveal: (targetId: string) => boolean;
+  onPlanEnd: () => void;
+  onReply: () => void;
+  onFallback: (reason: string) => void;
+  openHome: () => void;
+  openKhata: () => void;
+  openQuestions: () => void;
+}
+
+/** Turns a typed or spoken sentence into a guided, confirmed or automatic action on the screen. */
+export function useSarthi({
+  mode,
+  role,
+  uiLang,
+  analysis,
+  overlay,
+  reveal,
+  onPlanEnd,
+  onReply,
+  onFallback,
+  openHome,
+  openKhata,
+  openQuestions,
+}: SarthiOptions) {
+  const api = useAsistent();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [cursor, setCursor] = useState<VirtualCursorState>({ ...IDLE, mode: 'guide' });
+  const plan = useRef<{ steps: SarthiActionStep[]; index: number; downgradedFromAuto: boolean }>({
+    steps: [],
+    index: 0,
+    downgradedFromAuto: false,
+  });
+  const phase = useRef<VirtualCursorState['phase']>('idle');
+  phase.current = cursor.phase;
+
+  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+
+  const add = (sender: ChatMessage['sender'], text: string) => {
+    setMessages((prev) => [...prev, { id: `${sender}-${Date.now()}-${prev.length}`, sender, text }]);
+    onReply();
+  };
+  const reply = (text: string) => add('asistent', text);
+
+  const resetCursor = () => {
+    plan.current = { steps: [], index: 0, downgradedFromAuto: false };
+    setCursor({ ...IDLE, mode });
+    onPlanEnd();
+  };
+
+  const launchStep = (steps: SarthiActionStep[], idx: number, tries = 0) => {
+    if (idx >= steps.length) {
+      resetCursor();
+      return;
+    }
+    const step = steps[idx];
+    if (!isRoleAllowedForAction(step.target_id, role, step.allowed_roles)) {
+      resetCursor();
+      reply(t(`"${step.label}" sirf maalik kar sakte hain.`, `"${step.label}" सिर्फ़ मालिक कर सकते हैं।`));
+      return;
+    }
+
+    // If this is step 0 of a multi-step pre-fill write (e.g. open nav.billing -> form.khata_add)
+    // in Approve or Auto mode, navigate safely first so the target form mounts in the DOM.
+    const nextStep = steps[idx + 1];
+    if (
+      (mode === 'approve' || mode === 'handsfree') &&
+      step.risk === 'safe_read_nav' &&
+      nextStep &&
+      nextStep.risk === 'write_confirm'
+    ) {
+      const navEl = findSarthiElement(step.target_id);
+      if (navEl) {
+        SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(navEl, step.payload);
+      }
+      window.setTimeout(() => launchStep(steps, idx + 1), 90);
+      return;
+    }
+
+    const el = findSarthiElement(step.target_id);
+    if (!el) {
+      if (tries === 0 ? reveal(step.target_id) : tries < REVEAL_TRIES) {
+        window.setTimeout(() => launchStep(steps, idx, tries + 1), REVEAL_STEP_MS);
+        return;
+      }
+      resetCursor();
+      reply(
+        t(
+          `"${step.hinglish_label}" abhi screen par nahi hai. Pehle sahi screen kholein.`,
+          `"${step.hinglish_label}" अभी स्क्रीन पर नहीं है। पहले सही स्क्रीन खोलें।`
+        )
+      );
+      return;
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    const downgraded = mode === 'handsfree' && step.risk === 'write_confirm';
+    if (mode === 'approve' || downgraded) {
+      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.prefill?.(el, step.payload);
+    }
+
+    plan.current = { steps, index: idx, downgradedFromAuto: downgraded };
+    setCursor({
+      active: true,
+      phase: 'animating',
+      mode,
+      downgradedFromAuto: downgraded,
+      targetId: step.target_id,
+      targetRect: rectOf(el),
+      label: step.label,
+      hinglishLabel: step.hinglish_label,
+      step,
+    });
+  };
+
+  const continueAfter = (steps: SarthiActionStep[], index: number, delayMs: number) => {
+    if (index + 1 < steps.length) window.setTimeout(() => launchStep(steps, index + 1), delayMs);
+    else resetCursor();
+  };
+
+  const onCursorArrived = () => {
+    const { steps, index, downgradedFromAuto } = plan.current;
+    const step = steps[index];
+    const el = step && findSarthiElement(step.target_id);
+    if (!el) {
+      resetCursor();
+      return;
+    }
+
+    if (mode === 'guide') {
+      // Guide Mode: highlight with Hinglish tooltip ONLY — NEVER click or submit
+      setCursor((prev) => ({ ...prev, phase: 'guiding' }));
+      reply(t(`"${step.hinglish_label}": yahan khud dabaiye.`, `"${step.hinglish_label}": यहाँ खुद दबाइए।`));
+      return;
+    }
+
+    if (mode === 'approve' || step.risk === 'write_confirm' || downgradedFromAuto) {
+      // Approve Mode (or Auto->Approve safety downgrade on writes): wait for Confirm [Enter] / Cancel [Esc]
+      setCursor((prev) => ({ ...prev, phase: 'waiting_approval' }));
+      return;
+    }
+
+    // Auto Mode + safe_read_nav: execute safe click / scroll / export / navigation automatically
+    SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+    reply(t(`Ho gaya: ${step.hinglish_label}`, `हो गया: ${step.hinglish_label}`));
+    continueAfter(steps, index, 120);
+  };
+
+  const confirm = () => {
+    const { steps, index } = plan.current;
+    const step = steps[index];
+    if (!step) {
+      resetCursor();
+      return;
+    }
+    const el = findSarthiElement(step.target_id);
+    if (el) {
+      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+      reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`));
+    }
+    continueAfter(steps, index, 100);
+  };
+
+  const cancel = () => {
+    resetCursor();
+    reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।'));
+  };
+
+  const kill = () => {
+    resetCursor();
+    reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।'));
+  };
+
+  /** Opening or closing a panel moves the controls, so the highlight must follow its target. */
+  const realignCursor = () =>
+    setCursor((prev) => {
+      const el = prev.active && prev.targetId ? findSarthiElement(prev.targetId) : null;
+      return el ? { ...prev, targetRect: rectOf(el) } : prev;
+    });
+
+  const describeAnswer = (q: string, answer: Answer | null): string => {
+    if (!answer || answer.rows.length === 0) return t(`"${q}" ka koi record nahi mila.`, `"${q}" का कोई रिकॉर्ड नहीं मिला।`);
+    const lines = answer.rows.slice(0, 5).map((full, i) => {
+      const row = role === 'staff' ? withoutCostFields(full) : full;
+      const keys = Object.keys(row);
+      const labelKey =
+        keys.find((k) => /product_name|product|item|customer_name|customer|category|month|slab/i.test(k)) ||
+        keys.find((k) => typeof row[k] === 'string') ||
+        keys[0];
+      const valKey =
+        keys.find((k) => /^(total_sales|total_amount|sales|revenue|due_amount)$/i.test(k)) ||
+        keys.find((k) => /^(units_sold|quantity|current_stock|unit_price)$/i.test(k));
+      const label = labelKey ? String(row[labelKey] ?? '—') : '—';
+      if (!valKey || row[valKey] === undefined || row[valKey] === null) return `${i + 1}. ${label}`;
+      return `${i + 1}. ${label} (${/sales|amount|revenue|price/i.test(valKey) ? '₹' : ''}${row[valKey]})`;
+    });
+    return lines.join('\n');
+  };
+
+  const answerQuestion = async (q: string) => {
+    openQuestions();
+    analysis.setQuestion(q);
+    reply(describeAnswer(q, await analysis.runQuestion(q)));
+  };
+
+  /** True when the sentence was understood and dealt with. */
+  const runSentence = async (text: string): Promise<boolean> => {
+    try {
+      const routed = await api.routeIntent(text);
+      const { fallback_to_local, fallback_reason } = routed as { fallback_to_local?: boolean; fallback_reason?: string };
+      if (fallback_to_local) {
+        onFallback(fallback_reason || t('Gemini nahi mila, isi computer se jawab diya.', 'Gemini नहीं मिला, इसी कंप्यूटर से जवाब दिया।'));
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'confirm_pending') {
+        if (phase.current === 'waiting_approval' && plan.current.steps.length > 0) confirm();
+        else reply(t('Abhi haan karne ke liye kuch baaki nahi hai.', 'अभी हाँ करने के लिए कुछ बाकी नहीं है।'));
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'cancel_pending') {
+        if (phase.current !== 'idle') cancel();
+        else reply(t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।'));
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'update_khata_draft' && routed.patch) {
+        openKhata();
+        const p = routed.patch;
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('sarthi:khata-patch', { detail: p }));
+        }, 40);
+        const parts: string[] = [];
+        if (p.customer) parts.push(p.customer);
+        if (p.amount) parts.push(`₹${p.amount}`);
+        if (p.entry_type) parts.push(p.entry_type === 'credit' ? t('Jama (lena)', 'जमा (लेना)') : t('Udhaar (dena)', 'उधार (देना)'));
+        if (p.note) parts.push(p.note);
+        if (p.replace_from && p.replace_to) parts.push(`${p.replace_from} → ${p.replace_to}`);
+        reply(
+          t(
+            `Khata badal diya: ${parts.join(' · ')}. Save karne ke liye "confirm kar do" bolein ya Enter dabayein.`,
+            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए "confirm kar do" बोलें या Enter दबाएँ।`
+          )
+        );
+        return true;
+      }
+      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'wake_greeting') {
+        reply(t('Haan ji, boliye. Kya karna hai?', 'हाँ जी, बोलिए। क्या करना है?'));
+        return true;
+      }
+      if (routed.ui_plan && routed.ui_plan.length > 0 && (routed.intent_type === 'CONTROL' || routed.intent_type === 'WRITE')) {
+        launchStep(routed.ui_plan as SarthiActionStep[], 0);
+        return true;
+      }
+      if (routed.intent_type === 'READ') {
+        if (analysis.tables.length === 0) {
+          reply(
+            t(
+              'Abhi koi data nahi hai. Pehle bill banaiye, ya "Aur" mein se file laaiye.',
+              'अभी कोई डेटा नहीं है। पहले बिल बनाइए, या "और" में से फ़ाइल लाइए।'
+            )
+          );
+          return true;
+        }
+        await answerQuestion(routed.clean_text || text);
+        return true;
+      }
+      return false;
+    } catch (err) {
+      if (err instanceof Error && /owner permission required|403/i.test(err.message)) {
+        reply(t('Yeh sirf maalik kar sakte hain.', 'यह सिर्फ़ मालिक कर सकते हैं।'));
+        return true;
+      }
+      return false;
+    }
+  };
+
+  const notUnderstood = (text: string) =>
+    reply(
+      t(
+        `"${text}" samajh nahi aaya. Aise bolein: "billing kholo", "sabse zyada kya bika", "Sharma ji ke 500 udhaar likh do".`,
+        `"${text}" समझ नहीं आया। ऐसे बोलें: "billing kholo", "sabse zyada kya bika", "Sharma ji ke 500 udhaar likh do"।`
+      )
+    );
+
+  const send = async (message: string) => {
+    add('user', message);
+    if (await runSentence(message)) return;
+    try {
+      const res = await api.chat(message);
+      const action = String(res.result?.action || '');
+      const params = (res.result?.params as Record<string, unknown> | undefined) || {};
+
+      if (action === 'in_app_query' && analysis.tables.length > 0) {
+        await answerQuestion(String(params.question || message));
+        return;
+      }
+      if (action === 'in_app_guide' && isValidAgentId(String(params.target_agent_id))) {
+        const shown = overlay.showSpotlight(
+          String(params.target_agent_id) as Parameters<typeof overlay.showSpotlight>[0],
+          'Sarthi',
+          String(params.instruction || message),
+          'circle'
+        );
+        if (shown) {
+          reply(t('Screen par dekhiye, wahan gola bana diya hai.', 'स्क्रीन पर देखिए, वहाँ गोला बना दिया है।'));
+          return;
+        }
+      } else if (action === 'in_app_export') {
+        const cmd = String(params.command || '');
+        await analysis.exportRows(cmd.includes('pdf') ? 'pdf' : cmd.includes('excel') ? 'xlsx' : 'csv');
+        return;
+      }
+      notUnderstood(message);
+    } catch (err) {
+      reply(err instanceof Error ? err.message : t('Sarthi se jawab nahi mila.', 'सारथी से जवाब नहीं मिला।'));
+    }
+  };
+
+  const hear = async (audioBase64: string, language: 'auto' | 'en' | 'hi') => {
+    try {
+      const res = await api.voice(audioBase64, language);
+      if (!res.transcript) {
+        reply(t('Awaaz sunayi nahi di. Mic ke paas saaf bolein.', 'आवाज़ सुनाई नहीं दी। माइक के पास साफ़ बोलें।'));
+        return;
+      }
+      add('user', res.transcript);
+      if (res.fast_path_action) {
+        if (res.fast_path_action === 'export pdf') await analysis.exportRows('pdf');
+        else if (res.fast_path_action === 'export excel') await analysis.exportRows('xlsx');
+        else if (res.fast_path_action === 'export csv') await analysis.exportRows('csv');
+        else if (res.fast_path_action === 'refresh') await analysis.refreshTables();
+        else if (res.fast_path_action === 'home') openHome();
+        else if (res.fast_path_action === 'samjhao') await analysis.explain();
+        reply(t('Ho gaya.', 'हो गया।'));
+      } else if (!(await runSentence(res.transcript))) {
+        notUnderstood(res.transcript);
+      }
+    } catch (err) {
+      reply(err instanceof Error ? err.message : t('Awaaz samajh nahi aayi.', 'आवाज़ समझ नहीं आई।'));
+    }
+  };
+
+  const hearWakeCommand = async (command: string) => {
+    add('user', command);
+    if (!(await runSentence(command))) notUnderstood(command);
+  };
+
+  return {
+    messages,
+    clearMessages: () => setMessages([]),
+    cursor,
+    realignCursor,
+    onCursorArrived,
+    confirm,
+    cancel,
+    kill,
+    send,
+    hear,
+    hearWakeCommand,
+  };
+}
