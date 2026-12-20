@@ -23,6 +23,7 @@ type Message = { kind: 'good' | 'info' | 'warning' | 'error'; text: string };
 
 const TEXT_BOX = 'input:not([type="checkbox"]), textarea, select';
 
+// Shop prices and MRP normally include GST, so that is the default until the shop says otherwise.
 const GST_INCLUSIVE_KEY = 'dukaan_sarthi_gst_inclusive';
 const newBillKey = () => `bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -33,7 +34,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
 
   const [lines, setLines] = useState<CartLine[]>([]);
   const [payment, setPayment] = useState<PaymentState>(NEW_PAYMENT);
-  const [gstInclusive, setGstInclusive] = useState(() => localStorage.getItem(GST_INCLUSIVE_KEY) === '1');
+  const [gstInclusive, setGstInclusive] = useState(() => localStorage.getItem(GST_INCLUSIVE_KEY) !== '0');
   const [messages, setMessages] = useState<Message[]>([]);
   const [justAdded, setJustAdded] = useState('');
   const [lastInvoice, setLastInvoice] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const findProblem = (): string | null => {
     if (lines.length === 0) return pick(uiLang, 'Pehle bill mein maal jodein.', 'पहले बिल में माल जोड़ें।');
     for (const line of lines) {
-      const problem = lineProblem(line, lines, uiLang);
+      const problem = lineProblem(line, lines, gstInclusive, uiLang);
       if (problem) return `${line.product_name}: ${problem}`;
     }
     if (money.extra > 0 && payment.mode !== 'cash') {

@@ -190,6 +190,7 @@ export interface BillCommitRequest {
     mrp?: number | null;
     gst_rate?: number;
     discount_pct?: number;
+    attributes?: Record<string, unknown>;
   }>;
   payment_mode: PaymentMode;
   amount_paid?: number;

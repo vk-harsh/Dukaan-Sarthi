@@ -32,7 +32,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
     <ul onKeyDown={onKeyDown} className="divide-y divide-slate-200 dark:divide-slate-700">
       {lines.map((line) => {
         const total = lineTotals(toMoneyLine(line), gstInclusive).total;
-        const problem = lineProblem(line, lines, uiLang);
+        const problem = lineProblem(line, lines, gstInclusive, uiLang);
         const notes = [...(problem ? [problem] : []), ...lineWarnings(line, uiLang)];
         return (
           <li key={line.id} data-sarthi-id="billing.line" className="py-3 first:pt-0">

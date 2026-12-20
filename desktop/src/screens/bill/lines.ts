@@ -97,11 +97,20 @@ function imeiLooksWrong(serial: string): boolean {
 }
 
 /** Why this line cannot be saved yet, or null. */
-export function lineProblem(line: CartLine, lines: CartLine[], lang: UILanguage): string | null {
+export function lineProblem(line: CartLine, lines: CartLine[], gstInclusive: boolean, lang: UILanguage): string | null {
   if (num(line.quantity) <= 0) return pick(lang, 'Kitna dena hai, likhein.', 'कितना देना है, लिखें।');
   if (num(line.rate) <= 0) return pick(lang, 'Rate bharein.', 'रेट भरें।');
   if (line.mrp !== null && num(line.rate) > line.mrp) {
     return pick(lang, `Rate MRP ${rupees(line.mrp)} se zyada hai.`, `रेट MRP ${rupees(line.mrp)} से ज़्यादा है।`);
+  }
+  // MRP includes all taxes. The server refuses the same thing.
+  const withGst = num(line.rate) * (1 - num(line.discount) / 100) * (1 + line.gst_rate / 100);
+  if (!gstInclusive && line.mrp !== null && withGst > line.mrp + 0.01) {
+    return pick(
+      lang,
+      `GST jodkar ${rupees(withGst)} hota hai, MRP ${rupees(line.mrp)} se zyada.`,
+      `GST जोड़कर ${rupees(withGst)} होता है, MRP ${rupees(line.mrp)} से ज़्यादा।`
+    );
   }
   if (num(line.discount) > 100) return pick(lang, 'Chhoot 100% se zyada hai.', 'छूट 100% से ज़्यादा है।');
   const serial = serialOf(line);

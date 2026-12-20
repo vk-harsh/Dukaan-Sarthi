@@ -52,7 +52,7 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 | `POST /api/products/import` `{table_name, include_stock}` | owner | `created, skipped_existing, errors` |
 | `GET /api/stock/status` | all | `StockStatus` |
 | `GET` / `POST /api/suppliers` | owner | `suppliers: Supplier[]` / `supplier: {id, name}` |
-| `POST /api/suppliers/{id}/payments` `{amount, payment_mode, note, confirmed}` | owner | `paid, supplier_id, balance_due` |
+| `POST /api/suppliers/{id}/payments` `{amount, payment_mode, note, confirmed, idempotency_key}` | owner | `paid, supplier_id, balance_due` |
 | `GET /api/purchases`, `GET /api/purchases/{id}` | owner | `purchases` / `purchase: Purchase` |
 | `POST /api/purchases` | owner | `purchase: Purchase` + `new_products, idempotent_replay` |
 | `POST /api/purchases/{id}/cancel` `{reason}` | owner | `cancelled, id` |

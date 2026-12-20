@@ -25,6 +25,7 @@ const product = (body) => call('POST', '/api/products', body);
 await product({ product_name: 'Amul Butter 500g', unit_price: 280, cost_price: 250, mrp: 285, opening_stock: 10, barcode: '8901262010016' });
 await product({ product_name: 'Cotton Kurta M', unit_price: 650, opening_stock: 3 });
 await product({ product_name: 'Chini', unit_price: 45.55, opening_stock: 50, unit: 'kg', gst_rate: 5 });
+await product({ product_name: 'Cold Cream', unit_price: 100, mrp: 100, opening_stock: 5, gst_rate: 18 });
 await product({ product_name: 'Redmi Phone', unit_price: 9999, opening_stock: 5, gst_rate: 18 });
 
 const bills = async () => (await call('GET', '/api/bills')).bills;
@@ -93,7 +94,7 @@ try {
   await typeAndEnter('butter');
   await typeAndEnter('8901262010016');
   await typeAndEnter('0.25 chini');
-  check('name, barcode and loose quantity', (await total()) === 571.96, await total());
+  check('name, barcode and loose quantity', (await total()) === 571.39, await total());
   check('barcode raised the quantity', (await field('billing.line_quantity').first().inputValue()) === '2');
   await shot('billing_1280');
   let bill = await save('keyboard bill');
@@ -113,6 +114,9 @@ try {
   await save('discount with GST inside the rate');
   await typeAndEnter('chini');
   await field('billing.gst_inclusive').uncheck();
+  await typeAndEnter('cold cream');
+  check('GST on top of MRP is refused', (await pos.innerText()).includes('GST jodkar ₹118'));
+  await page.getByRole('button', { name: 'Cold Cream hatayein' }).click();
 
   // ---- a scan while a button has focus still lands in the search
   await page.getByRole('button', { name: 'Chini ek aur' }).click();
