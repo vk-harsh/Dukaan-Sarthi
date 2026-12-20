@@ -91,6 +91,18 @@ class ReasonIn(BaseModel):
     reason: str
 
 
+class CustomerPatch(BaseModel):
+    name: Optional[str] = None
+    mobile: Optional[str] = None
+    address: Optional[str] = None
+    note: Optional[str] = None
+
+
+class OpeningIn(BaseModel):
+    opening_balance: float
+    business_date: Optional[str] = None
+
+
 def _import_columns(columns: List[str]) -> Dict[str, Optional[str]]:
     """Match an imported file's column names to product fields."""
     have = {c.lower(): c for c in columns}
@@ -294,5 +306,24 @@ def create_core_router(
     @router.get("/api/khata/balances")
     async def khata_balances():
         return {"success": True, "balances": services().shop_ops.khata_balances()}
+
+    @router.get("/api/khata/account")
+    async def khata_account(customer: str):
+        return run(lambda: services().shop_ops.khata_account(customer))
+
+    @router.patch("/api/customers/{customer_id}")
+    async def customers_update(customer_id: int, req: Request, body: CustomerPatch):
+        require_owner(req)
+        return run(lambda: {"customer": services().shop_ops.update_customer(customer_id, body.model_dump(exclude_unset=True))})
+
+    # ---- daybook
+    @router.get("/api/daybook/status")
+    async def daybook_status(business_date: Optional[str] = None):
+        return run(lambda: services().shop_ops.daybook_status(business_date))
+
+    @router.post("/api/daybook/opening")
+    async def daybook_opening(req: Request, body: OpeningIn):
+        require_owner(req)
+        return run(lambda: services().shop_ops.set_opening(body.opening_balance, body.business_date))
 
     return router

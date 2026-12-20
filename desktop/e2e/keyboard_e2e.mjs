@@ -155,7 +155,7 @@ async function run() {
 
     // Keyboard shortcut Alt+2 -> Customers -> fill via Tab + typing -> Save Customer
     await page.keyboard.press('Alt+2');
-    await page.waitForSelector('text=Customer Master', { timeout: 8000 });
+    await page.waitForSelector('text=Naya grahak', { timeout: 8000 });
     const custNameInput = page.locator('input[placeholder="Customer Name"]');
     await tabFromTopAndActivate(page, custNameInput, 'focus');
     await page.keyboard.type('Kiran Keyboard');
@@ -168,13 +168,14 @@ async function run() {
 
     // Keyboard shortcut Alt+3 -> Daybook -> add expense entry via Tab + Enter
     await page.keyboard.press('Alt+3');
-    await page.waitForSelector('text=Roznamcha / Cash Daybook', { timeout: 8000 });
+    await page.waitForSelector('text=Galle mein', { timeout: 8000 });
+    await page.getByTestId("cash-amount").fill("100");
     const dayNoteInput = page.locator('input[placeholder*="Note"]');
     await tabFromTopAndActivate(page, dayNoteInput, 'focus');
     await page.keyboard.type('Chai expense keyboard test');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await page.waitForSelector('text=Daybook entry added.', { timeout: 8000 });
+    await page.waitForSelector('text=Roznamcha likh diya', { timeout: 8000 });
     results.push({ step: 'keyboard_add_daybook_entry', passed: true });
 
     // 3. Setup Assistant screenshot via keyboard nav (wait for real probe completion!)

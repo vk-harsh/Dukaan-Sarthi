@@ -8,7 +8,7 @@ import { HelpScreen } from './components/Shell/HelpScreen';
 import { PinDialog, type PinPurpose, type RoleSession } from './components/Shell/PinDialog';
 import { type NavView, Sidebar } from './components/Shell/Sidebar';
 import { useOverlayEvents } from './components/Shell/useOverlayEvents';
-import { ShopOperations } from './components/ShopOperations';
+import { KhataScreen } from './screens/khata/KhataScreen';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import { VirtualCursor } from './components/SkydiveOverlay/VirtualCursor';
 import { useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
@@ -329,15 +329,7 @@ function Shop() {
         return <MaalScreen role={role} uiLang={uiLang} focus={maalFocus} />;
       case 'shop':
         return (
-          <ShopOperations
-            activeTable={analysis.selectedTable}
-            submissionMode={submissionMode}
-            onNavigateScreen={(next) => {
-              if (next === 'dashboard' || next === 'billing' || next === 'data' || next === 'settings' || next === 'insights') {
-                openView(next);
-              }
-            }}
-          />
+          <KhataScreen owner={role === 'owner'} uiLang={uiLang} billing={() => openView('billing')} />
         );
       case 'insights':
         return (

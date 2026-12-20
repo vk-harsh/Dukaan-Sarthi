@@ -29,12 +29,14 @@ Each row is one transaction: all of it is saved, or none of it.
 | Purchase | up, average cost updated | – | paid part out | unpaid part |
 | Cancel a purchase | back down | – | – | reduced; paid money becomes an advance |
 | Supplier payment | – | – | money out | reduced |
+| Customer pays udhaar (`POST /api/daybook/entry`, `category: udhaar_received`, `party_name`) | – | reduced | money in | – |
 
 Screens must not post the khata or daybook entry themselves after saving a bill. That would count it twice.
 
 - Udhaar needs a real customer name; "Walk-in" is refused.
 - Selling more than the recorded stock is allowed and returns `stock_warnings`. The counter never stops.
-- After the day is closed, new bills go to the next day's `business_date`.
+- After the day is closed, new bills and udhaar payments go to the next day's `business_date`. Other daybook entries are refused.
+- Khata entries belong together by customer name (ignoring case and outer spaces). A customer's name can change only before the first entry.
 - Sales figures are net: a bill counts as `total - returned`. In SQL, `bills.total_paise - bills.returned_paise`.
 - `undo` in khata refuses entries that belong to a bill. Cancel the bill instead.
 - MRP on the product always wins over an `mrp` sent in the request.
@@ -57,6 +59,16 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 | `POST /api/purchases` | owner | `purchase: Purchase` + `new_products, idempotent_replay` |
 | `POST /api/purchases/{id}/cancel` `{reason}` | owner | `cancelled, id` |
 | `GET /api/khata/balances` | all | `balances: KhataBalance[]` |
+| `GET /api/khata/account?customer=` (an unknown name gives an empty account) | all | `KhataAccount` |
+| `GET` / `POST /api/customers` `{name, mobile, address?, note?, confirmed}` | all | `customers: Customer[]` / `Customer` |
+| `PATCH /api/customers/{id}` (only the changed fields) | owner | `customer: Customer` |
+| `DELETE /api/customers/{id}` (hides the contact; khata stays) | owner | `deleted, id` |
+| `POST /api/daybook/entry` `{direction, amount, mode, category, party_name?, note?, confirmed, idempotency_key?}` | all | the entry + `khata_entry_id, idempotent_replay` |
+| `GET /api/daybook/summary?business_date=&opening_balance=` | all | `Daybook` |
+| `GET /api/daybook/status?business_date=` | all | `DaybookStatus` |
+| `POST /api/daybook/opening` `{opening_balance, business_date?}` | owner | `DaybookStatus` |
+| `POST /api/daybook/close` `{business_date, opening_balance, counted_cash}` | owner | `closed, business_date, expected_cash, counted_cash, difference` |
+| `POST /api/daybook/reopen` `{business_date?, reason}` | owner | `reopened, business_date, reason` |
 | `GET /api/bills/catalog` | all | `items: CatalogItem[]` |
 | `POST /api/bills/draft` `{text, active_table}` | all | `BillDraft` |
 | `POST /api/bills/commit` | all | `BillSaved` |

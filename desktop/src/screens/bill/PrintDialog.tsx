@@ -7,7 +7,7 @@ import { Dialog } from './Dialog';
 export function PrintDialog({ html, uiLang, onClose }: { html: string; uiLang: UILanguage; onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   return (
-    <Dialog wide title={pick(uiLang, 'Bill print karein', 'बिल प्रिंट करें')} onClose={onClose}>
+    <div data-sarthi-id="btn.print_bill"><Dialog wide title={pick(uiLang, 'Bill print karein', 'बिल प्रिंट करें')} onClose={onClose}>
       <div className="mb-3 flex flex-wrap gap-2">
         <Button
           tone="primary"
@@ -26,6 +26,6 @@ export function PrintDialog({ html, uiLang, onClose }: { html: string; uiLang: U
         srcDoc={html}
         className="h-[65vh] w-full rounded-lg border border-slate-300 bg-white"
       />
-    </Dialog>
+    </Dialog></div>
   );
 }

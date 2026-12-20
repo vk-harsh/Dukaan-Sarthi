@@ -90,6 +90,68 @@ export interface KhataBalance {
   oldest_due_days: number;
 }
 
+export interface KhataEntry {
+  id: number;
+  created_at: number;
+  action: 'udhaar_debit' | 'payment_credit';
+  item: string;
+  amount: number;
+  balance: number; // what was owed after this entry; below zero is an advance
+  source_type: string; // 'bill', 'bill_return', 'bill_cancel', 'daybook', or '' when written by hand
+  invoice_no: string;
+}
+
+export interface KhataAccount {
+  customer: string;
+  customer_id: number | null; // null: has a khata but no saved mobile number
+  mobile: string;
+  address: string;
+  balance: number;
+  oldest_due_days: number;
+  entries: KhataEntry[]; // oldest first
+}
+
+export interface Customer {
+  id: number;
+  name: string;
+  mobile: string;
+  address: string;
+  note: string;
+  credit_limit: number;
+}
+
+export interface DaybookEntry {
+  id: number;
+  direction: 'in' | 'out';
+  amount: number;
+  mode: 'cash' | 'upi' | 'bank';
+  category: string;
+  party_name: string;
+  note: string;
+}
+
+export interface Daybook {
+  business_date: string;
+  opening: number; // the opening_balance that was sent
+  total_in: number;
+  total_out: number;
+  closing: number;
+  expected_cash: number; // cash only; UPI and bank are left out
+  closing_formatted: string;
+  is_closed: boolean;
+  entries: DaybookEntry[]; // newest first
+}
+
+export interface DaybookStatus {
+  business_date: string;
+  is_closed: boolean;
+  opening: number;
+  opening_from: string | null; // this day: it was entered; an earlier day: cash counted then; null: nothing known
+  counted_cash: number | null;
+  difference: number | null;
+  unclosed_days: string[]; // oldest first, last 7 days
+}
+
 export interface CatalogItem {
   product_id: number | null;
   product_name: string;

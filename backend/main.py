@@ -1301,6 +1301,7 @@ async def daybook_add(payload: Dict[str, Any] = Body(...)):
                 note=payload.get("note", ""),
                 business_date=payload.get("business_date"),
                 confirmed=bool(payload.get("confirmed", False)),
+                idempotency_key=payload.get("idempotency_key"),
             ),
         }
     except ValueError as e:

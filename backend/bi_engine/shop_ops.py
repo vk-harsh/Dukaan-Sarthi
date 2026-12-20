@@ -25,6 +25,7 @@ from bi_engine.packs import BILL_FIELD_LABELS
 from bi_engine.security import escape_html_text
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+DAYS_TO_CLOSE = 7  # how far back an unclosed day is still offered; "Aaj ke 3 kaam" looks at the same days
 
 
 class ShopOperationsService:
@@ -116,10 +117,14 @@ class ShopOperationsService:
                 ("bills", "returned_paise", "INTEGER NOT NULL DEFAULT 0"),
                 ("daybook_entries", "source_type", "TEXT NOT NULL DEFAULT ''"),
                 ("daybook_entries", "source_ref", "TEXT NOT NULL DEFAULT ''"),
+                ("daybook_entries", "idempotency_key", "TEXT"),
             ):
                 have = {r["name"] for r in self.op_store.conn.execute(f"PRAGMA table_info({table})")}
                 if column not in have:
                     self.op_store.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            self.op_store.conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_daybook_idem ON daybook_entries(idempotency_key) WHERE idempotency_key IS NOT NULL"
+            )
             self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_created ON bills(created_at)")
             self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_date ON bills(business_date)")
             self._backfill_old_bills()
@@ -245,49 +250,85 @@ class ShopOperationsService:
             raise ValueError(mob["error"])
         limit_p = max(0, to_paise(credit_limit))
         now = time.time()
-        with self.op_store._lock:
-            existing = self.op_store.conn.execute(
-                "SELECT id, name FROM customers WHERE mobile = ? AND is_deleted = 0", (mob["digits"],)
-            ).fetchone()
-            if existing:
-                raise ValueError(f"Duplicate mobile number: already assigned to '{existing['name']}'.")
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            cur = self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            self._refuse_taken_mobile(mob["digits"])
+            # A removed customer keeps the mobile number in the table, so adding them again brings that row back.
+            conn.execute(
                 """
                 INSERT INTO customers (name, mobile, address, note, credit_limit_paise, is_deleted, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+                ON CONFLICT(mobile) DO UPDATE SET name = excluded.name, address = excluded.address, note = excluded.note,
+                    credit_limit_paise = excluded.credit_limit_paise, is_deleted = 0, updated_at = excluded.updated_at
                 """,
                 (clean_name, mob["digits"], address.strip(), note.strip(), limit_p, now, now),
             )
-            cid = int(cur.lastrowid)
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'CUSTOMER_CREATE', ?, ?)",
-                (now, cid, json.dumps({"name": clean_name, "mobile_last4": mob["digits"][-4:]})),
-            )
-            self.op_store.conn.execute("COMMIT")
+            row = conn.execute("SELECT * FROM customers WHERE mobile = ?", (mob["digits"],)).fetchone()
+            self.op_store.audit("CUSTOMER_CREATE", {"name": clean_name, "mobile_last4": mob["digits"][-4:]}, int(row["id"]))
+        return self._customer_dict(row)
+
+    def _refuse_taken_mobile(self, digits: str, own_id: int = 0) -> None:
+        taken = self.op_store.conn.execute(
+            "SELECT name FROM customers WHERE mobile = ? AND is_deleted = 0 AND id != ?", (digits, own_id)
+        ).fetchone()
+        if taken:
+            raise ValueError(f"Duplicate mobile number: already assigned to '{taken['name']}'.")
+
+    @staticmethod
+    def _customer_dict(r: sqlite3.Row) -> Dict[str, Any]:
         return {
-            "id": cid,
-            "name": clean_name,
-            "mobile": mob["digits"],
-            "address": address.strip(),
-            "note": note.strip(),
-            "credit_limit": paise_to_rupees(limit_p),
+            "id": int(r["id"]),
+            "name": str(r["name"]),
+            "mobile": str(r["mobile"]),
+            "address": str(r["address"]),
+            "note": str(r["note"]),
+            "credit_limit": paise_to_rupees(int(r["credit_limit_paise"])),
         }
+
+    @staticmethod
+    def _name_key(name: Any) -> str:
+        """Khata has no customer id: entries belong together when their names match this way."""
+        return str(name).strip().lower()
+
+    def update_customer(self, customer_id: int, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """Change only the fields that were sent."""
+        with self.op_store.transaction() as conn:
+            row = conn.execute("SELECT * FROM customers WHERE id = ? AND is_deleted = 0", (int(customer_id),)).fetchone()
+            if not row:
+                raise ValueError(f"Active customer {customer_id} not found.")
+            name = str(changes.get("name", row["name"]) or "").strip()
+            if not name:
+                raise ValueError("Customer name is required.")
+            if self._name_key(name) != self._name_key(row["name"]):
+                # Bills and returns find the khata by this name, so a new name would split one account into two.
+                names = {self._name_key(r["customer"]) for r in conn.execute("SELECT DISTINCT customer FROM khata_entries WHERE is_undone = 0")}
+                if self._name_key(row["name"]) in names:
+                    raise ValueError("This customer already has khata entries, so the name cannot change.")
+                if self._name_key(name) in names:
+                    raise ValueError("Another khata already uses this name.")
+            mobile = str(row["mobile"])
+            if "mobile" in changes:
+                mob = parse_indian_mobile(str(changes["mobile"] or ""))
+                if not mob["valid"]:
+                    raise ValueError(mob["error"])
+                mobile = mob["digits"]
+            if mobile != row["mobile"]:
+                self._refuse_taken_mobile(mobile, int(row["id"]))
+                # Only a removed customer can still hold it. Free the number; their khata and bills are kept by name.
+                conn.execute("DELETE FROM customers WHERE mobile = ? AND is_deleted = 1", (mobile,))
+            conn.execute(
+                "UPDATE customers SET name = ?, mobile = ?, address = ?, note = ?, updated_at = ? WHERE id = ?",
+                (
+                    name, mobile, str(changes.get("address", row["address"]) or "").strip(),
+                    str(changes.get("note", row["note"]) or "").strip(), time.time(), int(row["id"]),
+                ),
+            )
+            self.op_store.audit("CUSTOMER_UPDATE", {"fields": sorted(changes)}, int(row["id"]))
+            return self._customer_dict(conn.execute("SELECT * FROM customers WHERE id = ?", (int(row["id"]),)).fetchone())
 
     def list_customers(self) -> List[Dict[str, Any]]:
         with self.op_store._lock:
             rows = self.op_store.conn.execute("SELECT * FROM customers WHERE is_deleted = 0 ORDER BY id DESC").fetchall()
-        return [
-            {
-                "id": int(r["id"]),
-                "name": str(r["name"]),
-                "mobile": str(r["mobile"]),
-                "address": str(r["address"]),
-                "note": str(r["note"]),
-                "credit_limit": paise_to_rupees(int(r["credit_limit_paise"])),
-            }
-            for r in rows
-        ]
+        return [self._customer_dict(r) for r in rows]
 
     def soft_delete_customer(self, customer_id: int, reason: str = "owner_removed") -> Dict[str, Any]:
         now = time.time()
@@ -391,6 +432,43 @@ class ShopOperationsService:
         out.sort(key=lambda a: (-a["oldest_due_days"], -a["balance"]))
         return out
 
+    def khata_account(self, customer: str) -> Dict[str, Any]:
+        """One customer's entries, oldest first, with the balance after each. A new name gives an empty account."""
+        key = self._name_key(customer)
+        if not key:
+            raise ValueError("Customer name is required.")
+        with self.op_store._lock:
+            rows = [
+                r for r in self.op_store.conn.execute("SELECT * FROM khata_entries WHERE is_undone = 0 ORDER BY id")
+                if self._name_key(r["customer"]) == key
+            ]
+            known = next((c for c in self.list_customers() if self._name_key(c["name"]) == key), None)
+            summary = next((b for b in self.khata_balances() if self._name_key(b["customer"]) == key), None)
+        entries, balance = [], 0
+        for r in rows:
+            amount = int(r["amount_paise"])
+            balance += amount if r["action"] == "udhaar_debit" else -amount
+            kind = str(r["source_type"])
+            entries.append({
+                "id": int(r["id"]),
+                "created_at": float(r["created_at"]),
+                "action": str(r["action"]),
+                "item": str(r["item"]),
+                "amount": paise_to_rupees(amount),
+                "balance": paise_to_rupees(balance),
+                "source_type": kind,
+                "invoice_no": str(r["source_ref"]) if kind.startswith("bill") else "",
+            })
+        return {
+            "customer": summary["customer"] if summary else known["name"] if known else str(customer).strip(),
+            "customer_id": known["id"] if known else None,
+            "mobile": known["mobile"] if known else "",
+            "address": known["address"] if known else "",
+            "balance": paise_to_rupees(balance),
+            "oldest_due_days": summary["oldest_due_days"] if summary else 0,
+            "entries": entries,
+        }
+
     def add_daybook_entry(
         self,
         direction: str,
@@ -401,6 +479,7 @@ class ShopOperationsService:
         note: str = "",
         business_date: Optional[str] = None,
         confirmed: bool = False,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         if not confirmed:
             raise ValueError("Daybook write requires confirmation (confirmed=True).")
@@ -416,53 +495,107 @@ class ShopOperationsService:
         amt_p = to_paise(amount)
         if amt_p <= 0:
             raise ValueError("Amount must be greater than 0.")
-        bdate = self._today_str(business_date)
+        party, text = party_name.strip(), note.strip()
+        pays_udhaar = dir_c == "in" and cat_c == "udhaar_received" and bool(party)
+        key = str(idempotency_key) if idempotency_key else None
         now = time.time()
 
-        with self.op_store._lock:
+        with self.op_store.transaction() as conn:
+            if key:
+                done = conn.execute("SELECT * FROM daybook_entries WHERE idempotency_key = ?", (key,)).fetchone()
+                if done:
+                    return {**self._daybook_saved(done), "idempotent_replay": True}
+            # Customers still pay after the day is closed. That money goes to the next day, as bills do.
+            bdate = self.next_open_date() if pays_udhaar and not business_date else self._today_str(business_date)
             self._ensure_day_open(bdate)
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            cur = self.op_store.conn.execute(
+            cur = conn.execute(
                 """
-                INSERT INTO daybook_entries (business_date, direction, amount_paise, mode, category, party_name, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO daybook_entries (business_date, direction, amount_paise, mode, category, party_name, note, created_at, idempotency_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (bdate, dir_c, amt_p, mode_c, cat_c, party_name.strip(), note.strip(), now),
+                (bdate, dir_c, amt_p, mode_c, cat_c, party, text, now, key),
             )
             did = int(cur.lastrowid)
-            # Atomic dual write for customer udhaar payment received
-            khata_id = None
-            if dir_c == "in" and cat_c == "udhaar_received" and party_name.strip():
-                kcur = self.op_store.conn.execute(
-                    """
-                    INSERT INTO khata_entries (created_at, customer, item, quantity, unit, action, amount_paise, is_undone, base_quantity, base_unit)
-                    VALUES (?, ?, 'Udhaar Payment', 1, 'unit', 'payment_credit', ?, 0, 1, 'unit')
-                    """,
-                    (now, party_name.strip(), amt_p),
-                )
-                khata_id = int(kcur.lastrowid)
-                self.op_store.conn.execute(
-                    "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'PAYMENT_ATOMIC', ?, ?)",
-                    (now, khata_id, json.dumps({"daybook_id": did, "party": party_name.strip(), "amount_paise": amt_p})),
-                )
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAYBOOK_ADD', ?, ?)",
-                (now, did, json.dumps({"direction": dir_c, "category": cat_c, "amount_paise": amt_p})),
-            )
-            self.op_store.conn.execute("COMMIT")
+            if pays_udhaar:
+                khata_id = self._post_khata(party, text or "Udhaar Payment", "payment_credit", amt_p, "daybook", str(did))
+                self.op_store.audit("PAYMENT_ATOMIC", {"daybook_id": did, "party": party, "amount_paise": amt_p}, khata_id)
+            self.op_store.audit("DAYBOOK_ADD", {"direction": dir_c, "category": cat_c, "amount_paise": amt_p}, did)
+            saved = conn.execute("SELECT * FROM daybook_entries WHERE id = ?", (did,)).fetchone()
+            return {**self._daybook_saved(saved), "idempotent_replay": False}
 
+    def _daybook_saved(self, r: sqlite3.Row) -> Dict[str, Any]:
+        khata = self.op_store.conn.execute(
+            "SELECT id FROM khata_entries WHERE source_type = 'daybook' AND source_ref = ?", (str(r["id"]),)
+        ).fetchone()
         return {
-            "id": did,
-            "khata_entry_id": khata_id,
-            "business_date": bdate,
-            "direction": dir_c,
-            "amount": paise_to_rupees(amt_p),
-            "amount_paise": amt_p,
-            "mode": mode_c,
-            "category": cat_c,
-            "party_name": party_name.strip(),
-            "note": note.strip(),
+            "id": int(r["id"]),
+            "khata_entry_id": int(khata["id"]) if khata else None,
+            "business_date": str(r["business_date"]),
+            "direction": str(r["direction"]),
+            "amount": paise_to_rupees(int(r["amount_paise"])),
+            "amount_paise": int(r["amount_paise"]),
+            "mode": str(r["mode"]),
+            "category": str(r["category"]),
+            "party_name": str(r["party_name"]),
+            "note": str(r["note"]),
         }
+
+    def daybook_status(self, business_date: Optional[str] = None) -> Dict[str, Any]:
+        """What the drawer started with, whether the day is closed, and which earlier days were never closed."""
+        today = self._today_str()
+        bdate = self._today_str(business_date)
+        since = (date.fromisoformat(today) - timedelta(days=DAYS_TO_CLOSE)).isoformat()
+        with self.op_store._lock:
+            conn = self.op_store.conn
+            day = conn.execute("SELECT * FROM daybook_closures WHERE business_date = ?", (bdate,)).fetchone()
+            last = conn.execute(
+                "SELECT * FROM daybook_closures WHERE business_date < ? AND is_closed = 1 ORDER BY business_date DESC LIMIT 1", (bdate,)
+            ).fetchone()
+            unclosed = conn.execute(
+                """
+                SELECT DISTINCT business_date FROM daybook_entries
+                WHERE business_date >= ? AND business_date < ?
+                  AND business_date NOT IN (SELECT business_date FROM daybook_closures WHERE is_closed = 1)
+                ORDER BY business_date
+                """,
+                (since, today),
+            ).fetchall()
+        closed = bool(day and int(day["is_closed"]) == 1)
+        if day:
+            opening, opening_from = int(day["opening_paise"]), bdate
+        elif last:
+            opening, opening_from = int(last["counted_cash_paise"]), str(last["business_date"])
+        else:
+            opening, opening_from = 0, None
+        return {
+            "business_date": bdate,
+            "is_closed": closed,
+            "opening": paise_to_rupees(opening),
+            "opening_from": opening_from,
+            "counted_cash": paise_to_rupees(int(day["counted_cash_paise"])) if closed else None,
+            "difference": paise_to_rupees(int(day["diff_paise"])) if closed else None,
+            "unclosed_days": [str(r["business_date"]) for r in unclosed],
+        }
+
+    def set_opening(self, opening_balance: float, business_date: Optional[str] = None) -> Dict[str, Any]:
+        """Remember what was in the drawer in the morning. The row is not a closed day until close_day replaces it."""
+        opening_p = to_paise(opening_balance)
+        if opening_p < 0:
+            raise ValueError("Opening cash cannot be negative.")
+        bdate = self._today_str(business_date)
+        with self.op_store.transaction() as conn:
+            self._ensure_day_open(bdate)
+            conn.execute(
+                """
+                INSERT INTO daybook_closures
+                    (business_date, opening_paise, total_in_paise, total_out_paise, expected_cash_paise, counted_cash_paise, diff_paise, closed_at, is_closed)
+                VALUES (?, ?, 0, 0, 0, 0, 0, ?, 0)
+                ON CONFLICT(business_date) DO UPDATE SET opening_paise = excluded.opening_paise
+                """,
+                (bdate, opening_p, time.time()),
+            )
+            self.op_store.audit("DAY_OPENING", {"business_date": bdate, "opening_paise": opening_p})
+        return self.daybook_status(bdate)
 
     def daybook_summary(self, business_date: Optional[str] = None, opening_balance: float = 0.0) -> Dict[str, Any]:
         bdate = self._today_str(business_date)

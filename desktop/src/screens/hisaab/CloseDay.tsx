@@ -14,9 +14,9 @@ interface Daybook {
 }
 
 /** Offers to count the drawer for the last day with sales, until that day is closed. */
-export function CloseDay({ days, uiLang }: { days: DayTotal[]; uiLang: UILanguage }) {
+export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSaved?:()=>void; days: DayTotal[]; uiLang: UILanguage }) {
   const { request } = useApi();
-  const lastDay = days
+  const lastDay = date || days
     .slice(0, -1)
     .slice(-DAYS_BACK)
     .filter((d) => d.total > 0)
@@ -58,7 +58,7 @@ export function CloseDay({ days, uiLang }: { days: DayTotal[]; uiLang: UILanguag
         opening_balance: Number(opening) || 0,
         counted_cash: Number(counted),
       });
-      setSaved(true);
+      setSaved(true); onSaved?.();
     } catch (err) {
       setError(sanitizeUiError(err, uiLang));
     } finally {
