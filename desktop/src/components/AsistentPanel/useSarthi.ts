@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAsistent } from '../../hooks/useApi';
-import type { useOverlay } from '../../hooks/useOverlay';
 import type { UILanguage } from '../../i18n/strings';
 import {
   SARTHI_ACTION_REGISTRY,
@@ -8,9 +7,10 @@ import {
   type SarthiDomId,
   type SarthiRole,
   findSarthiElement,
+  homeOfControl,
   isRoleAllowedForAction,
 } from '../../registry/actionRegistry';
-import { isValidAgentId } from '../../registry/semanticIds';
+import { type AgentId, isValidAgentId } from '../../registry/semanticIds';
 import { pick } from '../../ui/kit';
 import { type Answer, type Analysis, withoutCostFields } from '../Dashboard/useAnalysis';
 import type { VirtualCursorState } from '../SkydiveOverlay/VirtualCursor';
@@ -24,8 +24,9 @@ const IDLE: Omit<VirtualCursorState, 'mode'> = {
   label: '',
   hinglishLabel: '',
 };
-const REVEAL_STEP_MS = 50;
-const REVEAL_TRIES = 40;
+// A menu, panel or lazily loaded screen may still be opening, so keep looking for its controls for two seconds.
+const RETRY_MS = 50;
+const RETRIES = 40;
 
 function rectOf(el: HTMLElement) {
   const { left, top, width, height } = el.getBoundingClientRect();
@@ -37,9 +38,9 @@ interface SarthiOptions {
   role: SarthiRole;
   uiLang: UILanguage;
   analysis: Analysis;
-  overlay: ReturnType<typeof useOverlay>;
-  /** Open the menu or panel that holds this control. False when it is simply not on this screen. */
-  reveal: (targetId: string) => boolean;
+  showSpotlight: (agentId: AgentId, instruction: string) => boolean;
+  /** Open the menu, panel or view that holds this control. */
+  reveal: (targetId: string) => void;
   onPlanEnd: () => void;
   onReply: () => void;
   onFallback: (reason: string) => void;
@@ -54,7 +55,7 @@ export function useSarthi({
   role,
   uiLang,
   analysis,
-  overlay,
+  showSpotlight,
   reveal,
   onPlanEnd,
   onReply,
@@ -73,6 +74,10 @@ export function useSarthi({
   });
   const phase = useRef<VirtualCursorState['phase']>('idle');
   phase.current = cursor.phase;
+  const timer = useRef<number>();
+  const later = (next: () => void, ms: number) => {
+    timer.current = window.setTimeout(next, ms);
+  };
 
   const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
 
@@ -83,6 +88,7 @@ export function useSarthi({
   const reply = (text: string) => add('asistent', text);
 
   const resetCursor = () => {
+    window.clearTimeout(timer.current);
     plan.current = { steps: [], index: 0, downgradedFromAuto: false };
     setCursor({ ...IDLE, mode });
     onPlanEnd();
@@ -113,22 +119,29 @@ export function useSarthi({
       if (navEl) {
         SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(navEl, step.payload);
       }
-      window.setTimeout(() => launchStep(steps, idx + 1), 90);
+      later(() => launchStep(steps, idx + 1), 90);
       return;
     }
 
     const el = findSarthiElement(step.target_id);
     if (!el) {
-      if (tries === 0 ? reveal(step.target_id) : tries < REVEAL_TRIES) {
-        window.setTimeout(() => launchStep(steps, idx, tries + 1), REVEAL_STEP_MS);
+      // Guide mode never moves to another screen by itself.
+      if (tries === 0 && !(mode === 'guide' && homeOfControl(step.target_id) === 'analysis')) reveal(step.target_id);
+      if (tries < RETRIES) {
+        later(() => launchStep(steps, idx, tries + 1), RETRY_MS);
         return;
       }
       resetCursor();
       reply(
-        t(
-          `"${step.hinglish_label}" abhi screen par nahi hai. Pehle sahi screen kholein.`,
-          `"${step.hinglish_label}" अभी स्क्रीन पर नहीं है। पहले सही स्क्रीन खोलें।`
-        )
+        homeOfControl(step.target_id) === 'analysis'
+          ? t(
+              `"${step.hinglish_label}" Hisaab mein hai. Hisaab kholein, phir "Aur jaankari" dabaiye.`,
+              `"${step.hinglish_label}" हिसाब में है। हिसाब खोलें, फिर "और जानकारी" दबाइए।`
+            )
+          : t(
+              `"${step.hinglish_label}" abhi screen par nahi hai. Pehle sahi screen kholein.`,
+              `"${step.hinglish_label}" अभी स्क्रीन पर नहीं है। पहले सही स्क्रीन खोलें।`
+            )
       );
       return;
     }
@@ -154,7 +167,7 @@ export function useSarthi({
   };
 
   const continueAfter = (steps: SarthiActionStep[], index: number, delayMs: number) => {
-    if (index + 1 < steps.length) window.setTimeout(() => launchStep(steps, index + 1), delayMs);
+    if (index + 1 < steps.length) later(() => launchStep(steps, index + 1), delayMs);
     else resetCursor();
   };
 
@@ -210,6 +223,14 @@ export function useSarthi({
     resetCursor();
     reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।'));
   };
+
+  // Once the person has pressed the button that Guide mode points at, the pointer has done its work.
+  useEffect(() => {
+    if (cursor.phase !== 'guiding' || !cursor.targetId) return;
+    const target = findSarthiElement(cursor.targetId);
+    target?.addEventListener('click', resetCursor);
+    return () => target?.removeEventListener('click', resetCursor);
+  }, [cursor.phase, cursor.targetId]);
 
   /** Opening or closing a panel moves the controls, so the highlight must follow its target. */
   const realignCursor = () =>
@@ -333,12 +354,7 @@ export function useSarthi({
         return;
       }
       if (action === 'in_app_guide' && isValidAgentId(String(params.target_agent_id))) {
-        const shown = overlay.showSpotlight(
-          String(params.target_agent_id) as Parameters<typeof overlay.showSpotlight>[0],
-          'Sarthi',
-          String(params.instruction || message),
-          'circle'
-        );
+        const shown = showSpotlight(String(params.target_agent_id) as AgentId, String(params.instruction || message));
         if (shown) {
           reply(t('Screen par dekhiye, wahan gola bana diya hai.', 'स्क्रीन पर देखिए, वहाँ गोला बना दिया है।'));
           return;

@@ -17,6 +17,7 @@ import {
   weekdayName,
   weekdayOf,
 } from './conclusions';
+import { CloseDay } from './CloseDay';
 import { HeatGrid } from './HeatGrid';
 import { SalesChart } from './SalesChart';
 
@@ -143,9 +144,10 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
 
       {data && (
         <div className={`space-y-4 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+          {owner && <CloseDay days={data.by_day} uiLang={uiLang} />}
           <Totals data={data} owner={owner} uiLang={uiLang} onAddCost={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })} />
 
-          {data.bills === 0 ? (
+          {data.total <= 0 ? (
             <Card>
               <Empty
                 action={
@@ -154,11 +156,13 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                   </Button>
                 }
               >
-                {pick(
-                  uiLang,
-                  `Pichhle ${data.by_day.length} din mein koi bill nahi hai. Bill banate hi yahan hisaab dikhega.`,
-                  `पिछले ${data.by_day.length} दिन में कोई बिल नहीं है। बिल बनाते ही यहाँ हिसाब दिखेगा।`
-                )}
+                {data.bills === 0
+                  ? pick(
+                      uiLang,
+                      `Pichhle ${data.by_day.length} din mein koi bill nahi hai. Bill banate hi yahan hisaab dikhega.`,
+                      `पिछले ${data.by_day.length} दिन में कोई बिल नहीं है। बिल बनाते ही यहाँ हिसाब दिखेगा।`
+                    )
+                  : pick(uiLang, 'Is dauraan jo bika, sab wapas aa gaya.', 'इस दौरान जो बिका, सब वापस आ गया।')}
               </Empty>
             </Card>
           ) : (
@@ -173,7 +177,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                 }
               >
                 <SalesChart days={data.by_day} forecast={forecast} title={salesTitle(uiLang, data)} uiLang={uiLang} dark={dark} />
-                <ForecastNote forecast={forecast} failed={forecastFailed} uiLang={uiLang} />
+                <ForecastNote forecast={forecast} failed={forecastFailed} today={data.to_date} uiLang={uiLang} />
                 {numbers && <DayNumbers data={data} forecast={forecast} uiLang={uiLang} />}
               </Card>
 
@@ -277,7 +281,17 @@ function Totals({ data, owner, uiLang, onAddCost }: { data: Hisaab; owner: boole
   );
 }
 
-function ForecastNote({ forecast, failed, uiLang }: { forecast: SalesForecast | null; failed: boolean; uiLang: UILanguage }) {
+function ForecastNote({
+  forecast,
+  failed,
+  today,
+  uiLang,
+}: {
+  forecast: SalesForecast | null;
+  failed: boolean;
+  today: string;
+  uiLang: UILanguage;
+}) {
   if (failed) {
     return (
       <p className="mt-2 text-base" data-testid="forecast-missing">
@@ -295,6 +309,12 @@ function ForecastNote({ forecast, failed, uiLang }: { forecast: SalesForecast | 
             <span aria-hidden="true" className="w-6 border-t-2 border-brand-600 dark:border-brand-500" />
             {pick(uiLang, 'Asli bikri', 'असली बिक्री')}
           </span>
+          {forecast.days[0]?.business_date === today && (
+            <span className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-brand-600 dark:bg-brand-500" />
+              {pick(uiLang, 'Aaj ab tak', 'आज अब तक')}
+            </span>
+          )}
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="w-6 border-t-2 border-dashed border-brand-600 dark:border-brand-500" />
             {pick(uiLang, 'Andaza', 'अंदाज़ा')}
@@ -321,19 +341,17 @@ function ForecastNote({ forecast, failed, uiLang }: { forecast: SalesForecast | 
 function DayNumbers({ data, forecast, uiLang }: { data: Hisaab; forecast: SalesForecast | null; uiLang: UILanguage }) {
   const rows = [
     ...data.by_day.map((d) => ({ date: d.business_date, text: rupees(d.total) })),
-    ...(forecast?.days ?? [])
-      .filter((d) => d.business_date > data.to_date)
-      .map((d) => ({
-        date: d.business_date,
-        text: `${pick(uiLang, 'Andaza', 'अंदाज़ा')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
-      })),
+    ...(forecast?.days ?? []).map((d) => ({
+      date: d.business_date,
+      text: `${pick(uiLang, 'Andaza', 'अंदाज़ा')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
+    })),
   ].reverse();
   return (
     <div className="mt-3 max-h-64 overflow-y-auto" tabIndex={0} role="region" aria-label={pick(uiLang, 'Har din ki bikri', 'हर दिन की बिक्री')}>
       <table className="w-full text-base">
         <tbody>
           {rows.map((r) => (
-            <tr key={r.date} className="border-t border-slate-200 dark:border-slate-700">
+            <tr key={r.date + r.text} className="border-t border-slate-200 dark:border-slate-700">
               <th scope="row" className="py-1 text-left font-normal">
                 {weekdayName(uiLang, weekdayOf(r.date), true)}, {dateLabel(uiLang, r.date)}
               </th>
