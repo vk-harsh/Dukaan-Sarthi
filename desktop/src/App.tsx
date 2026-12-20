@@ -57,9 +57,9 @@ function useSaved<T extends string>(key: string, options: readonly T[]) {
   return [value, save, saved !== null] as const;
 }
 
-function OverlayLayer({ overlay }: { overlay: ReturnType<typeof useOverlay> }) {
+function OverlayLayer({ overlay, uiLang }: { uiLang: UILanguage; overlay: ReturnType<typeof useOverlay> }) {
   return (
-    <SkydiveOverlay
+    <SkydiveOverlay uiLang={uiLang}
       spotlights={overlay.spotlights}
       approvalRequest={overlay.approvalRequest}
       takeoverEvent={overlay.takeoverEvent}
@@ -74,13 +74,14 @@ function OverlayLayer({ overlay }: { overlay: ReturnType<typeof useOverlay> }) {
 
 /** The transparent window the desktop shell draws over other programs. */
 function OverlayWindow() {
+  const [uiLang] = useSaved<UILanguage>('dukaan_sarthi_lang', ['hinglish', 'hi']);
   const overlay = useOverlay();
   useOverlayEvents(overlay);
   useEffect(() => {
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
   }, []);
-  return <OverlayLayer overlay={overlay} />;
+  return <OverlayLayer uiLang={uiLang} overlay={overlay} />;
 }
 
 function Shop() {
@@ -483,7 +484,7 @@ function Shop() {
         onCancelApproval={sarthi.cancel}
         onKillSwitch={sarthi.kill}
       />
-      <OverlayLayer overlay={overlay} />
+      <OverlayLayer uiLang={uiLang} overlay={overlay} />
     </div>
   );
 }

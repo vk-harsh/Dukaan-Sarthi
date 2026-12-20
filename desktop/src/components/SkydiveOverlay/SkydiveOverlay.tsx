@@ -1,7 +1,10 @@
+import { pick } from '../../ui/kit';
+import type { UILanguage } from '../../i18n/strings';
 import React, { useEffect } from 'react';
 import { ApprovalRequestState, Spotlight, TakeoverEventState } from '../../hooks/useOverlay';
 
 export interface SkydiveOverlayProps {
+  uiLang: UILanguage;
   spotlights: Spotlight[];
   approvalRequest: ApprovalRequestState | null;
   takeoverEvent: TakeoverEventState | null;
@@ -13,7 +16,7 @@ export interface SkydiveOverlayProps {
 }
 
 export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
-  spotlights,
+  uiLang, spotlights,
   approvalRequest,
   takeoverEvent,
   isVisible,
@@ -22,6 +25,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
   onCancel,
   onGuide,
 }) => {
+  const t=(a:string,b:string)=>pick(uiLang,a,b);
   useEffect(() => {
     if (!approvalRequest) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,24 +115,24 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
             className="pointer-events-auto fixed z-50 w-72 rounded-xl border border-brand-500/50 bg-surface-900/95 p-3 shadow-2xl text-surface-50"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-brand-400">{s.stepTitle}</span>
+              <span className="text-base font-bold text-brand-400">{s.stepTitle}</span>
               <button
-                type="button"
+                type="button" style={{minHeight:44}}
                 onClick={() => onDismissSpotlight(s.id)}
-                className="text-[11px] text-surface-400 hover:text-surface-200"
+                className="text-base text-surface-400 hover:text-surface-200"
               >
-                Dismiss
+                {t('Hatayein','हटाएँ')}
               </button>
             </div>
-            <p className="mt-1 text-xs text-surface-200">{s.instruction}</p>
+            <p className="mt-1 text-base text-surface-200">{s.instruction}</p>
           </div>
         );
       })}
 
       {/* Takeover Kill-Switch Toast */}
       {takeoverEvent && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-red-500/60 bg-red-950/90 px-5 py-2 text-xs font-semibold text-red-200 shadow-2xl">
-          Human Takeover Triggered ({takeoverEvent.reason === 'double_esc' ? 'Double Esc' : 'Mouse Moved >6px'}) — Automation Halted
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-red-500/60 bg-red-950/90 px-5 py-2 text-base font-semibold text-red-200 shadow-2xl">
+          {t('Sarthi ruk gaya','सारथी रुक गया')}
         </div>
       )}
 
@@ -138,35 +142,35 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="badge-warning uppercase">{approvalRequest.riskLevel} risk</span>
-              <span className="text-sm font-semibold text-surface-100">Approval Required</span>
+              <span className="text-sm font-semibold text-surface-100">{t('Manzoori chahiye','मंज़ूरी चाहिए')}</span>
             </div>
-            <p className="mt-1 text-xs text-surface-300">{approvalRequest.actionSummary}</p>
+            <p className="mt-1 text-base text-surface-300">{approvalRequest.actionSummary}</p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-              type="button"
+              type="button" style={{minHeight:44}}
               data-agent-id="approval-approve"
               onClick={onApprove}
-              className="btn-primary py-2 px-4 text-xs"
+              className="btn-primary py-2 px-4 text-base"
             >
-              ✓ Approve (Enter)
+              {t('Haan (Enter)','हाँ (Enter)')}
             </button>
             <button
-              type="button"
+              type="button" style={{minHeight:44}}
               data-agent-id="approval-cancel"
               onClick={onCancel}
-              className="btn-danger py-2 px-4 text-xs"
+              className="btn-danger py-2 px-4 text-base"
             >
-              ✕ Cancel
+              {t('Rokein','रोकें')}
             </button>
             <button
-              type="button"
+              type="button" style={{minHeight:44}}
               data-agent-id="approval-guide"
               onClick={onGuide}
-              className="btn-secondary py-2 px-4 text-xs"
+              className="btn-secondary py-2 px-4 text-base"
             >
-              Guide Only (Esc)
+              {t('Sirf dikhayein (Esc)','सिर्फ़ दिखाएँ (Esc)')}
             </button>
           </div>
         </div>

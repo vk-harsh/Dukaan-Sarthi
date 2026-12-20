@@ -224,12 +224,12 @@ async function run() {
     if (amtVal !== '500') {
       throw new Error(`Expected Approve mode pre-filled khata amount 500, got "${amtVal}"`);
     }
-    const premSaved = await page.locator('text=/Khata saved/i').isVisible().catch(() => false);
+    const premSaved = await page.locator('text=/Khata likh diya/i').isVisible().catch(() => false);
     if (premSaved) {
       throw new Error('Approve mode saved Khata before confirmation!');
     }
     await page.keyboard.press('Enter');
-    await page.waitForSelector('text=/Khata saved/i', { timeout: 6000 });
+    await page.waitForSelector('text=/Khata likh diya/i', { timeout: 6000 });
     results.push({ step: 'handsfree_approve_prefill_and_confirm', passed: true });
 
     // Auto Mode -> navigates safely for safe_read_nav, downgrades writes to Approve, and Esc x2 kills (without erasing saved Auto)
@@ -273,7 +273,7 @@ async function run() {
     await page.waitForTimeout(150);
     await sendChat('confirm kar do');
     await page.waitForSelector('text=/Aapne haan kaha:/i', { timeout: 5000 });
-    await page.waitForSelector('text=/payment_credit/i', { timeout: 5000 });
+    await page.getByText('−₹150', {exact:true}).first().waitFor({timeout:5000});
     await page.waitForSelector('text=/chini/i', { timeout: 5000 });
     results.push({ step: 'handsfree_spoken_patch_and_confirm_kar_do', passed: true });
 

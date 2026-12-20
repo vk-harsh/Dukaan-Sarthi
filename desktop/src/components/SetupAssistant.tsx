@@ -116,7 +116,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
         setHasKey(res.has_key);
         setMaskedKey(res.masked_key);
         setGeminiKeyInput('');
-        setStatusMsg('Gemini key cleared. Switched to Local Offline mode.');
+        setStatusMsg(t('Chaabi hata di','कुंजी हटा दी'));
       } else {
         const payload: { ai_provider: 'local' | 'gemini'; api_key?: string } = { ai_provider: provider };
         if (geminiKeyInput.trim()) {
@@ -130,8 +130,8 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
         setGeminiKeyInput('');
         setStatusMsg(
           res.effective_provider === 'gemini'
-            ? 'Gemini chalu hai.'
-            : 'Local Offline mode saved (0 cloud calls).'
+            ? t('Gemini chalu hai','Gemini चालू है')
+            : t('Sawaal isi computer par rahenge','सवाल इसी कंप्यूटर पर रहेंगे')
         );
       }
       onAiConfigUpdated?.();
@@ -187,7 +187,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       });
       setSnap(res);
       setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
-      setStatusMsg('Settings saved! Computer profile & active features updated.');
+      setStatusMsg(t('Pasand rakh li','पसंद रख ली'));
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save setup');
@@ -205,7 +205,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       setSnap(res);
       setModeChoice(enable ? 'voice' : 'keyboard');
       setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
-      setStatusMsg(enable ? 'Voice mode enabled (lazy load on mic click).' : 'Voice switched OFF; memory freed.');
+      setStatusMsg(enable ? t('Mic chalu hai','माइक चालू है') : t('Mic band hai','माइक बंद है'));
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle voice');
@@ -225,7 +225,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       setStatusMsg(
         saved
           ? 'Local "Sarthi" wake word ON! Bas "Sarthi" bolein -> neeli border light aur chime ke baad apna command bolein.'
-          : 'Local Wake Word switched OFF.'
+          : t('Awaaz se jagana band hai','आवाज़ से जगाना बंद है')
       );
       onCapabilitiesUpdated?.(res);
     } catch (err) {
@@ -303,7 +303,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
   };
 
   if (loading && !snap) {
-    return <div className="p-6 text-sm text-slate-600 dark:text-slate-300">Computer check chal raha hai...</div>;
+    return <div className="p-6 text-sm text-slate-600 dark:text-slate-300">{t('Computer ki jaanch ho rahi hai…','कंप्यूटर की जाँच हो रही है…')}</div>;
   }
 
   return (
