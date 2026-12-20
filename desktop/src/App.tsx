@@ -25,7 +25,7 @@ const DataSources = lazy(() => import('./components/Dashboard/DataSources').then
 const SettingsScreen = lazy(() => import('./components/Shell/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 
 const MODE_STORAGE_KEY = 'dukaan_sarthi_copilot_mode';
-const BACKEND_RETRY_MS = 3000;
+const BACKEND_RETRY_MS = 500;
 const TOAST_MS = 5000;
 /** A screen needs one render before it can hear events meant for it. */
 const SCREEN_READY_MS = 40;
@@ -212,6 +212,7 @@ function Shop() {
   useEffect(() => {
     let timer: number | undefined;
     let stopped = false;
+    const started = Date.now();
     const connect = async () => {
       try {
         const health = await checkHealth();
@@ -223,7 +224,7 @@ function Shop() {
         setOnline(health.status === 'healthy');
       } catch {
         if (stopped) return;
-        setOnline(false);
+        if (Date.now() - started >= 20_000) setOnline(false);
         timer = window.setTimeout(() => void connect(), BACKEND_RETRY_MS);
         return;
       }
