@@ -48,7 +48,7 @@ interface AsistentPanelProps {
     inline_command?: string;
   }>;
   onWakeCommandText: (command: string) => Promise<void>;
-  aiProvider: 'local' | 'gemini';
+  aiProvider: 'local' | 'ollama' | 'gemini';
   commandCategories: SpokenCommands[];
   minimized?: boolean;
   onMinimize?: () => void;
@@ -56,7 +56,7 @@ interface AsistentPanelProps {
   awaitingReview?: boolean;
   reviewDock?: boolean;
   status?: 'idle' | 'working' | 'partial' | 'unavailable';
-  lastSource?: 'local' | 'gemini';
+  lastSource?: 'local' | 'ollama' | 'gemini';
   onStop?: () => void;
   clarifications?: ClarificationOption[];
   onSelectClarification?: (opt: ClarificationOption) => Promise<void>;
@@ -514,9 +514,11 @@ export function AsistentPanel({
                   ? t('Local jawab', 'लोकल जवाब', 'Fallback local')
                   : lastSource === 'gemini' || aiProvider === 'gemini'
                     ? t('Gemini-sahit', 'Gemini-सहायित', 'Gemini-assisted')
-                    : localMode
-                      ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
-                      : t('Local', 'लोकल', 'Local');
+                    : lastSource === 'ollama' || aiProvider === 'ollama'
+                      ? t('Local Ollama', 'लोकल Ollama', 'Local Ollama')
+                      : localMode
+                        ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
+                        : t('Local', 'लोकल', 'Local');
 
   const isBusyActive = status === 'working' || voiceState === 'listening' || voiceState === 'transcribing' || voiceState === 'requesting_permission';
   const latestReply = [...messages].reverse().find((m) => m.sender === 'asistent')?.text || '';

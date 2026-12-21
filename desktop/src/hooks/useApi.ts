@@ -309,8 +309,9 @@ export function useAsistent() {
     return request<{
       success: boolean;
       role?: 'owner' | 'staff';
-      ai_used?: 'local' | 'gemini';
-      effective_provider?: 'local' | 'gemini';
+      ai_used?: 'local' | 'ollama' | 'gemini';
+      model_used?: string;
+      effective_provider?: 'local' | 'ollama' | 'gemini';
       fallback_to_local?: boolean;
       fallback_reason?: string;
       operation_id?: string;
@@ -755,13 +756,36 @@ export function useBilling() {
   return { getCatalog, listBills, buildDraft, commitBill };
 }
 
+export type AiProvider = 'local' | 'ollama' | 'gemini';
+
 export interface AiConfigResponse {
   success: boolean;
-  ai_provider: 'local' | 'gemini';
-  effective_provider: 'local' | 'gemini';
+  ai_provider: AiProvider;
+  effective_provider: AiProvider;
+  ollama_model?: string;
+  preferred_ollama_model?: string;
+  ollama_host?: string;
+  ollama_allowed?: boolean;
+  strict_offline?: boolean;
+  local_mode?: boolean;
+  submission_mode?: boolean;
   has_key: boolean;
   masked_key: string;
   privacy_notice?: string;
+}
+
+export interface OllamaStatusResponse {
+  status: string;
+  allowed: boolean;
+  available: boolean;
+  probed: boolean;
+  local_host: string;
+  models: string[];
+  eligible_models: string[];
+  preferred_model: string | null;
+  selected_model?: string;
+  error_kind?: string | null;
+  error?: string;
 }
 
 export interface CommandCheatCategory {
@@ -778,16 +802,22 @@ export function useAiConfig() {
   }, [request]);
 
   const setAiConfig = useCallback(async (payload: {
-    ai_provider: 'local' | 'gemini';
+    ai_provider: AiProvider;
     api_key?: string;
     clear_key?: boolean;
+    ollama_model?: string;
+    strict_offline?: boolean;
   }) => {
     return request<AiConfigResponse>('post', '/api/ai/config', payload);
+  }, [request]);
+
+  const getOllamaStatus = useCallback(async (probe = false) => {
+    return request<OllamaStatusResponse>('get', `/api/ollama/status?probe=${probe ? 1 : 0}`);
   }, [request]);
 
   const getCommandCheatSheet = useCallback(async () => {
     return request<{ success: boolean; categories: CommandCheatCategory[] }>('get', '/api/intent/commands');
   }, [request]);
 
-  return { getAiConfig, setAiConfig, getCommandCheatSheet };
+  return { getAiConfig, setAiConfig, getOllamaStatus, getCommandCheatSheet };
 }

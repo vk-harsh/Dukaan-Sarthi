@@ -125,7 +125,7 @@ function Shop() {
   const [mode, setMode, modeChosen] = useSaved<CopilotMode>(MODE_STORAGE_KEY, ['guide', 'approve', 'handsfree']);
   const [submissionMode, setSubmissionMode] = useState(import.meta.env.VITE_SUBMISSION_MODE !== '0');
   const [localMode, setLocalMode] = useState(true);
-  const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
+  const [aiProvider, setAiProvider] = useState<'local' | 'ollama' | 'gemini'>('local');
   const [commandCategories, setCommandCategories] = useState<SpokenCommands[]>([]);
   const [takeoverTriggered, setTakeoverTriggered] = useState(false);
   const [shopName, setShopName] = useState('');

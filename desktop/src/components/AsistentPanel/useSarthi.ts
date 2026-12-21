@@ -71,7 +71,7 @@ export function useSarthi({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cursor, setCursor] = useState<VirtualCursorState>({ ...IDLE, mode: 'guide' });
   const [assistantStatus, setAssistantStatus] = useState<'idle' | 'working' | 'partial' | 'unavailable'>('idle');
-  const [lastSource, setLastSource] = useState<'local' | 'gemini'>('local');
+  const [lastSource, setLastSource] = useState<'local' | 'ollama' | 'gemini'>('local');
   const [clarifications, setClarifications] = useState<ClarificationOption[]>([]);
   const [purchaseDraft, setPurchaseDraft] = useState<PurchaseListDraft | null>(null);
   const plan = useRef<{
@@ -388,7 +388,7 @@ export function useSarthi({
       if (myCancel !== cancelSeq.current) {
         return { handled: true, allowAiFallback: false };
       }
-      setLastSource(routed.ai_used === 'gemini' ? 'gemini' : 'local');
+      setLastSource(routed.ai_used === 'gemini' ? 'gemini' : routed.ai_used === 'ollama' ? 'ollama' : 'local');
       setAssistantStatus(routed.execution_status === 'partial' ? 'partial' : 'idle');
       if (routed.draft_preview && routed.draft_preview.unsaved) {
         setPurchaseDraft(routed.draft_preview);
