@@ -77,6 +77,7 @@ def test_e3_effective_features_matrix():
     assert s4["hardware_tier"] == "S"
     assert s4["effective_features"]["voice_pc"] is False
     assert len(s4["warnings"]) >= 1
+    assert not any("Ollama" in w for w in s4["warnings"])  # shown in the offline-only build too
 
     # 3. 8 GB -> Tier M (Theek) with tiny voice on Plus
     m8 = effective_features(_fake_hw(installed_ram_gb=8.0, available_ram_gb=4.0, cpu_cores=4), "plus")

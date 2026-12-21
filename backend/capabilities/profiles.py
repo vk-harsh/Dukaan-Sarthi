@@ -88,7 +88,7 @@ def effective_features(
         if force_override:
             warnings.append("Weak PC ('Dhimi') detected, but owner forced heavier features ON — expect lag.")
         else:
-            warnings.append("PC hardware ('Dhimi') has low RAM/HDD/CPU; heavy voice & Ollama modules disabled automatically.")
+            warnings.append("Hands-free listening is off because this computer has little free memory or is a slower model. Close other programs and check again. The mic button, typing and billing still work.")
 
     # Resolve individual features: Plan AND Hardware AND Owner switch
     resolved: Dict[str, bool] = {}
