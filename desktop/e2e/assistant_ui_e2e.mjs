@@ -181,7 +181,7 @@ const data = saved.request().postDataJSON();
 const approval = data.assistant_approval;
 check('Manual approval commits only the displayed revision', saved.ok() && data.amount === 5000 &&
   approval?.draft_revision === reviewed.revision && approval.draft_id === reviewed.draft_id && approval.operation_id, saved.status());
-await page.getByText(/Saved \(KH-/).waitFor();
+await page.getByTestId('assistant-panel').getByText(/Saved \(KH-/).waitFor();
 await page.setViewportSize({ width: 1366, height: 768 });
 await ask(page, '2 Dettol bill mein daalo');
 await page.locator('[data-testid="sarthi-confirm-btn"]:enabled').waitFor();

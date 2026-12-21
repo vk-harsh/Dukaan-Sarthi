@@ -157,7 +157,7 @@ await page.waitForTimeout(500);
 await page.getByTestId('khata-customer-input').fill('Ramesh Sharma');
 await page.getByTestId('khata-amount-input').fill('77');
 await page.getByTestId('khata-submit-btn').click();
-await page.getByText(/already saved/).waitFor();
+await page.getByRole('alert').filter({ hasText: /already saved/ }).first().waitFor();
 check('The entry on screen is kept and not called saved', (await page.getByTestId('khata-amount-input').inputValue()) === '77', null);
 await page.getByTestId('khata-submit-btn').click();
 await page.waitForTimeout(500);
