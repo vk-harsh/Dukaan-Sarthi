@@ -14,7 +14,7 @@ cd backend
 # 9A: point --backend at a checkout of b7b1088
 ```
 
-About 50 seconds per run on this machine. Same seeds every run.
+About 50 seconds per run on this machine. Same seeds every run; two runs give identical numbers apart from timings.
 
 ## 1. What a day's number means
 
@@ -168,6 +168,11 @@ holds 74.7% (1 day) and 78.4% (7 days) of days, against 64.3% and 71.3% before; 
 somewhat narrow, and it can be much narrower after spikes (64.3% at 7 days). The older `sales_forecast.py`, used
 only as the fallback model, keeps its own setting.
 
+One more fix, found in the final checks (`025bb35`): when two models had exactly the same backtest error, the tie
+was broken on measured runtime, so the same data could show a different method from one request to the next (seen
+on a test shop with flat sales). A tie now goes to the earlier, simpler model in the fixed list. No benchmark number
+changed; `forecast_benchmark_9B.json` was regenerated on that code.
+
 ## 7. What Sarthi says about forecasts and stock
 
 Reviewed in English, Hindi and Hinglish, from the tool results only:
@@ -183,7 +188,8 @@ Reviewed in English, Hindi and Hinglish, from the tool results only:
 - A product's explanation says when empty-shelf days were left out. A product empty for the whole window says its
   demand is not known instead of "No recent sales".
 
-Tests: `backend/tests/test_night9b_forecast.py`, 18 tests. On the 9A code 12 of them fail; on 9B all pass.
+Tests: `backend/tests/test_night9b_forecast.py`, 19 tests. 18 were run against the 9A code: 12 fail there; all pass on 9B. The 19th
+checks the tie rule and fails with the old runtime tie-break.
 They cover a later cancellation and partial return at a cutoff 10 days back and at a month boundary, a later
 observation, a same-day partial refund, a repeated question, a 3-day and a 10-day shop in three languages, and
 empty-shelf demand and reorder in three languages. Closed days, missing days, shutdowns and partial today were already
