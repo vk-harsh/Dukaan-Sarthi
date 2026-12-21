@@ -42,10 +42,22 @@ def create_today_router(services: Callable[[], Any], current_role: Callable[[Req
         return {"success": True, **forecast_sales(services().shop_ops.op_store, days, lang)}
 
     @router.get("/api/forecast/evaluate")
-    def forecast_evaluate(horizon: int = Query(7, ge=1, le=30), lang: Lang = "en"):
+    def forecast_evaluate(
+        horizon: int = Query(7, ge=1, le=30),
+        lang: Lang = "en",
+        start_from_tomorrow: bool = Query(False),
+    ):
         s = services()
         cache = _cache_for(s.RUNTIME_DIR)
-        return {"success": True, **cache.get_or_compute(s.shop_ops.op_store, horizon=horizon, lang=lang)}
+        return {
+            "success": True,
+            **cache.get_or_compute(
+                s.shop_ops.op_store,
+                horizon=horizon,
+                lang=lang,
+                start_from_tomorrow=start_from_tomorrow,
+            ),
+        }
 
     @router.get("/api/demand/products")
     def demand_products(

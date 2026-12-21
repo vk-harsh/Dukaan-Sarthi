@@ -356,14 +356,19 @@ def evaluate_and_select(
 ) -> Dict[str, Any]:
     """
     Two-stage unbiased evaluation:
-    1. When enough history exists (>= 42 days), reserve the final `holdout_days` strictly for
-       reporting unbiased performance of the selected model (never used for selection!).
-    2. Rank all eligible candidates on the selection portion using rolling-origin backtesting.
-    3. Prefer the best simple baseline unless a more complex challenger improves MAE by >= 2%.
+    1. Evaluates candidates at the requested `horizon` (falling back honestly to a smaller
+       evaluated horizon only when history is too short, recording both explicitly).
+    2. When enough history exists (>= 42 days), reserves the final `holdout_days` strictly
+       for reporting unbiased performance of the selected model (never used for selection!).
+    3. Prefers the best simple baseline unless a more complex challenger improves MAE by >= 2%.
     """
     n = len(sales)
+    req_h = max(1, int(horizon))
+    eval_h = req_h if n >= (req_h + 21) else min(req_h, max(1, min(7, n // 4)))
     if holdout_days is None:
-        holdout_days = min(14, max(7, n // 5)) if n >= 42 else 0
+        holdout_days = min(max(7, eval_h), max(7, n // 5)) if n >= 42 else 0
+        if n - holdout_days < 28:
+            holdout_days = min(7, max(0, n - 28))
 
     sel_sales = sales[:n - holdout_days] if holdout_days > 0 else sales
     eligible = [m for m in ALL_MODEL_NAMES if (m != "ridge_lags" or len(sel_sales) >= 35)]
@@ -372,7 +377,7 @@ def evaluate_and_select(
     bt_map: Dict[str, BacktestResult] = {}
     for name in eligible:
         try:
-            bt = backtest_model(name, sel_sales, horizon=horizon, step=7)
+            bt = backtest_model(name, sel_sales, horizon=eval_h, step=max(1, min(7, eval_h)))
             bt_map[name] = bt
             candidates.append({
                 "model": name,
@@ -397,6 +402,8 @@ def evaluate_and_select(
             "selected_model": "level_weekday_existing",
             "display_name": MODEL_DISPLAY_NAMES["level_weekday_existing"],
             "selection_reason": "Insufficient history for rolling-origin backtest; using established weekday×level fallback.",
+            "requested_horizon": req_h,
+            "evaluated_horizon": eval_h,
             "holdout_days": 0,
             "evaluation": None,
             "baseline_comparison": None,
@@ -434,6 +441,8 @@ def evaluate_and_select(
         hm = compute_metrics(actual_tail, pred_tail, naive_scale=naive_scale)
         holdout_metrics = {
             "evaluation_set": "held_out",
+            "requested_horizon": req_h,
+            "evaluated_horizon": eval_h,
             "n_obs": hm["n_obs"],
             "n_windows": 1,
             "mae": hm["mae"],
@@ -442,7 +451,7 @@ def evaluate_and_select(
             "bias": hm["bias"],
             "mase": hm["mase"],
         }
-        # Measure empirical coverage of our residual-ratio interval on the held-out tail
+        # Measure empirical coverage of our residual interval on the held-out tail
         if len(sel_bt.residuals) >= 7:
             res_arr = np.array(sel_bt.residuals)
             lo_q, hi_q = np.quantile(res_arr, [TAIL, 1.0 - TAIL])
@@ -454,6 +463,8 @@ def evaluate_and_select(
 
     eval_summary = holdout_metrics or {
         "evaluation_set": "rolling_origin",
+        "requested_horizon": req_h,
+        "evaluated_horizon": eval_h,
         "n_obs": chosen["n_obs"],
         "n_windows": chosen["n_windows"],
         "mae": chosen["mae"],
@@ -467,6 +478,8 @@ def evaluate_and_select(
         "selected_model": chosen["model"],
         "display_name": chosen["display_name"],
         "selection_reason": reason,
+        "requested_horizon": req_h,
+        "evaluated_horizon": eval_h,
         "holdout_days": holdout_days,
         "evaluation": eval_summary,
         "baseline_comparison": {
@@ -480,23 +493,48 @@ def evaluate_and_select(
     }
 
 
+def _localize_selection_reason(reason: str, model: Optional[str], lang: str, more_days: Optional[int] = None) -> str:
+    if more_days is not None:
+        if lang == "hi":
+            return f"अनुमान के लिए अभी {more_days} दिन के बिल और चाहिए।"
+        if lang == "hinglish":
+            return f"Andaza lagane ke liye abhi {more_days} din ke bill aur chahiye."
+        return f"{more_days} more day{'s' if more_days != 1 else ''} of sales needed before forecasting."
+    if not model:
+        return reason
+    if lang == "hi":
+        return f"पिछले ऐतिहासिक त्रुटि मूल्यांकन के आधार पर '{model}' चुना गया।"
+    if lang == "hinglish":
+        return f"Pichhle backtest ke aadhar par '{model}' chuna gaya."
+    return reason
+
+
 def forecast_with_selection(
     op_store: OperationalStore,
     horizon: int = 7,
     now: Optional[datetime] = None,
     lang: str = "en",
+    start_from_tomorrow: bool = False,
 ) -> Dict[str, Any]:
     """
     Generate sales forecasts for `horizon` days (1, 7, 14, 30) using the automatically selected
     model and empirical residual-calibrated prediction intervals.
+
+    Date semantics:
+    - Training strictly excludes an unclosed current day (`include_partial_today=False`).
+    - `tomorrow` ALWAYS represents `today + timedelta(days=1)` — NEVER substituted with today!
+    - When `start_from_tomorrow=True`, `days` starts directly on `today + 1` (so horizon=1 returns [tomorrow]).
+    - When `start_from_tomorrow=False` and today is open, `days` starts on `today` (includes_today=True)
+      and we generate at least 2 recursive steps internally so `tomorrow` is always accurate.
     """
     ref_now = now or datetime.now()
     series = prepare_daily_sales(op_store, now=ref_now, window_days=366, include_partial_today=False)
     horizon = max(1, min(30, int(horizon)))
     today = series.as_of_date
-    start_day = today + timedelta(days=1) if series.today_closed else today
+    tomorrow_date = today + timedelta(days=1)
+    start_day = tomorrow_date if (series.today_closed or start_from_tomorrow) else today
+    includes_today = start_day == today
 
-    # Exclude long shutdowns for cleaner fitting while preserving weekday alignment
     sales_arr = np.array(series.net_sales, dtype=float)
     basis_days = series.basis_days
     low_confidence = basis_days < LOW_CONFIDENCE_DAYS
@@ -508,9 +546,14 @@ def forecast_with_selection(
             "basis_days": basis_days,
             "low_confidence": True,
             "horizon": horizon,
+            "today_date": today.isoformat(),
+            "tomorrow_date": tomorrow_date.isoformat(),
+            "includes_today": includes_today,
+            "target_date_start": start_day.isoformat(),
+            "target_date_end": (start_day + timedelta(days=horizon - 1)).isoformat(),
             "selected_model": None,
             "display_name": None,
-            "selection_reason": f"{more} more day{'s' if more != 1 else ''} of sales needed before forecasting.",
+            "selection_reason": _localize_selection_reason("", None, lang, more_days=more),
             "evaluation": None,
             "interval_coverage_pct": None,
             "baseline_comparison": None,
@@ -520,12 +563,15 @@ def forecast_with_selection(
             "candidates": [],
         }
 
-    sel = evaluate_and_select(sales_arr, horizon=min(horizon, 7))
+    sel = evaluate_and_select(sales_arr, horizon=horizon)
     chosen_name = sel["selected_model"]
     fn = MODELS[chosen_name]
-    preds = fn(sales_arr, horizon)
+    # Generate enough steps from the first predicted date (today if open, else tomorrow) so tomorrow is exact
+    base_pred_start = tomorrow_date if series.today_closed else today
+    steps_needed = (start_day - base_pred_start).days + horizon
+    steps_needed = max(steps_needed, (tomorrow_date - base_pred_start).days + 1)
+    all_preds = fn(sales_arr, steps_needed)
 
-    # Horizon-calibrated additive residual intervals from out-of-sample errors (fallback: proportional spread)
     residuals = sel.pop("_residuals", [])
     if len(residuals) >= 10:
         res_arr = np.array(residuals, dtype=float)
@@ -537,25 +583,25 @@ def forecast_with_selection(
         lo_offset, hi_offset = None, None
         interval_method = "preliminary_unavailable"
 
-    days_out: List[Dict[str, Any]] = []
-    for i in range(horizon):
-        d = start_day + timedelta(days=i)
-        exp_val = max(0.0, float(preds[i]))
+    def _entry_for(day_date: date, pred_idx: int) -> Dict[str, Any]:
+        exp_val = max(0.0, float(all_preds[pred_idx]))
         if lo_offset is not None and hi_offset is not None:
             low_val = max(0.0, exp_val + lo_offset)
             high_val = max(exp_val, exp_val + hi_offset)
         else:
             low_val = None
             high_val = None
-        days_out.append({
-            "business_date": d.isoformat(),
+        return {
+            "business_date": day_date.isoformat(),
             "expected": round(exp_val),
             "low": round(low_val) if low_val is not None else None,
             "high": round(high_val) if high_val is not None else None,
-        })
+        }
 
-    tomorrow_iso = (today + timedelta(days=1)).isoformat()
-    tomorrow_entry = next((x for x in days_out if x["business_date"] == tomorrow_iso), days_out[0] if days_out else None)
+    start_offset = (start_day - base_pred_start).days
+    days_out = [_entry_for(start_day + timedelta(days=i), start_offset + i) for i in range(horizon)]
+    tmr_offset = (tomorrow_date - base_pred_start).days
+    tomorrow_entry = _entry_for(tomorrow_date, tmr_offset)
 
     return {
         "enough_data": True,
@@ -563,9 +609,16 @@ def forecast_with_selection(
         "history_days": len(sales_arr),
         "low_confidence": low_confidence,
         "horizon": horizon,
+        "requested_horizon": sel["requested_horizon"],
+        "evaluated_horizon": sel["evaluated_horizon"],
+        "today_date": today.isoformat(),
+        "tomorrow_date": tomorrow_date.isoformat(),
+        "includes_today": includes_today,
+        "target_date_start": days_out[0]["business_date"],
+        "target_date_end": days_out[-1]["business_date"],
         "selected_model": chosen_name,
         "display_name": sel["display_name"],
-        "selection_reason": sel["selection_reason"],
+        "selection_reason": _localize_selection_reason(sel["selection_reason"], chosen_name, lang),
         "interval_method": interval_method,
         "interval_coverage_pct": sel["interval_coverage_pct"],
         "evaluation": sel["evaluation"],
@@ -595,15 +648,16 @@ class ForecastCache:
         horizon: int = 7,
         now: Optional[datetime] = None,
         lang: str = "en",
+        start_from_tomorrow: bool = False,
     ) -> Dict[str, Any]:
         today_key = (now or datetime.now()).date().isoformat()
         fp = compute_data_fingerprint(op_store)
-        key = f"{today_key}:{horizon}:{lang}"
+        key = f"{today_key}:{horizon}:{lang}:{int(start_from_tomorrow)}"
         with self._lock:
             hit = self._mem.get(key)
             if hit and hit[0] == fp:
                 return {**hit[1], "cache_hit": True}
-            result = forecast_with_selection(op_store, horizon=horizon, now=now, lang=lang)
+            result = forecast_with_selection(op_store, horizon=horizon, now=now, lang=lang, start_from_tomorrow=start_from_tomorrow)
             self._mem[key] = (fp, result)
             if self._cache_path:
                 try:

@@ -432,6 +432,102 @@ class ShopOperationsService:
         out.sort(key=lambda a: (-a["oldest_due_days"], -a["balance"]))
         return out
 
+    def khata_ageing(self, now: Optional[float] = None) -> Dict[str, Any]:
+        """Exact FIFO credit ageing in integer paise. Partial repayments clear oldest debits first.
+        Never misclassifies recent credit as overdue debt merely because an older balance exists."""
+        now_ts = now if now is not None else time.time()
+        with self.op_store._lock:
+            rows = self.op_store.conn.execute(
+                "SELECT customer, action, amount_paise, created_at FROM khata_entries WHERE is_undone = 0 ORDER BY created_at, id"
+            ).fetchall()
+
+        accounts: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            key = str(r["customer"]).strip().lower()
+            if not key:
+                continue
+            acc = accounts.setdefault(key, {"customer": str(r["customer"]).strip(), "debits": [], "paid_paise": 0})
+            amt_p = int(r["amount_paise"] or 0)
+            if amt_p <= 0:
+                continue
+            if r["action"] == "udhaar_debit":
+                acc["debits"].append((float(r["created_at"]), amt_p))
+            else:
+                acc["paid_paise"] += amt_p
+
+        buckets_p = {"0_7": 0, "8_30": 0, "31_60": 0, "61_90": 0, "over_90": 0}
+        total_outstanding_p = 0
+        overdue_30_plus_p = 0
+        overdue_30_accounts = 0
+        advance_p = 0
+        per_customer = []
+
+        for acc in accounts.values():
+            paid_left = acc["paid_paise"]
+            cust_buckets = {"0_7": 0, "8_30": 0, "31_60": 0, "61_90": 0, "over_90": 0}
+            cust_overdue_30 = 0
+            cust_bal = 0
+            oldest_age = 0
+            has_unpaid = False
+            for when, amt_p in acc["debits"]:
+                if paid_left >= amt_p:
+                    paid_left -= amt_p
+                    continue
+                rem = amt_p - paid_left
+                paid_left = 0
+                age_days = max(0, int((now_ts - when) // 86400))
+                if not has_unpaid or age_days > oldest_age:
+                    oldest_age = age_days
+                    has_unpaid = True
+                cust_bal += rem
+                if age_days <= 7:
+                    cust_buckets["0_7"] += rem
+                elif age_days <= 30:
+                    cust_buckets["8_30"] += rem
+                elif age_days <= 60:
+                    cust_buckets["31_60"] += rem
+                elif age_days <= 90:
+                    cust_buckets["61_90"] += rem
+                else:
+                    cust_buckets["over_90"] += rem
+                if age_days > 30:
+                    cust_overdue_30 += rem
+
+            if paid_left > 0:
+                advance_p += paid_left
+            if cust_bal > 0:
+                total_outstanding_p += cust_bal
+                for k, v in cust_buckets.items():
+                    buckets_p[k] += v
+                if cust_overdue_30 > 0:
+                    overdue_30_plus_p += cust_overdue_30
+                    overdue_30_accounts += 1
+                per_customer.append({
+                    "customer": acc["customer"],
+                    "balance": paise_to_rupees(cust_bal),
+                    "overdue_30_plus": paise_to_rupees(cust_overdue_30),
+                    "oldest_due_days": oldest_age,
+                    "buckets": {k: paise_to_rupees(v) for k, v in cust_buckets.items()},
+                })
+
+        per_customer.sort(key=lambda x: (-x["overdue_30_plus"], -x["oldest_due_days"], -x["balance"]))
+        return {
+            "total_outstanding": paise_to_rupees(total_outstanding_p),
+            "overdue_30_plus": paise_to_rupees(overdue_30_plus_p),
+            "overdue_30_plus_accounts": overdue_30_accounts,
+            "advance_credit": paise_to_rupees(advance_p),
+            "buckets": {k: paise_to_rupees(v) for k, v in buckets_p.items()},
+            "bucket_labels": {
+                "0_7": "0–7 days",
+                "8_30": "8–30 days",
+                "31_60": "31–60 days",
+                "61_90": "61–90 days",
+                "over_90": "Over 90 days",
+            },
+            "allocation_method": "fifo",
+            "customers": per_customer,
+        }
+
     def khata_account(self, customer: str) -> Dict[str, Any]:
         """One customer's entries, oldest first, with the balance after each. A new name gives an empty account."""
         key = self._name_key(customer)

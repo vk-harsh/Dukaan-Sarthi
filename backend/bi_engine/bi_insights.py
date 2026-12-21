@@ -159,27 +159,27 @@ def generate_bi_insights(
             "action_screen": "maal",
         })
 
-    # 5. Factual overdue credit summary (balance & age only — NEVER judgmental labels!)
-    balances = ops.khata_balances(ref_now.timestamp())
-    overdue_30 = [b for b in balances if b["balance"] > 0 and b["oldest_due_days"] >= 30]
-    if overdue_30:
-        due_sum = round(sum(b["balance"] for b in overdue_30), 2)
+    # 5. Factual FIFO overdue credit ageing (ONLY aged unpaid debit slices > 30 days — NEVER recent credit!)
+    ageing = ops.khata_ageing(ref_now.timestamp())
+    overdue_30_amt = float(ageing["overdue_30_plus"])
+    overdue_30_n = int(ageing["overdue_30_plus_accounts"])
+    if overdue_30_amt > 0:
         insights.append({
             "id": "credit_aging_30",
             "kind": "credit_aging",
             "severity": "warning",
             "title": _t(
-                f"₹{round(due_sum):,} in credit has been pending for 30+ days",
-                f"₹{round(due_sum):,} उधार 30+ दिनों से बाकी है",
-                f"₹{round(due_sum):,} udhaar 30+ din se baaki hai",
+                f"₹{round(overdue_30_amt):,} in credit has been pending for more than 30 days",
+                f"₹{round(overdue_30_amt):,} उधार 30 दिनों से अधिक से बाकी है",
+                f"₹{round(overdue_30_amt):,} udhaar 30 din se zyada se baaki hai",
             ),
             "evidence": _t(
-                f"{len(overdue_30)} {'account' if len(overdue_30) == 1 else 'accounts'} with oldest unpaid entry >= 30 days",
-                f"{len(overdue_30)} खातों में 30+ दिन पुरानी बाकी राशि",
-                f"{len(overdue_30)} khaaton mein 30+ din purani baaki rakam",
+                f"{overdue_30_n} {'account' if overdue_30_n == 1 else 'accounts'} (FIFO-allocated unpaid debt >30 days; total due ₹{round(ageing['total_outstanding']):,})",
+                f"{overdue_30_n} खाते (FIFO अनुसार 30 दिन से अधिक पुराना उधार; कुल बाकी ₹{round(ageing['total_outstanding']):,})",
+                f"{overdue_30_n} khaate (FIFO ke hisaab se 30 din se zyada purana udhaar; kul baaki ₹{round(ageing['total_outstanding']):,})",
             ),
             "date_range": f"As of {today.isoformat()}",
-            "limitation": _t("Based on recorded ledger balances and oldest entry age; no personal scoring is performed.", "केवल दर्ज खाते और अवधि पर आधारित; कोई व्यक्तिगत स्कोरिंग नहीं की जाती।", "Sirf darj khaate aur samay par aadharit; koi personal scoring nahi."),
+            "limitation": _t("Based on FIFO ledger allocation of recorded balances and entry age; no personal scoring is performed.", "FIFO खाता आवंटन और दर्ज तिथि पर आधारित; कोई व्यक्तिगत स्कोरिंग नहीं की जाती।", "FIFO allocation aur darj tareekh par aadharit; koi personal scoring nahi."),
             "action_screen": "khata",
         })
 
@@ -206,7 +206,11 @@ def generate_bi_insights(
                         f"{p['product_name']} पर दर्ज मार्जिन कम है ({pct_m}%)",
                         f"{p['product_name']} par darj margin kam hai ({pct_m}%)",
                     ),
-                    "evidence": f"Taxable sales ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
+                    "evidence": _t(
+                        f"Taxable sales ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
+                        f"कर-योग्य बिक्री ₹{round(p['rev']):,}, सकल लाभ ₹{round(p['prof']):,}",
+                        f"Taxable bikri ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
+                    ),
                     "date_range": f"{since} → {today.isoformat()}",
                     "limitation": _t("Owner-only metric; covers lines with recorded purchase cost only.", "केवल मालिक के लिए; केवल दर्ज ख़रीद लागत वाली बिक्री शामिल।", "Sirf maalik ke liye; sirf darj kharid daam wali bikri shamil."),
                     "action_screen": "maal",
