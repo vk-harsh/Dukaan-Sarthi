@@ -9,6 +9,7 @@ const DAYS_BACK = 7; // the same window "Aaj ke 3 kaam" looks at
 
 interface Daybook {
   business_date: string;
+  opening: number;
   expected_cash: number;
   is_closed: boolean;
 }
@@ -32,7 +33,11 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
     if (!lastDay) return;
     let current = true;
     request<Daybook>('get', `/api/daybook/summary?business_date=${lastDay}`)
-      .then((b) => current && setBook(b))
+      .then((b) => {
+        if (!current) return;
+        setBook(b);
+        setOpening(String(b.opening ?? 0));
+      })
       .catch(() => undefined); // the report below does not depend on it
     return () => {
       current = false;
@@ -45,7 +50,7 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
   if (saved) return <Notice kind="good">{t(`${day} ka hisaab band ho gaya.`, `${day} का हिसाब बंद हो गया।`, `Closed the day for ${day}.`)}</Notice>;
   if (book.is_closed) return null;
 
-  const expected = book.expected_cash + (Number(opening) || 0);
+  const expected = Math.round((book.expected_cash - (book.opening ?? 0) + (Number(opening) || 0)) * 100) / 100;
   const gap = Math.round((Number(counted) - expected) * 100) / 100;
 
   const close = async (e: FormEvent) => {

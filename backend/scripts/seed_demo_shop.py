@@ -314,8 +314,18 @@ def generate_demo_shop(
                 pts = datetime.combine(cur_day, dtime(9, 15)).timestamp()
                 with store.transaction() as conn:
                     conn.execute("UPDATE purchases SET business_date = ?, created_at = ? WHERE id = ?", (bdate, pts, pr["id"]))
-                    conn.execute("UPDATE stock_movements SET created_at = ? WHERE source_ref = ? AND reason = 'purchase'", (pts, pr["bill_no"] or str(pr["id"])))
-                    conn.execute("UPDATE daybook_entries SET business_date = ?, created_at = ? WHERE source_type = 'purchase' AND source_ref = ?", (bdate, pts, str(pr["id"])))
+                    conn.execute(
+                        "UPDATE stock_movements SET created_at = ? WHERE source_ref = ? AND reason = 'purchase'",
+                        (pts, f"purchase:{pr['id']}"),
+                    )
+                    conn.execute(
+                        "UPDATE daybook_entries SET business_date = ?, created_at = ? WHERE source_type = 'purchase' AND source_ref = ?",
+                        (bdate, pts, str(pr["id"])),
+                    )
+                    conn.execute(
+                        "UPDATE supplier_ledger SET created_at = ? WHERE source_ref = ?",
+                        (pts, f"purchase:{pr['id']}"),
+                    )
                 purchase_count += 1
 
         # Create bills for the day
@@ -399,7 +409,7 @@ def generate_demo_shop(
                 for it in line_items:
                     stock_cache[it["product_id"]] += it["quantity"]
                 with store.transaction() as conn:
-                    conn.execute("UPDATE stock_movements SET created_at = ? WHERE source_ref = ? AND reason = 'sale_cancel'", (bts + 120, saved["invoice_no"]))
+                    _backdate_bill(conn, saved["invoice_no"], bdate, bts + 120)
                 cancel_count += 1
                 continue
 
@@ -455,7 +465,7 @@ def generate_demo_shop(
                 ("Shop cleaning supplies", 85.0),
                 ("Electricity bill share", 250.0),
             ])
-            ops.add_daybook_entry(
+            exp_entry = ops.add_daybook_entry(
                 direction="out",
                 amount=exp_amt,
                 mode="cash",
@@ -464,6 +474,9 @@ def generate_demo_shop(
                 business_date=bdate,
                 confirmed=True,
             )
+            ets = datetime.combine(cur_day, dtime(11 if cur_day == today else 18, 0)).timestamp()
+            with store.transaction() as conn:
+                conn.execute("UPDATE daybook_entries SET created_at = ? WHERE id = ?", (ets, exp_entry["id"]))
 
     # Ensure designated out-of-stock / low-stock demo items actually reflect those states clearly
     for p in products:

@@ -91,6 +91,40 @@ def test_demo_seed_reconciles_financials_stock_and_analytics(tmp_path: Path):
         assert fc["enough_data"] is True
         assert len(fc["days"]) == 7
         assert not fc["low_confidence"]
+
+        # 5. Per-date consistency: no historical bill's cancellation/purchase movement leaks into today
+        today_s = end.isoformat()
+        leaked_cancel = store.conn.execute(
+            """
+            SELECT m.source_ref, date(m.created_at, 'unixepoch', 'localtime') AS mdate, b.business_date
+            FROM stock_movements m JOIN bills b ON b.invoice_no = m.source_ref
+            WHERE m.reason = 'sale_cancel' AND mdate != b.business_date
+            """
+        ).fetchall()
+        assert leaked_cancel == [], f"Cancellation stock movement date mismatch: {leaked_cancel}"
+
+        leaked_purchase = store.conn.execute(
+            """
+            SELECT p.id, p.business_date, date(m.created_at, 'unixepoch', 'localtime') AS mdate
+            FROM stock_movements m JOIN purchases p ON m.source_ref = 'purchase:' || p.id
+            WHERE m.reason = 'purchase' AND mdate != p.business_date
+            """
+        ).fetchall()
+        assert leaked_purchase == [], f"Purchase stock movement date mismatch: {leaked_purchase}"
+
+        leaked_daybook = store.conn.execute(
+            """
+            SELECT d.id, d.business_date, date(d.created_at, 'unixepoch', 'localtime') AS ddate
+            FROM daybook_entries d
+            WHERE d.business_date != ? AND ddate = ?
+            """,
+            (today_s, today_s),
+        ).fetchall()
+        assert leaked_daybook == [], f"Historical daybook entry timestamp leaked into today: {leaked_daybook}"
+
+        # 6. Home cash in drawer matches daybook summary (including opening float)
+        db_today = ops.daybook_summary(today_s)
+        assert hs["cash_in_drawer"] == db_today["expected_cash"]
     finally:
         store.close()
         ingestion.close()

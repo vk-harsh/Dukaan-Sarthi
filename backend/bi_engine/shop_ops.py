@@ -597,9 +597,12 @@ class ShopOperationsService:
             self.op_store.audit("DAY_OPENING", {"business_date": bdate, "opening_paise": opening_p})
         return self.daybook_status(bdate)
 
-    def daybook_summary(self, business_date: Optional[str] = None, opening_balance: float = 0.0) -> Dict[str, Any]:
+    def daybook_summary(self, business_date: Optional[str] = None, opening_balance: Optional[float] = None) -> Dict[str, Any]:
         bdate = self._today_str(business_date)
-        opening_p = to_paise(opening_balance)
+        if opening_balance is None:
+            opening_p = to_paise(self.daybook_status(bdate)["opening"])
+        else:
+            opening_p = to_paise(opening_balance)
         with self.op_store._lock:
             rows = self.op_store.conn.execute(
                 "SELECT * FROM daybook_entries WHERE business_date = ? ORDER BY id DESC", (bdate,)
@@ -636,9 +639,10 @@ class ShopOperationsService:
             ],
         }
 
-    def close_day(self, counted_cash: float, opening_balance: float = 0.0, business_date: Optional[str] = None) -> Dict[str, Any]:
+    def close_day(self, counted_cash: float, opening_balance: Optional[float] = None, business_date: Optional[str] = None) -> Dict[str, Any]:
         bdate = self._today_str(business_date)
         summ = self.daybook_summary(bdate, opening_balance=opening_balance)
+        effective_opening_p = to_paise(summ["opening"])
         exp_p = to_paise(summ["expected_cash"])
         cnt_p = to_paise(counted_cash)
         diff_p = cnt_p - exp_p
@@ -651,7 +655,7 @@ class ShopOperationsService:
                     (business_date, opening_paise, total_in_paise, total_out_paise, expected_cash_paise, counted_cash_paise, diff_paise, closed_at, is_closed, reopened_reason)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)
                 """,
-                (bdate, to_paise(opening_balance), to_paise(summ["total_in"]), to_paise(summ["total_out"]), exp_p, cnt_p, diff_p, now),
+                (bdate, effective_opening_p, to_paise(summ["total_in"]), to_paise(summ["total_out"]), exp_p, cnt_p, diff_p, now),
             )
             self.op_store.conn.execute(
                 "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAY_CLOSE', NULL, ?)",

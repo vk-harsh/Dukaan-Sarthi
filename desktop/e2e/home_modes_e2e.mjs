@@ -370,6 +370,7 @@ const runFlows = async () => {
   releaseHome();
   await navPromise;
   await page.waitForFunction(() => document.querySelector('[data-testid="home-sales"]')?.textContent?.trim() === '₹1,640');
+  await page.waitForLoadState('networkidle');
   check('delayed Home shows dash (no fabricated total) then real value', duringDelay === '—' && !hasAvgWhileLoading, { duringDelay, hasAvgWhileLoading });
   await page.unroute('**/api/home');
 
