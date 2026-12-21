@@ -33,9 +33,16 @@ BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from asistent.command_policy import effective_ai_provider, scrub_sensitive_text
+from asistent.command_policy import effective_ai_provider, is_ollama_allowed, scrub_sensitive_text
 from asistent.command_service import DEFAULT_COMMAND_SERVICE
 from asistent.gemini_planner import mask_api_key, plan_bounded_with_gemini, plan_with_gemini, sanitize_api_error
+from asistent.ollama_planner import (
+    DEFAULT_OLLAMA_HOST,
+    PREFERRED_OLLAMA_MODEL,
+    is_eligible_text_model,
+    list_ollama_models,
+    plan_bounded_with_ollama,
+)
 from asistent.planner import execute_plan
 from asistent.privacy_router import PrivacyRouterSkill, RequestType, create_privacy_router
 from asistent.tool_registry import DEFAULT_TOOL_REGISTRY
@@ -131,13 +138,23 @@ human_takeover: Optional[HumanTakeover] = None
 speed_router: Optional[SpeedRouter] = None
 skill_registry: Optional[SkillRegistry] = None
 
-# Optional Dual-Engine BYOK Gemini state (in-memory only; never written to disk/logs)
+# Optional Multi-Engine AI state (API key in-memory only; never written to disk/logs)
 _GEMINI_API_KEY: str = ""
 _AI_PROVIDER: str = "local"
+_OLLAMA_MODEL: str = ""
+_STRICT_OFFLINE: bool = False
 
 
 def _get_ai_provider() -> str:
-    return _AI_PROVIDER if _AI_PROVIDER in ("local", "gemini") else "local"
+    return _AI_PROVIDER if _AI_PROVIDER in ("local", "ollama", "gemini") else "local"
+
+
+def _get_ollama_model() -> str:
+    return _OLLAMA_MODEL.strip()
+
+
+def _get_strict_offline() -> bool:
+    return bool(_STRICT_OFFLINE)
 
 
 def _get_gemini_key() -> str:
@@ -257,9 +274,17 @@ async def lifespan(app: FastAPI):
 
     try:
         saved_provider = _read_app_meta_json("ai_provider", "local")
-        if saved_provider in ("local", "gemini"):
+        if saved_provider in ("local", "ollama", "gemini"):
             global _AI_PROVIDER
             _AI_PROVIDER = saved_provider
+        saved_ollama_model = _read_app_meta_json("ollama_model", "")
+        if isinstance(saved_ollama_model, str) and (not saved_ollama_model or is_eligible_text_model(saved_ollama_model)):
+            global _OLLAMA_MODEL
+            _OLLAMA_MODEL = saved_ollama_model.strip()
+        saved_strict = _read_app_meta_json("strict_offline", False)
+        if isinstance(saved_strict, bool):
+            global _STRICT_OFFLINE
+            _STRICT_OFFLINE = saved_strict
         saved_mode = _read_app_meta_json("preferred_copilot_mode", None)
         if saved_mode in ("guide", "approve", "handsfree"):
             speed_router.set_mode(saved_mode, confirmed=True, source="ui")
@@ -1110,37 +1135,61 @@ def export_support_report():
 async def get_ai_config():
     key = _get_gemini_key()
     provider = _get_ai_provider()
+    ollama_model = _get_ollama_model()
+    strict_off = _get_strict_offline()
     local_on = privacy_router.is_local_mode() if privacy_router else True
     sub_on = is_submission_mode()
-    eff = effective_ai_provider(provider, local_mode=local_on, submission_mode=sub_on)
+    eff_raw = effective_ai_provider(provider, local_mode=local_on, submission_mode=sub_on, strict_offline=strict_off)
+    eff = "local" if (eff_raw == "gemini" and not key) else eff_raw
+    ollama_allowed = not sub_on and not strict_off
     return {
         "success": True,
         "ai_provider": provider,
-        "effective_provider": eff if bool(key) else "local",
+        "effective_provider": eff,
+        "ollama_model": ollama_model,
+        "preferred_ollama_model": PREFERRED_OLLAMA_MODEL,
+        "ollama_host": DEFAULT_OLLAMA_HOST,
+        "ollama_allowed": ollama_allowed,
+        "strict_offline": strict_off,
         "local_mode": local_on,
         "submission_mode": sub_on,
         "has_key": bool(key),
         "masked_key": mask_api_key(key) if key else "",
         "privacy_notice": (
-            "Offline/Submission privacy mode is ON — 0 cloud calls are allowed."
-            if (local_on or sub_on)
-            else "Local Offline is default (0 cloud calls). Queries are sent to Google Gemini ONLY while Gemini AI is ON."
+            "Submission mode is ON — 0 model calls (neither local Ollama nor cloud Gemini) are allowed."
+            if sub_on
+            else "Strict offline mode is ON — 0 model calls (including local Ollama discovery) are allowed."
+            if strict_off
+            else "Optional local Ollama is ON (loopback 127.0.0.1:11434 only, read-only, 0 cloud calls)."
+            if eff == "ollama"
+            else "Offline/Local mode is ON — 0 cloud calls are allowed."
+            if local_on
+            else "Built-in offline commands are default (0 model calls). Queries go to Google Gemini ONLY while Gemini AI is ON."
         ),
     }
 
 
 @app.post("/api/ai/config")
 async def set_ai_config(http_req: Request, payload: Dict[str, Any] = Body(...)):
-    global _AI_PROVIDER, _GEMINI_API_KEY
+    global _AI_PROVIDER, _GEMINI_API_KEY, _OLLAMA_MODEL, _STRICT_OFFLINE
     _require_owner(http_req)
     provider = str(payload.get("ai_provider", _AI_PROVIDER)).strip().lower()
-    if provider not in ("local", "gemini"):
-        raise HTTPException(status_code=400, detail="ai_provider must be 'local' or 'gemini'")
+    if provider not in ("local", "ollama", "gemini"):
+        raise HTTPException(status_code=400, detail="ai_provider must be 'local', 'ollama', or 'gemini'")
     if "api_key" in payload:
         new_key = str(payload.get("api_key") or "").strip()
         _GEMINI_API_KEY = new_key
     elif payload.get("clear_key"):
         _GEMINI_API_KEY = ""
+    if "ollama_model" in payload:
+        raw_model = str(payload.get("ollama_model") or "").strip()
+        if raw_model and not is_eligible_text_model(raw_model):
+            raise HTTPException(status_code=400, detail="Selected Ollama model is not an eligible local text model.")
+        _OLLAMA_MODEL = raw_model
+        _write_app_meta_json("ollama_model", raw_model)
+    if "strict_offline" in payload:
+        _STRICT_OFFLINE = bool(payload.get("strict_offline"))
+        _write_app_meta_json("strict_offline", _STRICT_OFFLINE)
 
     key = _get_gemini_key()
     if provider == "gemini" and not key:
@@ -1152,11 +1201,17 @@ async def set_ai_config(http_req: Request, payload: Dict[str, Any] = Body(...)):
     _write_app_meta_json("ai_provider", provider)
     local_on = privacy_router.is_local_mode() if privacy_router else True
     sub_on = is_submission_mode()
-    eff = effective_ai_provider(_AI_PROVIDER, local_mode=local_on, submission_mode=sub_on)
+    eff_raw = effective_ai_provider(_AI_PROVIDER, local_mode=local_on, submission_mode=sub_on, strict_offline=_STRICT_OFFLINE)
+    eff = "local" if (eff_raw == "gemini" and not key) else eff_raw
     return {
         "success": True,
         "ai_provider": _AI_PROVIDER,
-        "effective_provider": eff if bool(key) else "local",
+        "effective_provider": eff,
+        "ollama_model": _OLLAMA_MODEL,
+        "preferred_ollama_model": PREFERRED_OLLAMA_MODEL,
+        "ollama_host": DEFAULT_OLLAMA_HOST,
+        "ollama_allowed": not sub_on and not _STRICT_OFFLINE,
+        "strict_offline": _STRICT_OFFLINE,
         "local_mode": local_on,
         "submission_mode": sub_on,
         "has_key": bool(key),
@@ -1308,10 +1363,92 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
 
     local_on = privacy_router.is_local_mode() if privacy_router else True
     sub_on = is_submission_mode()
-    eff_provider = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on)
+    strict_off = _get_strict_offline()
+    eff_provider = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on, strict_offline=strict_off)
+    model_used = ""
 
-    # Strictly block Gemini fallback on negated/blocked commands, local_mode, or submission_mode!
+    # Strictly block model fallback on negated/blocked commands, submission_mode, strict_offline, or local default!
     if (
+        routed.get("intent_type") == "UNKNOWN"
+        and routed.get("allow_ai_fallback", False)
+        and eff_provider == "ollama"
+        and svc_ctx is not None
+    ):
+        # Night 6 loopback-only local Ollama read-only bounded planner (<= 3 steps, zero writes/drafts)
+        known_names_ol: list[str] = []
+        try:
+            known_names_ol.extend(str(c["name"]) for c in shop_ops.list_customers())
+            known_names_ol.extend(str(p["product_name"]) for p in shop_ops.inventory.list_products(include_cost=False))
+        except Exception:
+            pass
+        mem_ol = DEFAULT_COMMAND_SERVICE.context.get_memory(session_id, role, shop_id=shop_id)
+        abstract_ctx_ol = {
+            "has_previous_product_list": bool(mem_ol.last_product_ids),
+            "previous_count": len(mem_ol.last_product_ids),
+            "last_time_range": mem_ol.last_time_range,
+            "last_measurement": mem_ol.last_measurement,
+        }
+        # Re-check provider & cancel immediately before dispatch
+        dispatch_ok = (
+            is_ollama_allowed(_get_ai_provider(), submission_mode=is_submission_mode(), strict_offline=_get_strict_offline())
+            and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
+        )
+        if not dispatch_ok:
+            fallback_to_local = True
+            fallback_reason = "Privacy or cancellation state changed; local Ollama skipped."
+        else:
+            ol_res = await run_in_threadpool(
+                plan_bounded_with_ollama,
+                text,
+                role,
+                session_id,
+                _get_ollama_model() or None,
+                DEFAULT_OLLAMA_HOST,
+                known_names_ol,
+                abstract_ctx_ol,
+                12.0,
+                lambda: DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id),
+            )
+            # Re-check privacy, provider, role, and cancellation AFTER async call; discard if changed mid-flight!
+            still_ok = (
+                is_ollama_allowed(_get_ai_provider(), submission_mode=is_submission_mode(), strict_offline=_get_strict_offline())
+                and _current_role(http_req) == role
+                and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
+            )
+            if not still_ok:
+                fallback_to_local = True
+                fallback_reason = "Privacy, role, or cancellation state changed; local Ollama response discarded."
+            elif ol_res.get("ok") and ol_res.get("kind") == "plan":
+                ai_used = "ollama"
+                model_used = str(ol_res.get("model_used") or "")
+                p_res = await run_in_threadpool(
+                    execute_plan,
+                    ol_res["plan"], svc_ctx, role, lang,
+                    DEFAULT_COMMAND_SERVICE.context, session_id, cmd.operation_id, shop_id,
+                )
+                routed["execution_status"] = p_res["execution_status"]
+                routed["cancelled"] = p_res["cancelled"]
+                routed["message"] = p_res["summary"]
+                routed["plan_steps"] = p_res["steps"]
+                routed["intent_type"] = "READ"
+                routed["sub_intent"] = "bounded_ollama_plan"
+                routed["tool_name"] = "bounded_plan"
+                if p_res["last_product_ids"]:
+                    DEFAULT_COMMAND_SERVICE.context.record_turn(
+                        session_id, role, text, p_res["summary"], shop_id=shop_id,
+                        result_kind=p_res["last_result_kind"], product_ids=p_res["last_product_ids"],
+                        measurement=p_res["last_measurement"], tool_name="bounded_plan",
+                    )
+            elif ol_res.get("ok") and ol_res.get("kind") in ("clarify", "unsupported"):
+                ai_used = "ollama"
+                model_used = str(ol_res.get("model_used") or "")
+                routed["execution_status"] = "needs_clarification" if ol_res["kind"] == "clarify" else "unsupported"
+                routed["message"] = ol_res.get("reason") or routed.get("message")
+                routed["sub_intent"] = ol_res["kind"]
+            else:
+                fallback_to_local = True
+                fallback_reason = scrub_sensitive_text(str(ol_res.get("error") or "Local Ollama unavailable; staying on built-in commands."))
+    elif (
         routed.get("intent_type") == "UNKNOWN"
         and routed.get("allow_ai_fallback", False)
         and eff_provider == "gemini"
@@ -1419,6 +1556,7 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         "success": True,
         "role": role,
         "ai_used": ai_used,
+        "model_used": model_used,
         "effective_provider": eff_provider,
         "fallback_to_local": fallback_to_local,
         "fallback_reason": fallback_reason,
@@ -1830,7 +1968,7 @@ async def asistent_chat(http_req: Request, request: ChatRequest):
     try:
         local_on = privacy_router.is_local_mode() if privacy_router else True
         sub_on = is_submission_mode()
-        eff = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on)
+        eff = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on, strict_offline=_get_strict_offline())
         result: RouteResult = speed_router.route_text_command(request.message, request.context)
         return {
             "success": result.success,
@@ -2147,9 +2285,30 @@ async def set_local_mode(request: Optional[LocalModeRequest] = Body(None), enabl
 
 
 @app.get("/api/ollama/status")
-async def ollama_status():
+async def ollama_status(probe: int = Query(0)):
     _require_not_submission("Ollama Hybrid")
-    return {"status": "optional", "local_host": "http://127.0.0.1:11434"}
+    strict_off = _get_strict_offline()
+    if strict_off or probe != 1:
+        return {
+            "status": "blocked_strict_offline" if strict_off else "optional",
+            "allowed": not strict_off,
+            "available": False,
+            "probed": False,
+            "local_host": DEFAULT_OLLAMA_HOST,
+            "models": [],
+            "eligible_models": [],
+            "preferred_model": PREFERRED_OLLAMA_MODEL,
+            "selected_model": _get_ollama_model(),
+        }
+    info = await run_in_threadpool(list_ollama_models, DEFAULT_OLLAMA_HOST, 1.5)
+    return {
+        "status": "available" if info["available"] else "unavailable",
+        "allowed": True,
+        "probed": True,
+        "local_host": DEFAULT_OLLAMA_HOST,
+        "selected_model": _get_ollama_model(),
+        **info,
+    }
 
 
 @app.post("/api/nl2sql/hybrid")
@@ -2186,5 +2345,17 @@ async def health_check():
 if __name__ == "__main__":
     import uvicorn
 
+    # PyInstaller console=False (runw.exe) launched with stdio='ignore' sets stdout/stderr to None,
+    # causing uvicorn's default formatter to crash on isatty() with exit code 1.
+    headless_stdio = sys.stdout is None or sys.stderr is None
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
     port = int(os.getenv("DUKAAN_BACKEND_PORT", "8000"))
-    uvicorn.run(app, host="127.0.0.1", port=port)
+    run_kwargs: Dict[str, Any] = {"host": "127.0.0.1", "port": port}
+    if headless_stdio:
+        run_kwargs["log_config"] = None
+        run_kwargs["use_colors"] = False
+    uvicorn.run(app, **run_kwargs)

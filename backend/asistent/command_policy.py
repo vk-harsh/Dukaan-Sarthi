@@ -46,18 +46,30 @@ def effective_ai_provider(
     configured_provider: str,
     local_mode: bool = True,
     submission_mode: bool = True,
+    strict_offline: bool = False,
 ) -> str:
     """
     Single privacy gate for ALL assistant routes.
-    If EITHER local_mode OR submission_mode is enabled, cloud AI is strictly forbidden.
+    - submission_mode OR strict_offline: zero model calls (neither cloud Gemini nor loopback Ollama).
+    - local_mode=True: cloud Gemini is strictly forbidden; explicit opt-in loopback 'ollama' remains allowed.
+    - local_mode=False & submission_mode=False: 'gemini' (explicit opt-in) or 'ollama' or 'local'.
     """
-    if local_mode or submission_mode:
+    if submission_mode or strict_offline:
         return "local"
-    return "gemini" if str(configured_provider or "").strip().lower() == "gemini" else "local"
+    p = str(configured_provider or "").strip().lower()
+    if p == "ollama":
+        return "ollama"
+    if local_mode:
+        return "local"
+    return "gemini" if p == "gemini" else "local"
 
 
-def is_cloud_allowed(configured_provider: str, local_mode: bool = True, submission_mode: bool = True) -> bool:
-    return effective_ai_provider(configured_provider, local_mode=local_mode, submission_mode=submission_mode) == "gemini"
+def is_cloud_allowed(configured_provider: str, local_mode: bool = True, submission_mode: bool = True, strict_offline: bool = False) -> bool:
+    return effective_ai_provider(configured_provider, local_mode=local_mode, submission_mode=submission_mode, strict_offline=strict_offline) == "gemini"
+
+
+def is_ollama_allowed(configured_provider: str, submission_mode: bool = True, strict_offline: bool = False) -> bool:
+    return effective_ai_provider(configured_provider, local_mode=True, submission_mode=submission_mode, strict_offline=strict_offline) == "ollama"
 
 
 @dataclass

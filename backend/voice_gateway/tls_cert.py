@@ -57,6 +57,7 @@ $keyPem = "{hdr_key_beg}`n" + [Convert]::ToBase64String($pkcs8, "InsertLineBreak
             check=True,
             capture_output=True,
             timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         generated = True
     except Exception:
@@ -78,6 +79,7 @@ $keyPem = "{hdr_key_beg}`n" + [Convert]::ToBase64String($pkcs8, "InsertLineBreak
                 check=True,
                 capture_output=True,
                 timeout=15,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             generated = True
     finally:
