@@ -254,6 +254,7 @@ export function useAsistent() {
       fast_path_action?: string;
       language: string;
       confidence: number;
+      error_code?: string | null;
       route_result: Record<string, unknown>;
     }>('post', '/api/asistent/voice', { audio_base64: audioBase64, language });
   }, [request]);
@@ -354,6 +355,11 @@ export function useAsistent() {
         note?: string;
         replace_from?: string;
         replace_to?: string;
+        op?: 'set_quantity' | 'remove_item' | 'set_payment' | 'set_customer' | 'replace_party';
+        quantity?: number;
+        from_quantity?: number;
+        item?: string;
+        payment_mode?: string;
       };
     }>('post', '/api/intent/route', { text, planner_mode: 'bounded', session_id: getWindowSessionId(), ...(opts || {}) });
   }, [request]);

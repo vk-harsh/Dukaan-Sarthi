@@ -7,6 +7,17 @@ import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
 type Tab = 'khata' | 'customers' | 'daybook';
+
+interface SavedEntry {
+  id?: number;
+  customer?: string;
+  party_name?: string;
+  amount?: number;
+}
+const sameEntry = (saved: SavedEntry, customer: string, amount: number) =>
+  (saved.customer ?? saved.party_name ?? '').trim().toLowerCase() === customer.trim().toLowerCase() &&
+  Math.round((saved.amount ?? 0) * 100) === Math.round(amount * 100);
+
 export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; owner: boolean; billing: () => void }) {
   const { request } = useApi();
   const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
@@ -38,6 +49,8 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [searchDue, setSearchDue] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
+  // Sarthi started this entry, so its review can say what is still missing.
+  const [asked, setAsked] = useState(false);
 
   const showError = (e: unknown) => fail(e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
 
@@ -109,6 +122,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
 
       const fresh = e.type === 'sarthi:khata-prefill';
       if (fresh) setMode('cash');
+      if (fresh) setAsked(true);
       if (fresh || d.customer) name(d.customer || '');
       if (fresh || d.amount != null) sum(String(d.amount ?? ''));
       if (fresh || d.note != null) describe(d.note || '');
@@ -132,9 +146,10 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const transaction = credit
     ? { ...base, party_name: customer.trim(), category: 'udhaar_received', direction: 'in', amount: Number(amount), mode, note }
     : { ...base, customer: customer.trim(), item: note.trim() || 'Udhaar', action: 'udhaar_debit', amount: Number(amount), quantity: 1, unit: 'unit' };
-  useFinancialForm(tab !== 'khata' || !customer.trim() || !(Number(amount) > 0) ? null : {
+  useFinancialForm(tab !== 'khata' || !(customer.trim() && amount.trim()) && !asked ? null : {
     kind: credit ? 'payment' : 'khata', body: transaction, save,
-    summary: { customer: customer.trim(), amount: Number(amount), entry_type: credit ? 'credit' : 'debit',
+    summary: { problem: !customer.trim() ? t('Naam likhein', 'नाम लिखें', 'Enter a customer name')
+      : !(Number(amount) > 0) ? t('Rakam likhein', 'रकम लिखें', 'Enter the amount') : null, customer: customer.trim(), amount: Number(amount), entry_type: credit ? 'credit' : 'debit',
       payment_mode: credit ? mode : undefined, note },
   });
 
@@ -149,12 +164,25 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
         const body = { ...transaction, ...(approval ? { assistant_approval: approval } : {}) };
-        const res = await request<{ entry?: { id?: number }; entry_id?: number; id?: number }>(
+        const res = await request<{ idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry>(
           'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
-        const id = res.entry?.id ?? res.entry_id ?? res.id;
+        if (res.idempotent_replay && !sameEntry(res.entry ?? res, customer, Number(amount))) {
+          // An earlier try did save, before the form was changed. What is on screen now has not been saved.
+          key.current = crypto.randomUUID();
+          refresh((v) => v + 1);
+          const was = res.entry ?? res;
+          const text = `${was.customer ?? was.party_name}, ${rupees(was.amount ?? 0)}`;
+          throw new Error(t(
+            `Pehle wali entry save ho chuki thi: ${text}. Abhi wali save nahi hui. Khata dekhkar hi dobara save karein.`,
+            `पहले वाली एंट्री सेव हो चुकी थी: ${text}। अभी वाली सेव नहीं हुई। खाता देखकर ही दोबारा सेव करें।`,
+            `An earlier entry was already saved: ${text}. This one is not saved. Check the account before saving again.`
+          ));
+        }
+        const id = res.entry?.id ?? res.id;
         reference = id ? (credit ? 'DB-' : 'KH-') + id : '';
         sum('');
         describe('');
+        setAsked(false);
         say(t('Khata likh diya', 'खाता लिख दिया', 'Credit entry saved'));
       } else if (tab === 'customers') {
         await request('post', '/api/customers', { ...base, name: person, mobile });

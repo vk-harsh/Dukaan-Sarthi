@@ -3,6 +3,16 @@ import type {UILanguage} from '../../i18n/strings';
 import React, { useEffect, useRef, useState } from 'react';
 import { SarthiActionStep } from '../../registry/actionRegistry';
 
+/** The review card and the docked chat above it share the screen height. */
+export const REVIEW_HEIGHT = '50vh';
+
+interface ReviewItem {
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  discount_pct?: number;
+}
+
 export interface VirtualCursorState {
   active: boolean;
   phase: 'idle' | 'animating' | 'guiding' | 'waiting_approval';
@@ -179,7 +189,8 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
 
   const rect = cursor.targetRect;
   const summary = cursor.financialReview ? cursor.reviewSummary : cursor.step?.payload;
-  const items = Array.isArray(summary?.items) ? summary.items : [];
+  const items: ReviewItem[] = Array.isArray(summary?.items) ? summary.items : [];
+  const rs = (value: unknown) => `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const tooltipTop = Math.min(window.innerHeight - 110, Math.max(12, rect.top + rect.height + 10));
   const tooltipLeft = Math.min(window.innerWidth - 340, Math.max(12, rect.left));
 
@@ -232,7 +243,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
       <div
         data-testid="sarthi-cursor-pill"
         style={cursor.financialReview
-          ? { bottom: 8, right: 10, width: 340, maxWidth: 'calc(100vw - 20px)', maxHeight: '38vh', overflowY: 'auto', overflowWrap: 'anywhere' }
+          ? { bottom: 8, right: 10, width: 340, maxWidth: 'calc(100vw - 20px)', maxHeight: REVIEW_HEIGHT, display: 'flex', flexDirection: 'column', overflowWrap: 'anywhere' }
           : { top: tooltipTop, left: tooltipLeft }}
         className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-base shadow-xl dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
       >
@@ -263,24 +274,33 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
         )}
 
         {cursor.phase === 'waiting_approval' && (
-          <div className="mt-2 space-y-2" data-testid="sarthi-review-box">
+          <div className="mt-2 flex min-h-0 flex-col gap-2" data-testid="sarthi-review-box">
             {cursor.step?.risk === 'write_confirm' && summary && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="rounded-lg border border-amber-200 bg-amber-50/80 min-h-0 overflow-y-auto px-2.5 py-1.5 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                 {Boolean(summary.customer) && (
                   <div><strong>{t('Grahak', 'ग्राहक', 'Customer')}:</strong> {String(summary.customer)}</div>
                 )}
                 {summary.amount != null && Number(summary.amount) > 0 && (
-                  <div><strong>{t('Raashi', 'राशि', 'Amount')}:</strong> ₹{Number(summary.amount).toLocaleString('en-IN')}</div>
+                  <div><strong>{summary.total ? t('Kul', 'कुल', 'Total') : t('Raashi', 'राशि', 'Amount')}:</strong> {rs(summary.amount)}</div>
                 )}
                 {Boolean(summary.entry_type) && (
                   <div><strong>{t('Prakaar', 'प्रकार', 'Entry')}:</strong> {summary.entry_type === 'credit' ? t('Jama (payment)', 'जमा (भुगतान)', 'Payment received') : t('Udhaar (credit)', 'उधार (क्रेडिट)', 'Credit given')}</div>
                 )}
                 {Boolean(summary.payment_mode) && (
-                  <div><strong>{t('Mode', 'माध्यम', 'Payment')}:</strong> {String(summary.payment_mode).toUpperCase()}</div>
+                  <div><strong>{t('Mode', 'माध्यम', 'Payment')}:</strong> {summary.payment_mode === 'cash' ? t('Cash', 'कैश', 'Cash') : summary.payment_mode === 'udhaar' ? t('Udhaar', 'उधार', 'Credit') : String(summary.payment_mode).toUpperCase()}</div>
                 )}
-                {items.map((line, i) => <div key={i}>{line.product_name} × {line.quantity} @ ₹{line.unit_price}</div>)}
+                {summary.paid != null && <div><strong>{t('Mila', 'मिला', 'Paid')}:</strong> {rs(summary.paid)}</div>}
+                {summary.due != null && <div><strong>{t('Udhaar', 'उधार', 'On credit')}:</strong> {rs(summary.due)}</div>}
+                {items.map((line, i) => (
+                  <div key={i} className="border-t border-amber-200 py-0.5 dark:border-amber-800">
+                    {line.product_name}
+                    <div className="tabular-nums">
+                      {line.quantity || '?'} × {line.unit_price > 0 ? rs(line.unit_price) : t('rate nahi hai', 'रेट नहीं है', 'no price')}
+                      {Boolean(line.discount_pct) && ` − ${line.discount_pct}% ${t('chhoot', 'छूट', 'discount')}`}
+                    </div>
+                  </div>
+                ))}
                 {Boolean(summary.note) && <div>{String(summary.note)}</div>}
-                {summary.paid != null && <div>{t('Mila','मिला','Paid')} ₹{Number(summary.paid)}</div>}
               </div>
             )}
             {cursor.financialReview && !cursor.reviewReady && <p role="status" className="text-sm">
@@ -295,7 +315,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
                 autoFocus={cursor.step?.risk === 'write_confirm' && !cursor.financialReview}
                 data-testid="sarthi-confirm-btn"
                 onClick={event => { if (event.isTrusted) onConfirmApproval(); }}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
                 {t('Haan, Save karein', 'हाँ, सेव करें', 'Approve & Save')}
               </button>
@@ -303,7 +323,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
                 type="button" style={{ minHeight: 44 }}
                 data-testid="sarthi-cancel-btn"
                 onClick={onCancelApproval}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {t('Rokein [Esc]', 'रोकें [Esc]', 'Cancel [Esc]')}
               </button>

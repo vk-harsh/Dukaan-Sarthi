@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
-import type { BillSaved, CatalogItem } from '../api/contract';
+import type { BillDraft, BillDraftItem, BillSaved, CatalogItem } from '../api/contract';
 import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
 import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
-import { addLoose, addProduct, CartLine, lineProblem, linesFromDraft, LooseLine, num, toMoneyLine } from '../screens/bill/lines';
+import { addLoose, addProduct, CartLine, lineProblem, LooseLine, mergeDraft, num, toMoneyLine } from '../screens/bill/lines';
 import { billTotals, settle } from '../screens/bill/money';
 import { NEW_PAYMENT, Payment, PaymentState } from '../screens/bill/Payment';
 import { PrintDialog } from '../screens/bill/PrintDialog';
@@ -18,6 +18,25 @@ interface BillingPOSProps {
   activeTable: string;
   role: 'owner' | 'staff';
   uiLang: UILanguage;
+}
+
+/** What Sarthi sends: items it already matched to the shop's products, or the sentence itself. */
+interface Prefill {
+  raw_text?: string;
+  text?: string;
+  items?: BillDraftItem[];
+  customer_name?: string;
+  payment_mode?: PaymentState['mode'];
+}
+export interface BillPatch {
+  op?: string;
+  quantity?: number;
+  from_quantity?: number;
+  item?: string;
+  payment_mode?: string;
+  customer?: string;
+  /** Set by the bill: what it changed, or why it could not. */
+  result?: { ok: boolean; text: string };
 }
 
 type Message = { kind: 'good' | 'info' | 'warning' | 'error'; text: string };
@@ -60,6 +79,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const modesRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const billKey = useRef<string>(draft?.key ?? newBillKey());
+  const prefillSeq = useRef(0);
+  const lastSpoken = useRef('');
   const [prefillReady, setPrefillReady] = useState(true);
   useEffect(() => {
     try {
@@ -178,8 +199,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
   useFinancialForm(!prefillReady || !items.length ? null : {
     kind: 'billing', body: transaction, save,
-    summary: { problem: findProblem(), customer: transaction.customer_name, amount: totals.total / 100,
-      payment_mode: payment.mode, items, paid: transaction.amount_paid },
+    summary: { problem: findProblem(), customer: transaction.customer_name, amount: totals.total / 100, total: true,
+      payment_mode: payment.mode, items, paid: transaction.amount_paid, due: money.due > 0 ? money.due / 100 : undefined },
   });
   async function save(approval?: Approval) {
     if (savingNow.current) return;
@@ -216,30 +237,83 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     }
   };
 
-  const prefill = async (phrase: string) => {
-    setPrefillReady(false);
-    try {
-      const { draft, missing_prices } = await buildDraft(phrase, activeTable);
-      if (draft.items.length === 0) {
-        say('warning', pick(uiLang, 'Is baat mein koi maal samajh nahi aaya.', 'इस बात में कोई माल समझ नहीं आया।', 'Could not recognize any item from that command.'));
+  const prefill = async (wanted: Prefill) => {
+    const seq = ++prefillSeq.current;
+    const phrase = String(wanted.raw_text || wanted.text || '').trim();
+    let built: Pick<BillDraft, 'draft' | 'payment_said' | 'ambiguous_items'>;
+    if (wanted.items?.length) {
+      built = {
+        draft: { customer_name: wanted.customer_name ?? '', payment_mode: wanted.payment_mode ?? payment.mode, items: wanted.items },
+        payment_said: Boolean(wanted.payment_mode),
+      };
+    } else {
+      if (!phrase) return;
+      setPrefillReady(false); // the review must wait for the finished bill
+      try {
+        built = await buildDraft(phrase, activeTable);
+      } catch (e) {
+        if (seq === prefillSeq.current) say('error', (e as Error).message);
         return;
+      } finally {
+        if (seq === prefillSeq.current) setPrefillReady(true);
       }
-      setPrefillReady(true);
-      changeLines(() => linesFromDraft(draft.items, catalog ?? []));
-      setPayment({
-        customer: /^walk-?in/i.test(draft.customer_name) ? '' : draft.customer_name,
-        mode: draft.payment_mode,
-        given: '',
-      });
-      say(
-        missing_prices.length > 0 ? 'warning' : 'info',
-        missing_prices.length > 0
-          ? pick(uiLang, `Inka rate bharein: ${missing_prices.join(', ')}`, `इनका रेट भरें: ${missing_prices.join(', ')}`, `Enter prices for: ${missing_prices.join(', ')}`)
-          : pick(uiLang, 'Bill bhar diya hai. Dekhkar save karein.', 'बिल भर दिया है। देखकर सेव करें।', 'Bill filled in. Review and save.')
-      );
-    } catch (e) {
-      say('error', (e as Error).message);
+      if (seq !== prefillSeq.current) return; // a newer sentence has taken over
     }
+    const { draft, payment_said, ambiguous_items = [] } = built;
+    const which = ambiguous_items.map((text): Message => ({
+      kind: 'warning', text: pick(uiLang, `Kaun sa? ${text}`, `कौन सा? ${text}`, `Which one? ${text}`),
+    }));
+    if (draft.items.length === 0) {
+      setMessages(which.length ? which : [{ kind: 'warning', text: pick(uiLang, 'Is baat mein koi maal samajh nahi aaya.', 'इस बात में कोई माल समझ नहीं आया।', 'Could not recognize any item from that command.') }]);
+      return;
+    }
+    changeLines((bill) => mergeDraft(bill, draft.items, catalog ?? []));
+    lastSpoken.current = draft.items[draft.items.length - 1].product_name;
+    const customer = /^walk-?in/i.test(draft.customer_name) ? '' : draft.customer_name;
+    setPayment((now) => ({ ...now, ...(customer ? { customer } : {}), ...(payment_said ? { mode: draft.payment_mode, given: '' } : {}) }));
+    const unpriced = draft.items.filter((it) => !(it.unit_price > 0)).map((it) => it.product_name).join(', ');
+    setMessages([
+      unpriced
+        ? { kind: 'warning', text: pick(uiLang, `Inka rate bharein: ${unpriced}`, `इनका रेट भरें: ${unpriced}`, `Enter prices for: ${unpriced}`) }
+        : { kind: 'info', text: pick(uiLang, 'Bill bhar diya hai. Dekhkar save karein.', 'बिल भर दिया है। देखकर सेव करें।', 'Bill filled in. Review and save.') },
+      ...which,
+    ]);
+  };
+
+  /** A spoken correction to the open bill. Changes one thing, or says why it did not. */
+  const applyPatch = (p: BillPatch): NonNullable<BillPatch['result']> => {
+    const done = (text: string) => ({ ok: true, text });
+    const stuck = (text: string) => ({ ok: false, text });
+    if (p.op === 'set_payment' && (p.payment_mode === 'cash' || p.payment_mode === 'upi' || p.payment_mode === 'udhaar')) {
+      const mode = p.payment_mode;
+      setPayment((now) => ({ ...now, mode, given: '' }));
+      return done(mode === 'upi' ? 'UPI' : mode === 'cash' ? pick(uiLang, 'Cash', 'कैश', 'Cash') : pick(uiLang, 'Udhaar', 'उधार', 'Credit'));
+    }
+    if (p.op === 'set_customer' && p.customer) {
+      const customer = p.customer;
+      setPayment((now) => ({ ...now, customer }));
+      return done(customer);
+    }
+    const said = (p.item ?? '').toLowerCase();
+    const hits = lines.filter((l) =>
+      p.op === 'remove_item' ? l.product_name.toLowerCase().includes(said) : p.from_quantity === undefined || num(l.quantity) === p.from_quantity
+    );
+    const line = p.op === 'set_quantity' && p.from_quantity === undefined
+      ? lines.find((l) => l.product_name === lastSpoken.current) ?? lines[lines.length - 1]
+      : hits.length === 1 ? hits[0] : undefined;
+    if (!line) {
+      return stuck(pick(uiLang, 'Kis maal ko badalna hai? Bill mein badlein.', 'किस माल को बदलना है? बिल में बदलें।', 'Which item? Change it on the bill.'));
+    }
+    if (p.op === 'remove_item') {
+      changeLines((bill) => bill.filter((l) => l.id !== line.id));
+      return done(pick(uiLang, `${line.product_name} hata diya`, `${line.product_name} हटा दिया`, `Removed ${line.product_name}`));
+    }
+    if (p.op === 'set_quantity' && p.quantity && p.quantity > 0) {
+      const quantity = String(p.quantity);
+      changeLines((bill) => bill.map((l) => (l.id === line.id ? { ...l, quantity } : l)));
+      return done(`${line.product_name} × ${quantity}`);
+    }
+    return stuck(pick(uiLang, 'Yeh bill mein khud badlein.', 'यह बिल में खुद बदलें।', 'Change this on the bill yourself.'));
   };
 
   // Listeners are added once and always reach the newest functions through this ref.
@@ -247,6 +321,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     save,
     clear,
     prefill,
+    applyPatch,
     focusSearch,
     focusPayment,
     print: () => lastInvoice && void openPrint(lastInvoice),
@@ -257,9 +332,11 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   useEffect(() => {
     focusSearch();
     const onPrefill = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ text?: string; raw_text?: string }>).detail;
-      const phrase = String(detail?.raw_text || detail?.text || '').trim();
-      if (phrase) void latest.current.prefill(phrase);
+      void latest.current.prefill((ev as CustomEvent<Prefill>).detail ?? {});
+    };
+    const onPatch = (ev: Event) => {
+      const patch = (ev as CustomEvent<BillPatch>).detail;
+      patch.result = latest.current.applyPatch(patch);
     };
     const onClear = () => latest.current.clear();
     const onSubmit = () => void latest.current.save();
@@ -277,11 +354,13 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       if (typing && !(e.target instanceof Element && e.target.matches(TEXT_BOX))) F2();
     };
     window.addEventListener('sarthi:bill-prefill', onPrefill);
+    window.addEventListener('sarthi:bill-patch', onPatch);
     window.addEventListener('sarthi:bill-clear', onClear);
 
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('sarthi:bill-prefill', onPrefill);
+      window.removeEventListener('sarthi:bill-patch', onPatch);
       window.removeEventListener('sarthi:bill-clear', onClear);
 
       window.removeEventListener('keydown', onKey);

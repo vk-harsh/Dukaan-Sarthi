@@ -3,6 +3,7 @@ import { FiMaximize2, FiMic, FiMicOff, FiMinimize2, FiSend, FiSquare, FiX } from
 import type { UILanguage } from '../../i18n/strings';
 import type { ClarificationOption, PurchaseListDraft } from '../../hooks/useApi';
 import { Button, Notice, pick } from '../../ui/kit';
+import { REVIEW_HEIGHT } from '../SkydiveOverlay/VirtualCursor';
 
 export type CopilotMode = 'guide' | 'approve' | 'handsfree';
 export type VoiceCaptureState =
@@ -578,7 +579,7 @@ export function AsistentPanel({
   return (
     <aside
       data-testid="assistant-panel"
-      style={reviewDock ? { width: 360, bottom: 'calc(38vh + 16px)', overflowY: 'auto' } : undefined}
+      style={reviewDock ? { width: 360, bottom: `calc(${REVIEW_HEIGHT} + 16px)`, overflowY: 'auto' } : undefined}
       aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
       className={`fixed inset-y-0 right-0 z-40 w-[380px] max-w-[calc(100vw-24px)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
         open ? 'flex' : 'hidden'
@@ -629,7 +630,8 @@ export function AsistentPanel({
             </Button>
           ))}
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{t(current.text, current.hi, current.en)}</p>
+        {/* While a review shares the screen, the latest reply matters more than these hints. */}
+        {!reviewDock && <p className="text-sm text-slate-600 dark:text-slate-400">{t(current.text, current.hi, current.en)}</p>}
         {takeoverTriggered && (
           <div data-agent-id="takeover-indicator">
             <Notice kind="warning">
@@ -677,7 +679,7 @@ export function AsistentPanel({
           </Notice>
         )}
         <Button
-          className="w-full"
+          className={reviewDock ? 'hidden' : 'w-full'}
           data-testid="commands-cheatsheet-btn"
           data-sarthi-id="assistant.commands"
           aria-expanded={showCheatSheet}

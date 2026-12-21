@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ClarificationOption, type PurchaseListDraft, useAsistent } from '../../hooks/useApi';
-import { useFinancialReview } from '../../hooks/useFinancialReview';
+import { hasOpenForm, useFinancialReview } from '../../hooks/useFinancialReview';
 import type { UILanguage } from '../../i18n/strings';
 import {
   SARTHI_ACTION_REGISTRY,
@@ -13,6 +13,7 @@ import {
 } from '../../registry/actionRegistry';
 import { type AgentId, isValidAgentId } from '../../registry/semanticIds';
 import { pick } from '../../ui/kit';
+import type { BillPatch } from '../BillingPOS';
 import { type Answer, type Analysis, withoutCostFields } from '../Dashboard/useAnalysis';
 import type { VirtualCursorState } from '../SkydiveOverlay/VirtualCursor';
 import type { ChatMessage, CopilotMode } from './AsistentPanel';
@@ -28,6 +29,10 @@ const IDLE: Omit<VirtualCursorState, 'mode'> = {
 // A menu, panel or lazily loaded screen may still be opening, so keep looking for its controls for two seconds.
 const RETRY_MS = 50;
 const RETRIES = 40;
+// The command service names a preference; these are the buttons that set it.
+const PREFERENCE_BUTTON: Record<string, string> = {
+  'font.large': 'text.large', 'theme.light': 'theme.dark', 'home.mode.detailed': 'home.mode.pro',
+};
 
 function rectOf(el: HTMLElement) {
   const { left, top, width, height } = el.getBoundingClientRect();
@@ -64,6 +69,7 @@ export function useSarthi({
   onPlanEnd,
   onReply,
   onFallback,
+  openHome,
   openKhata,
   openQuestions,
 }: SarthiOptions) {
@@ -90,6 +96,7 @@ export function useSarthi({
   });
   const opSeq = useRef(0);
   const cancelSeq = useRef(0);
+  const askSeq = useRef(0);
   const confirmingRef = useRef(false);
   const reviewing = cursor.phase === 'waiting_approval' && cursor.step?.risk === 'write_confirm' &&
     ['form.khata_add', 'billing.pos', 'billing.save'].includes(cursor.targetId ?? '');
@@ -371,7 +378,8 @@ export function useSarthi({
   };
 
   const answerQuestion = async (q: string) => {
-    openQuestions();
+    // A cashier in the middle of a bill or khata entry gets the answer here and stays on the form.
+    if (!hasOpenForm()) openQuestions();
     analysis.setQuestion(q);
     reply(describeAnswer(q, await analysis.runQuestion(q)));
   };
@@ -382,10 +390,16 @@ export function useSarthi({
     inputSource: 'typed' | 'microphone' | 'wake_word' | 'shortcut' = 'typed',
   ): Promise<{ handled: boolean; allowAiFallback: boolean }> => {
     const myCancel = cancelSeq.current;
+    const mine = ++askSeq.current;
     setAssistantStatus('working');
     try {
       const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang, planner_mode: 'bounded' });
       if (myCancel !== cancelSeq.current) {
+        return { handled: true, allowAiFallback: false };
+      }
+      if (mine !== askSeq.current) {
+        // A newer sentence is already being handled. A late answer may still be read, but nothing late may act.
+        if (routed.tool_name && routed.execution_status === 'succeeded' && routed.message) reply(routed.message);
         return { handled: true, allowAiFallback: false };
       }
       setLastSource(routed.ai_used === 'gemini' ? 'gemini' : routed.ai_used === 'ollama' ? 'ollama' : 'local');
@@ -424,6 +438,10 @@ export function useSarthi({
         return { handled: true, allowAiFallback: false };
       }
       setClarifications([]);
+      if (routed.execution_status === 'needs_clarification' && routed.message) {
+        reply(routed.message);
+        return { handled: true, allowAiFallback: false };
+      }
 
       // Allowlisted business / prediction / bounded planner results return exact structured answers right in chat!
       if (
@@ -475,6 +493,18 @@ export function useSarthi({
         else reply(routed.message || t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।', 'Nothing to cancel right now.'));
         return { handled: true, allowAiFallback: false };
       }
+      if (routed.sub_intent === 'update_bill_draft' && routed.patch) {
+        const patch: BillPatch = { ...routed.patch };
+        window.dispatchEvent(new CustomEvent('sarthi:bill-patch', { detail: patch }));
+        reply(
+          !patch.result
+            ? t('Pehle bill kholein.', 'पहले बिल खोलें।', 'Open the bill first.')
+            : patch.result.ok
+              ? t(`Bill badal diya: ${patch.result.text}. Save karne se pehle dekhein.`, `बिल बदल दिया: ${patch.result.text}। सेव करने से पहले देखें।`, `Bill changed: ${patch.result.text}. Check it before saving.`)
+              : patch.result.text
+        );
+        return { handled: true, allowAiFallback: false };
+      }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'update_khata_draft' && routed.patch) {
         openKhata();
         const p = routed.patch;
@@ -492,9 +522,9 @@ export function useSarthi({
         if (p.replace_from && p.replace_to) parts.push(`${p.replace_from} → ${p.replace_to}`);
         reply(
           t(
-            `Khata badal diya: ${parts.join(' · ')}. Save karne ke liye Confirm button ya Enter dabayein.`,
-            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए Confirm बटन या Enter दबाएँ।`,
-            `Updated credit entry: ${parts.join(' · ')}. Press Confirm or Enter to save.`
+            `Khata badal diya: ${parts.join(' · ')}. Save karne se pehle dekhein.`,
+            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने से पहले देखें।`,
+            `Updated credit entry: ${parts.join(' · ')}. Check it before saving.`
           )
         );
         return { handled: true, allowAiFallback: false };
@@ -503,9 +533,19 @@ export function useSarthi({
         reply(t('Haan ji, boliye. Kya karna hai?', 'हाँ जी, बोलिए। क्या करना है?', 'Yes, I am listening. How can I help?'));
         return { handled: true, allowAiFallback: false };
       }
+      if (routed.sub_intent === 'set_theme' && routed.ui_plan?.[0]) {
+        // One button switches both ways, so pressing it when the colour is already right would undo it.
+        const wantsDark = routed.ui_plan[0].payload?.theme === 'dark';
+        if (wantsDark === document.documentElement.classList.contains('dark')) {
+          reply(t('Yeh rang pehle se laga hai.', 'यह रंग पहले से लगा है।', 'That is already on.'));
+          return { handled: true, allowAiFallback: false };
+        }
+      }
+      if (routed.sub_intent === 'set_home_mode' && mode !== 'guide') openHome();
       if (routed.ui_plan && routed.ui_plan.length > 0 && (routed.intent_type === 'CONTROL' || routed.intent_type === 'WRITE')) {
-        if (routed.message && routed.sub_intent === 'switch_screen') reply(routed.message);
-        launchStep(routed.ui_plan as SarthiActionStep[], 0, 0, {
+        if (routed.message && (routed.sub_intent === 'switch_screen' || routed.intent_type === 'WRITE')) reply(routed.message);
+        const steps = (routed.ui_plan as SarthiActionStep[]).map((s) => ({ ...s, target_id: PREFERENCE_BUTTON[s.target_id] ?? s.target_id }));
+        launchStep(steps, 0, 0, {
           operationId: routed.operation_id,
           spokenConfirmAllowed: Boolean(routed.spoken_confirm_allowed),
         });
@@ -588,6 +628,10 @@ export function useSarthi({
     try {
       const res = await api.voice(audioBase64, language);
       if (mySeq !== opSeq.current) return;
+      if (res.error_code === 'speech_model_missing') {
+        reply(t('Bolkar chalane wala model is computer par nahi hai. Neeche likh dein.', 'बोलकर चलाने वाला मॉडल इस कंप्यूटर पर नहीं है। नीचे लिख दें।', 'Speech recognition is not installed on this computer. Please type instead.'));
+        return;
+      }
       if (!res.transcript) {
         reply(t('Awaaz sunayi nahi di. Mic ke paas saaf bolein.', 'आवाज़ सुनाई नहीं दी। माइक के पास साफ़ बोलें।', 'Could not hear clearly. Please speak closer to the mic.'));
         return;
@@ -645,7 +689,9 @@ export function useSarthi({
 
   const selectClarification = async (opt: ClarificationOption) => {
     setClarifications([]);
-    await send(String(opt.index));
+    add('user', opt.label);
+    const res = await runSentence(String(opt.index), 'typed');
+    if (!res.handled) notUnderstood(opt.label);
   };
 
   const clearMessages = () => {

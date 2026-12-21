@@ -25,6 +25,8 @@ function subscribe(fn: () => void) {
   return () => { listeners.delete(fn); };
 }
 const getForm = () => current;
+/** Someone is in the middle of a bill or khata entry. */
+export const hasOpenForm = () => current !== null;
 let sequence = Date.now();
 
 export function useFinancialForm(form: Form | null) {
@@ -51,6 +53,19 @@ export function useFinancialReview(target: string | null, operation?: string) {
     : (target === 'billing.pos' || target === 'billing.save') && form?.kind === 'billing';
   const op = applies ? operation : undefined;
   const synced = useRef<Form | null>(null);
+  // Once the form is saved, emptied or left, "make it 5" must not find it any more.
+  useEffect(() => {
+    if (form) return;
+    const timer = window.setTimeout(() => {
+      const last = synced.current;
+      if (!last || current) return;
+      synced.current = null;
+      void request('post', '/api/assistant/draft', {
+        kind: 'close', session_id: getWindowSessionId(), draft_id: (last.body as { idempotency_key: string }).idempotency_key,
+      }).catch(() => {});
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [form, request]);
   useEffect(() => {
     setBound(undefined);
     setFailed(false);

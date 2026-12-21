@@ -892,6 +892,13 @@ class AssistantCommandService(DraftingMixin):
 
         # 12. Existing deterministic router compatibility (wrapped cleanly in unified contract)
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
+        if legacy.get("sub_intent") == "update_khata_draft":
+            active = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
+            if active is None or active.kind != "khata":  # nothing open to change, and a bill has no jama or udhaar entry
+                cmd = self._ask_what(base, localized_error(ErrorCode.NO_ACTIVE_DRAFT, lk), "no_active_draft")
+                cmd.error_code = ErrorCode.NO_ACTIVE_DRAFT
+                return cmd
+            self.context.renew_review(session_id, safe_role, shop_id=safe_shop)
         if services_ctx is not None and legacy.get("sub_intent") == "write_khata":
             return self._draft_khata(base, who, legacy, services_ctx)
         if services_ctx is not None and legacy.get("sub_intent") == "write_bill" and services_ctx.shop_ops.inventory.has_products():

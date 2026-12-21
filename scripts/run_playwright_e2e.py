@@ -31,6 +31,9 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+sys.stdout.reconfigure(encoding="utf-8")
+
+
 def main(script: str = "keyboard_e2e.mjs") -> None:
     if not (DESKTOP_DIR / "dist" / "index.html").exists():
         raise RuntimeError("Run `npm run build:web` in desktop/ before E2E tests.")
@@ -48,6 +51,12 @@ def main(script: str = "keyboard_e2e.mjs") -> None:
 
     # E2E_PYTHON lets a git worktree without its own .venv reuse the main checkout's.
     py_exe = os.environ.get("E2E_PYTHON") or str(BACKEND_DIR / ".venv" / "Scripts" / "python.exe")
+    # E2E_SEED_DAYS=90 gives the shop synthetic history before the server first opens it.
+    if os.environ.get("E2E_SEED_DAYS"):
+        subprocess.run(
+            [py_exe, str(BACKEND_DIR / "scripts" / "seed_demo_shop.py"), "--data-dir", env["DUKAAN_DATA_DIR"], "--seed", "42", "--days", os.environ["E2E_SEED_DAYS"]],
+            cwd=str(BACKEND_DIR), env=env, check=True, capture_output=True, timeout=90,
+        )
     be_proc = subprocess.Popen(
         [py_exe, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(be_port)],
         cwd=str(BACKEND_DIR),
@@ -94,6 +103,8 @@ def main(script: str = "keyboard_e2e.mjs") -> None:
             env=e2e_env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=90,
         )
         print(proc.stdout)

@@ -30,6 +30,10 @@ export type SarthiDomId =
   | 'lang.hi'
   | 'lang.hinglish'
   | 'lang.en'
+  | 'theme.dark'
+  | 'text.large'
+  | 'home.mode.simple'
+  | 'home.mode.pro'
   | 'scroll.main';
 
 export interface SarthiActionStep {
@@ -245,6 +249,38 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
     },
     execute: () => {}, // See useFinancialReview.
   },
+  'theme.dark': {
+    id: 'theme.dark',
+    label: 'Switch light or dark',
+    hinglishLabel: 'Ujla ya gehra rang',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: (el) => el.click(),
+  },
+  'text.large': {
+    id: 'text.large',
+    label: 'Large text',
+    hinglishLabel: 'Badi likhai',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: (el) => el.click(),
+  },
+  'home.mode.simple': {
+    id: 'home.mode.simple',
+    label: 'Simple Home',
+    hinglishLabel: 'Simple Home',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: (el) => el.click(),
+  },
+  'home.mode.pro': {
+    id: 'home.mode.pro',
+    label: 'Detailed Home',
+    hinglishLabel: 'Detailed Home',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: (el) => el.click(),
+  },
   'mode.guide': {
     id: 'mode.guide',
     label: 'Switch to Guide Mode',
@@ -335,7 +371,7 @@ export function findSarthiElement(targetId: string): HTMLElement | null {
 
 /** Controls that live in the "Aur" menu, the assistant panel, or the detailed view of Hisaab. */
 export function homeOfControl(targetId: string): 'more' | 'assistant' | 'analysis' | null {
-  if (/^(nav\.(data_sources|settings|help)|role\.|lang\.)/.test(targetId)) return 'more';
+  if (/^(nav\.(data_sources|settings|help)|role\.|lang\.|theme\.|text\.)/.test(targetId)) return 'more';
   if (targetId.startsWith('mode.')) return 'assistant';
   if (targetId.startsWith('btn.export_') || targetId === 'input.ask_business') return 'analysis';
   return null;

@@ -238,6 +238,9 @@ export interface BillDraftItem {
 
 export interface BillDraft {
   draft: { customer_name: string; payment_mode: PaymentMode; items: BillDraftItem[] };
+  payment_said?: boolean;
+  /** Items that fit more than one product, as "said: choice, choice". They are left out of the draft. */
+  ambiguous_items?: string[];
   missing_prices: string[];
   requires_confirmation: boolean;
 }

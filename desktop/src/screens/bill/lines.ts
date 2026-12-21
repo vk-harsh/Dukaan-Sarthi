@@ -84,6 +84,18 @@ export function linesFromDraft(items: BillDraftItem[], catalog: CatalogItem[]): 
   }));
 }
 
+/** Add spoken items to the bill as it stands. What the cashier already typed is never replaced. */
+export function mergeDraft(lines: CartLine[], items: BillDraftItem[], catalog: CatalogItem[]): CartLine[] {
+  return linesFromDraft(items, catalog).reduce((bill, { id: _id, ...line }) => {
+    const same = bill.find(
+      (l) => l.product_id !== null && l.product_id === line.product_id && !Object.values(l.attributes).some(Boolean)
+    );
+    return same
+      ? bill.map((l) => (l === same ? { ...l, quantity: stepQuantity(l, num(line.quantity)) } : l))
+      : append(bill, line);
+  }, lines);
+}
+
 const serialOf = (line: CartLine) => String(line.attributes.imei ?? '').replace(/[\s-]/g, '').toUpperCase();
 
 /** A 15-digit IMEI ends in a Luhn check digit. Other serial numbers have no rule to check. */
