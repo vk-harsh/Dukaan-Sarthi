@@ -438,6 +438,12 @@ class KhataSkill:
                     "undone": False,
                     "message": f"This khata entry belongs to bill {row['source_ref']}. Cancel the bill instead.",
                 }
+            if str(row["source_type"]) == "daybook":
+                # Undoing only this side would bring the debt back while the money stays in the drawer.
+                return {
+                    "undone": False,
+                    "message": "This payment is also in the daybook. Write a daybook entry for the money given back instead.",
+                }
             entry = self._row_to_entry_dict(row)
             entry_id = entry["id"]
             now = time.time()

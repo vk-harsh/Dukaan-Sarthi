@@ -38,7 +38,8 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 - After the day is closed, new bills and udhaar payments go to the next day's `business_date`. Other daybook entries are refused.
 - Khata entries belong together by customer name (ignoring case and outer spaces). A customer's name can change only before the first entry.
 - Sales figures are net: a bill counts as `total - returned`. In SQL, `bills.total_paise - bills.returned_paise`.
-- `undo` in khata refuses entries that belong to a bill. Cancel the bill instead.
+- `undo` in khata refuses entries that belong to a bill (cancel the bill instead) or to a daybook payment (its cash would stay behind).
+- Closing a day twice with the same figures is harmless; different figures are refused until the day is reopened with a reason.
 - MRP on the product always wins over an `mrp` sent in the request.
 
 ## Endpoints

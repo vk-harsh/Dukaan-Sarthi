@@ -854,8 +854,11 @@ def _authorize_assistant_commit(
 ) -> Optional[str]:
     """
     Atomic one-use authorization gate called directly before committing an assistant-originated
-    financial write. Returns a deterministic SQLite idempotency key `asst:<op_id>`, or None
-    for ordinary manual saves where `approval` is omitted.
+    financial write. Returns the idempotency key to store, or None for ordinary manual saves
+    where `approval` is omitted.
+
+    The reviewed form's own key is used when it has one, so pressing Save again on the same form
+    after a lost reply finds the first save instead of making a second one.
     """
     if approval is None:
         return None
@@ -891,7 +894,7 @@ def _authorize_assistant_commit(
         code = err.value if err else "STALE_DRAFT"
         status = 403 if code in ("PERMISSION_REQUIRED", "SPOKEN_CONFIRM_FORBIDDEN") else 409
         raise HTTPException(status_code=status, detail=f"{code}: assistant approval rejected.")
-    return f"asst:{tok.operation_id}"
+    return str(transaction.get("idempotency_key") or f"asst:{tok.operation_id}")
 
 
 @app.post("/api/khata/commit", response_model=Dict[str, Any])
@@ -986,10 +989,8 @@ def _read_app_meta_json(key: str, default: Any) -> Any:
 def _write_app_meta_json(key: str, value: Any) -> None:
     if not op_store:
         return
-    with op_store._lock:
-        op_store.conn.execute("BEGIN IMMEDIATE")
-        op_store.conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", (key, json.dumps(value)))
-        op_store.conn.execute("COMMIT")
+    with op_store.transaction() as conn:
+        conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)", (key, json.dumps(value)))
 
 
 def _build_capabilities_snapshot(*, for_voice: bool = False) -> Dict[str, Any]:
@@ -1013,9 +1014,8 @@ def _build_capabilities_snapshot(*, for_voice: bool = False) -> Dict[str, Any]:
                 trial_start = float(r2["value"])
             else:
                 trial_start = time.time()
-                op_store.conn.execute("BEGIN IMMEDIATE")
-                op_store.conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('trial_started_epoch', ?)", (str(trial_start),))
-                op_store.conn.execute("COMMIT")
+                with op_store.transaction() as conn:
+                    conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('trial_started_epoch', ?)", (str(trial_start),))
     lic_status = verify_offline_license(
         lic_doc,
         machine_code=hw.machine_code,

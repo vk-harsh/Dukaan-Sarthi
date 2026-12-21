@@ -179,22 +179,20 @@ class ShopOperationsService:
             if k in payload and payload[k] is not None:
                 cur[k] = str(payload[k]).strip()[:200]
         now = time.time()
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            conn.execute(
                 "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('assistant_name', ?)",
                 (json.dumps(cur["assistant_name"]),),
             )
             prof_only = {k: v for k, v in cur.items() if k != "assistant_name"}
-            self.op_store.conn.execute(
+            conn.execute(
                 "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('shop_profile', ?)",
                 (json.dumps(prof_only),),
             )
-            self.op_store.conn.execute(
+            conn.execute(
                 "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'SHOP_PROFILE', NULL, ?)",
                 (now, json.dumps({"shop_name": cur["shop_name"], "assistant_name": cur["assistant_name"]})),
             )
-            self.op_store.conn.execute("COMMIT")
         return cur
 
     # ------------------------------------------------------------------
@@ -332,20 +330,17 @@ class ShopOperationsService:
 
     def soft_delete_customer(self, customer_id: int, reason: str = "owner_removed") -> Dict[str, Any]:
         now = time.time()
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            res = self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            res = conn.execute(
                 "UPDATE customers SET is_deleted = 1, updated_at = ? WHERE id = ? AND is_deleted = 0",
                 (now, customer_id),
             )
             if res.rowcount != 1:
-                self.op_store.conn.execute("ROLLBACK")
                 raise ValueError(f"Active customer {customer_id} not found.")
-            self.op_store.conn.execute(
+            conn.execute(
                 "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'CUSTOMER_SOFT_DELETE', ?, ?)",
                 (now, customer_id, json.dumps({"reason": reason})),
             )
-            self.op_store.conn.execute("COMMIT")
         return {"deleted": True, "id": customer_id}
 
     # ------------------------------------------------------------------
@@ -736,16 +731,19 @@ class ShopOperationsService:
         }
 
     def close_day(self, counted_cash: float, opening_balance: Optional[float] = None, business_date: Optional[str] = None) -> Dict[str, Any]:
+        """Freeze one day. Repeating the same close is harmless; changing a closed day needs reopen_day first."""
         bdate = self._today_str(business_date)
-        summ = self.daybook_summary(bdate, opening_balance=opening_balance)
-        effective_opening_p = to_paise(summ["opening"])
-        exp_p = to_paise(summ["expected_cash"])
         cnt_p = to_paise(counted_cash)
-        diff_p = cnt_p - exp_p
         now = time.time()
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            summ = self.daybook_summary(bdate, opening_balance=opening_balance)
+            effective_opening_p = to_paise(summ["opening"])
+            exp_p = to_paise(summ["expected_cash"])
+            diff_p = cnt_p - exp_p
+            done = conn.execute("SELECT * FROM daybook_closures WHERE business_date = ? AND is_closed = 1", (bdate,)).fetchone()
+            if done and (int(done["counted_cash_paise"]), int(done["opening_paise"])) != (cnt_p, effective_opening_p):
+                raise ValueError(f"{bdate} is already closed. Reopen it with a reason before changing the count.")
+            conn.execute(
                 """
                 INSERT OR REPLACE INTO daybook_closures
                     (business_date, opening_paise, total_in_paise, total_out_paise, expected_cash_paise, counted_cash_paise, diff_paise, closed_at, is_closed, reopened_reason)
@@ -753,11 +751,9 @@ class ShopOperationsService:
                 """,
                 (bdate, effective_opening_p, to_paise(summ["total_in"]), to_paise(summ["total_out"]), exp_p, cnt_p, diff_p, now),
             )
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAY_CLOSE', NULL, ?)",
-                (now, json.dumps({"business_date": bdate, "expected_paise": exp_p, "counted_paise": cnt_p, "diff_paise": diff_p})),
+            self.op_store.audit(
+                "DAY_CLOSE", {"business_date": bdate, "expected_paise": exp_p, "counted_paise": cnt_p, "diff_paise": diff_p}
             )
-            self.op_store.conn.execute("COMMIT")
         return {
             "closed": True,
             "business_date": bdate,
@@ -770,18 +766,12 @@ class ShopOperationsService:
         if not str(reason or "").strip():
             raise ValueError("Reopening a closed day requires an explicit reason.")
         bdate = self._today_str(business_date)
-        now = time.time()
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            self.op_store.conn.execute(
+        with self.op_store.transaction() as conn:
+            conn.execute(
                 "UPDATE daybook_closures SET is_closed = 0, reopened_reason = ? WHERE business_date = ?",
                 (reason.strip(), bdate),
             )
-            self.op_store.conn.execute(
-                "INSERT INTO khata_audit_log (created_at, op, entry_id, details) VALUES (?, 'DAY_REOPEN', NULL, ?)",
-                (now, json.dumps({"business_date": bdate, "reason": reason.strip()})),
-            )
-            self.op_store.conn.execute("COMMIT")
+            self.op_store.audit("DAY_REOPEN", {"business_date": bdate, "reason": reason.strip()})
         return {"reopened": True, "business_date": bdate, "reason": reason.strip()}
 
     # ------------------------------------------------------------------
@@ -1332,20 +1322,17 @@ class ShopOperationsService:
             },
         }
         lbl = labels_by_lang.get(lang or "hinglish", labels_by_lang["hinglish"])
-        with self.op_store._lock:
-            self.op_store.conn.execute("BEGIN IMMEDIATE")
-            row = self.op_store.conn.execute("SELECT * FROM bills WHERE invoice_no = ?", (invoice_no,)).fetchone()
+        with self.op_store.transaction() as conn:
+            row = conn.execute("SELECT * FROM bills WHERE invoice_no = ?", (invoice_no,)).fetchone()
             if not row:
-                self.op_store.conn.execute("ROLLBACK")
                 raise ValueError(f"Confirmed invoice '{invoice_no}' not found.")
             is_duplicate = int(row["print_count"]) >= 1
-            self.op_store.conn.execute(
+            conn.execute(
                 "UPDATE bills SET print_count = print_count + 1 WHERE id = ?", (int(row["id"]),)
             )
-            returns = self.op_store.conn.execute(
+            returns = conn.execute(
                 "SELECT return_no, total_paise, khata_paise FROM bill_returns WHERE invoice_no = ? ORDER BY id", (invoice_no,)
             ).fetchall()
-            self.op_store.conn.execute("COMMIT")
 
         def money(paise: int) -> str:
             return escape_html_text(format_inr(paise_to_rupees(paise)))
