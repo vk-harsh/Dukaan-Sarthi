@@ -13,7 +13,9 @@ Every screen and every backend feature uses these names. The exact fields live i
 - `null` means unknown. Show "—"; never invent a price, GST rate or stock figure.
 - Errors are `{"detail": "..."}`: 400 = the user can fix it (show the text), 403 = owner only.
 - Anything that writes money or stock from a draft needs `confirmed: true`.
-- Send one `idempotency_key` per bill or purchase form, and keep it when retrying.
+- Send one `idempotency_key` per bill or purchase form, and keep it when retrying. When a replay answers with something else than what is on screen, the form keeps its contents and takes a new key.
+- `/health` returns `shop_scope`, the name of the records that are open. Send it back as `X-Dukaan-Shop`. It changes with a restore, and a write with an old scope is refused with 409 `SHOP_CHANGED`.
+- During a backup other requests wait. During a restore writes get 423 `BUSY`: nothing was saved.
 
 ## What one action changes
 
@@ -70,6 +72,11 @@ Screens must not post the khata or daybook entry themselves after saving a bill.
 | `POST /api/daybook/opening` `{opening_balance, business_date?}` | owner | `DaybookStatus` |
 | `POST /api/daybook/close` `{business_date, opening_balance, counted_cash}` | owner | `closed, business_date, expected_cash, counted_cash, difference` |
 | `POST /api/daybook/reopen` `{business_date?, reason}` | owner | `reopened, business_date, reason` |
+| `POST /api/backup` | owner | `backup_file, size_bytes, table_counts` |
+| `GET /api/backups` | owner | `folder, backups[], skipped[]` (only whole sets are offered) |
+| `GET /api/backups/preview?filename=` | owner | what is in the set, `set_id`, and what is in the shop now. Changes nothing |
+| `POST /api/restore` `{filename, set_id, pin, confirmed}` | owner + PIN again | `shop_scope, safety_backup_file`. No other field is accepted |
+| `GET /api/saves/lookup?kind=&key=&role=&scope=` | same role | `found, reference, customer, amount, cancelled` |
 | `GET /api/bills/catalog` | all | `items: CatalogItem[]` |
 | `POST /api/bills/draft` `{text, active_table}` | all | `BillDraft` |
 | `POST /api/bills/commit` | all | `BillSaved` |

@@ -1,4 +1,5 @@
 import type { Product } from '../../api/contract';
+import { PURCHASE_DRAFT, readDraft, writeDraft } from '../../hooks/shopDrafts';
 import { isPositive, nameKey, newKey, parseNumber } from './format';
 
 export interface Line {
@@ -43,26 +44,10 @@ export const isUntouched = (draft: PurchaseDraft): boolean => !draft.supplier &&
 const isWorthKeeping = (draft: PurchaseDraft): boolean =>
   Boolean(draft.supplier || draft.billNo) || draft.lines.some((l) => l.quantity || l.cost);
 
-const STORE = 'maal.purchase.v1';
-
 /** A half-typed bill survives a tab change, a restart or a power cut. */
-export function loadPurchase(): PurchaseDraft | null {
-  try {
-    const saved = window.localStorage.getItem(STORE);
-    return saved ? (JSON.parse(saved) as PurchaseDraft) : null;
-  } catch {
-    return null; // storage blocked or damaged
-  }
-}
+export const loadPurchase = (): PurchaseDraft | null => readDraft<PurchaseDraft>(PURCHASE_DRAFT);
 
-export function storePurchase(draft: PurchaseDraft): void {
-  try {
-    if (isWorthKeeping(draft)) window.localStorage.setItem(STORE, JSON.stringify(draft));
-    else window.localStorage.removeItem(STORE);
-  } catch {
-    // Without storage the form still works; it is only not remembered.
-  }
-}
+export const storePurchase = (draft: PurchaseDraft): void => writeDraft(PURCHASE_DRAFT, isWorthKeeping(draft) ? draft : null);
 
 const toPaise = (rupees: number): number => Math.round(Number((rupees * 100).toFixed(4)));
 

@@ -148,6 +148,7 @@ def test_c3_backup_checksum_corrupt_rejection_and_pendrive_copy(tmp_path):
     corrupt_path = bdir / corrupt_name
     shutil.copy2(bdir / bk["backup_file"], corrupt_path)
     shutil.copy2((bdir / bk["backup_file"]).with_suffix(".manifest.json"), corrupt_path.with_suffix(".manifest.json"))
+    shutil.copy2((bdir / bk["backup_file"]).with_suffix(".sqlite"), corrupt_path.with_suffix(".sqlite"))
     corrupt_path.write_bytes(b"corrupted bytes")
     with pytest.raises(ValueError, match="Corrupted backup"):
         restore_duckdb(bdir, corrupt_name, ing, op_store=store)

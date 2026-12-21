@@ -5,6 +5,7 @@ import { localeFor, sanitizeUiError, type UILanguage } from '../../i18n/strings'
 import { PackPicker } from '../../screens/packs/PackPicker';
 import { Button, Card, Input, Notice, PageHeader, pick } from '../../ui/kit';
 import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
+import { RestoreBackup } from './RestoreBackup';
 
 interface SettingsScreenProps {
   obsidian: ReturnType<typeof useObsidianSync>;
@@ -264,6 +265,7 @@ function Backup({ uiLang }: { uiLang: UILanguage }) {
   const { request } = useApi();
   const [last, setLast] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [status, setStatus] = useState<{ kind: 'good' | 'error'; text: string } | null>(null);
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
 
@@ -277,7 +279,7 @@ function Backup({ uiLang }: { uiLang: UILanguage }) {
   const backUp = async () => {
     setWorking(true);
     try {
-      const r = await request<{ backed_up: boolean }>('post', '/api/backup');
+      const r = await request<{ backed_up: boolean }>('post', '/api/backup', undefined, 0);
       if (!r.backed_up) throw new Error(t('Backup nahi ban paaya.', 'बैकअप नहीं बन पाया।', 'Could not create backup.'));
       await refresh();
       setStatus({ kind: 'good', text: t('Backup ho gaya.', 'बैकअप हो गया।', 'Backup complete.') });
@@ -297,9 +299,16 @@ function Backup({ uiLang }: { uiLang: UILanguage }) {
           ? t(`Aakhri backup: ${when}`, `आखिरी बैकअप: ${when}`, `Last backup: ${when}`)
           : t('Abhi tak koi backup nahi hai.', 'अभी तक कोई बैकअप नहीं है।', 'No backup yet.')}
       </p>
+      <div className="flex flex-wrap gap-2">
       <Button tone="primary" data-sarthi-id="settings.backup" disabled={working} onClick={() => void backUp()}>
         {working ? t('Backup ho raha hai…', 'बैकअप हो रहा है…', 'Backing up…') : t('Abhi backup lo', 'अभी बैकअप लो', 'Back up now')}
       </Button>
+      {/* No data-sarthi-id: Sarthi must not be able to point its cursor at this. */}
+      <Button data-testid="restore-open" disabled={working} onClick={() => setRestoring(true)}>
+        {t('Backup wapas laayein', 'बैकअप वापस लाएँ', 'Restore a backup')}
+      </Button>
+      </div>
+      {restoring && <RestoreBackup uiLang={uiLang} onClose={() => { setRestoring(false); refresh().catch(() => undefined); }} />}
       <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
         {t(
           'Backup isi computer par banta hai. Computer kharab hone se bachne ke liye use pen drive par bhi rakhein.',

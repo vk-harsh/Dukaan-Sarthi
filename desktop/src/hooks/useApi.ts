@@ -5,6 +5,7 @@
 import type { Bill, BillCommitRequest, BillDraft, BillSaved, CatalogItem } from '../api/contract';
 import { useState, useCallback } from 'react';
 import axios from 'axios';
+import { SHOP_CHANGED, shopScope } from './shopDrafts';
 
 function resolveApiBase(): string {
   try {
@@ -55,6 +56,7 @@ export function useApi() {
       if (sid) {
         config.headers.set('X-Dukaan-Session', sid);
       }
+      if (shopScope()) config.headers.set('X-Dukaan-Shop', shopScope());
       return config;
     });
 
@@ -62,6 +64,7 @@ export function useApi() {
       (response) => response,
       (error) => {
         const message = error.response?.data?.detail || error.message || 'API Error';
+        if (/^SHOP_CHANGED/.test(String(message)) && error.config?.method !== 'get') window.dispatchEvent(new Event(SHOP_CHANGED));
         const wrapped = new Error(message) as Error & { status?: number };
         if (typeof error.response?.status === 'number') wrapped.status = error.response.status;
         return Promise.reject(wrapped);
@@ -74,13 +77,15 @@ export function useApi() {
   const request = useCallback(async <T,>(
     method: 'get' | 'post' | 'put' | 'delete',
     url: string,
-    data?: unknown
+    data?: unknown,
+    timeout?: number
   ): Promise<T> => {
     const isForm = typeof FormData !== 'undefined' && data instanceof FormData;
     const response = await client.request<T>({
       method,
       url,
       data,
+      ...(timeout === undefined ? {} : { timeout }),
       headers: isForm ? undefined : { 'Content-Type': 'application/json' },
     });
     if (method === 'post' && /^\/api\/(bills|khata|daybook|restore)\b/.test(url)) {
@@ -536,7 +541,16 @@ export function useHealth() {
   const { request } = useApi();
 
   const checkHealth = useCallback(async () => {
-    return request<{ status: string; version: string; local_mode: boolean; submission_mode?: boolean; skills_count?: number }>('get', '/health');
+    return request<{
+      status: string;
+      version: string;
+      local_mode: boolean;
+      submission_mode?: boolean;
+      skills_count?: number;
+      shop_scope?: string;
+      restore_outcome?: 'completed' | 'rolled_back' | 'discarded' | null;
+      detail?: string;
+    }>('get', '/health');
   }, [request]);
 
   return { checkHealth };

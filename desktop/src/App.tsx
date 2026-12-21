@@ -6,6 +6,7 @@ import { BillingPOS } from './components/BillingPOS';
 import { useAnalysis } from './components/Dashboard/useAnalysis';
 import { HelpScreen } from './components/Shell/HelpScreen';
 import { PendingSavesBanner } from './components/Shell/PendingSavesBanner';
+import { RestoredNotice } from './components/Shell/RestoredNotice';
 import { PinDialog, type PinPurpose, type RoleSession } from './components/Shell/PinDialog';
 import { type NavView, Sidebar } from './components/Shell/Sidebar';
 import { useOverlayEvents } from './components/Shell/useOverlayEvents';
@@ -13,12 +14,13 @@ import { KhataScreen } from './screens/khata/KhataScreen';
 import { SkydiveOverlay } from './components/SkydiveOverlay/SkydiveOverlay';
 import { VirtualCursor } from './components/SkydiveOverlay/VirtualCursor';
 import { useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
+import { SHOP_CHANGED, setShopScope, shopScope } from './hooks/shopDrafts';
 import { useObsidianSync } from './hooks/useObsidianSync';
 import { useOverlay } from './hooks/useOverlay';
 import { htmlLangFor, isUiLanguage, parseSavedUiLang, UI_LANG_STORAGE_KEY, UI_LANGUAGES, type UILanguage } from './i18n/strings';
 import { homeOfControl } from './registry/actionRegistry';
 import { HomeScreen } from './screens/home/HomeScreen';
-import { Notice, pick } from './ui/kit';
+import { Button, Notice, pick } from './ui/kit';
 
 const HisaabScreen = lazy(() => import('./screens/hisaab/HisaabScreen').then((m) => ({ default: m.HisaabScreen })));
 const MaalScreen = lazy(() => import('./screens/maal/MaalScreen').then((m) => ({ default: m.MaalScreen })));
@@ -118,6 +120,14 @@ function Shop() {
 
   const [homeReady, setHomeReady] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [restoreOutcome, setRestoreOutcome] = useState<Awaited<ReturnType<typeof checkHealth>>['restore_outcome']>();
+  const [closedReason, setClosedReason] = useState('');
+  const [shopChanged, setShopChanged] = useState(false);
+  useEffect(() => {
+    const stale = () => setShopChanged(true);
+    window.addEventListener(SHOP_CHANGED, stale);
+    return () => window.removeEventListener(SHOP_CHANGED, stale);
+  }, []);
   const [role, setRole] = useState<'owner' | 'staff'>('owner');
   const obsidian = useObsidianSync(online === true && role === 'owner');
   const [uiLang, setUiLang] = useSaved<UILanguage>(UI_LANG_STORAGE_KEY, UI_LANGUAGES, parseSavedUiLang);
@@ -246,6 +256,13 @@ function Shop() {
     const connect = async () => {
       try {
         const health = await checkHealth();
+        if (health.status === 'closed') {
+          setClosedReason(health.detail ?? '');
+          setOnline(false);
+          return;
+        }
+        setShopScope(health.shop_scope ?? '');
+        setRestoreOutcome(health.restore_outcome);
         const session = await request<{ role: 'owner' | 'staff' }>('get', '/api/auth/role');
         if (stopped) return;
         setRole(session.role);
@@ -446,11 +463,37 @@ function Shop() {
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
+            {shopChanged && (
+              <div className="mb-3" data-testid="shop-changed">
+                <Notice kind="error">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {t(
+                      'Dukaan ka data backup se badla gaya hai. Yahan kuch save nahi hua. Yeh window dobara kholein.',
+                      'दुकान का डेटा बैकअप से बदला गया है। यहाँ कुछ सेव नहीं हुआ। यह विंडो दोबारा खोलें।',
+                      'The shop data was restored from a backup. Nothing was saved here. Reload this window.'
+                    )}
+                    <Button onClick={() => window.location.reload()}>{t('Dobara kholein', 'दोबारा खोलें', 'Reload')}</Button>
+                  </div>
+                </Notice>
+              </div>
+            )}
+            <RestoredNotice uiLang={uiLang} scope={shopScope()} outcome={restoreOutcome} />
             <PendingSavesBanner role={role} uiLang={uiLang} />
             <Suspense fallback={<p className="text-base">{t('Khul raha hai…', 'खुल रहा है…', 'Opening…')}</p>}>{screen()}</Suspense>
           </>
         ) : online === null ? (
           <p className="text-base">{t('Dukaan khul rahi hai…', 'दुकान खुल रही है…', 'Opening your shop…')}</p>
+        ) : closedReason ? (
+          <Notice kind="error">
+            <div data-testid="shop-closed">
+              {t(
+                'Pichhla restore beech mein ruk gaya, isliye data bachane ke liye dukaan band rakhi hai. Koi file delete na karein. Disk mein jagah banakar app dobara kholein. Phir bhi yahi dikhe to madad lein.',
+                'पिछला रीस्टोर बीच में रुक गया, इसलिए डेटा बचाने के लिए दुकान बंद रखी है। कोई फ़ाइल न मिटाएँ। डिस्क में जगह बनाकर ऐप दोबारा खोलें। फिर भी यही दिखे तो मदद लें।',
+                'The last restore was cut off, so the shop is kept closed to protect its data. Do not delete any file. Free some disk space and open the app again. If you still see this, ask for help.'
+              )}
+              <p className="mt-2 break-all text-sm" lang="en">{closedReason}</p>
+            </div>
+          </Notice>
         ) : (
           <Notice kind="error">
             {t(

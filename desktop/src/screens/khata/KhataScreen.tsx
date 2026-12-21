@@ -4,6 +4,7 @@ import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
 import { isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
+import { KHATA_DRAFT, readDraft, SAVE_SETTLED, type SettledSave, writeDraft } from '../../hooks/shopDrafts';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
@@ -19,22 +20,19 @@ const sameEntry = (saved: SavedEntry, customer: string, amount: number) =>
   (saved.customer ?? saved.party_name ?? '').trim().toLowerCase() === customer.trim().toLowerCase() &&
   Math.round((saved.amount ?? 0) * 100) === Math.round(amount * 100);
 
-const KHATA_DRAFT = 'dukaan.khata.v1';
-function loadKhataDraft(): { key: string; customer: string; amount: string; note: string; mode: string; credit: boolean } | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(KHATA_DRAFT) || 'null');
-    if (d && typeof d.key === 'string' && typeof d.customer === 'string' && typeof d.amount === 'string') {
-      return {
-        key: d.key,
-        customer: d.customer,
-        amount: d.amount,
-        note: typeof d.note === 'string' ? d.note : '',
-        mode: ['cash', 'upi', 'card'].includes(d.mode) ? d.mode : 'cash',
-        credit: Boolean(d.credit),
-      };
-    }
-  } catch { /* ignore corrupt or blocked storage */ }
-  return null;
+const PAY_MODES = ['cash', 'upi', 'bank'];
+interface KhataDraft { key: string; customer: string; amount: string; note: string; mode: string; credit: boolean }
+function loadKhataDraft(): KhataDraft | null {
+  const d = readDraft<KhataDraft>(KHATA_DRAFT);
+  if (!d || ![d.key, d.customer, d.amount].every((v) => typeof v === 'string')) return null;
+  return {
+    key: d.key,
+    customer: d.customer,
+    amount: d.amount,
+    note: typeof d.note === 'string' ? d.note : '',
+    mode: PAY_MODES.includes(d.mode) ? d.mode : 'cash',
+    credit: Boolean(d.credit),
+  };
 }
 
 export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; owner: boolean; billing: () => void }) {
@@ -73,14 +71,27 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [asked, setAsked] = useState(false);
 
   useEffect(() => {
-    try {
-      if (customer.trim() || amount.trim() || note.trim()) {
-        localStorage.setItem(KHATA_DRAFT, JSON.stringify({ key: key.current, customer, amount, note, mode, credit }));
-      } else {
-        localStorage.removeItem(KHATA_DRAFT);
-      }
-    } catch { /* storage blocked */ }
+    const started = customer.trim() || amount.trim() || note.trim();
+    writeDraft(KHATA_DRAFT, started ? { key: key.current, customer, amount, note, mode, credit } : null);
   }, [customer, amount, note, mode, credit]);
+
+  // "Check records" found what became of the save this form is still showing.
+  useEffect(() => {
+    const settled = (e: Event) => {
+      const save = (e as CustomEvent<SettledSave>).detail;
+      if (save.key !== key.current || save.kind !== (credit ? 'payment' : 'khata')) return;
+      key.current = crypto.randomUUID();
+      fail('');
+      if (save.same) {
+        sum('');
+        describe('');
+        setAsked(false);
+      }
+      refresh((v) => v + 1);
+    };
+    window.addEventListener(SAVE_SETTLED, settled);
+    return () => window.removeEventListener(SAVE_SETTLED, settled);
+  }, [credit]);
 
   const showError = (e: unknown) => fail(e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
 
@@ -193,11 +204,9 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
 
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
-        const saveKey = key.current;
-        const saveKind = credit ? 'payment' : 'khata';
-        startPendingSave({
-          key: saveKey,
-          kind: saveKind,
+        const saveKey = startPendingSave({
+          key: key.current,
+          kind: credit ? 'payment' : 'khata',
           customer: customer.trim(),
           amount: Number(amount),
           role: owner ? 'owner' : 'staff',
@@ -240,7 +249,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         reference = id ? (credit ? 'DB-' : 'KH-') + id : '';
         if (reference) resolvePendingSave(saveKey, 'saved', { reference });
         else resolvePendingSave(saveKey, 'uncertain');
-        try { localStorage.removeItem(KHATA_DRAFT); } catch { /* ignore */ }
+        writeDraft(KHATA_DRAFT, null);
         sum('');
         describe('');
         setAsked(false);

@@ -267,6 +267,7 @@ export interface BillCommitRequest {
 
 export interface BillSaved {
   invoice_no: string;
+  customer_name: string;
   business_date: string;
   taxable: number;
   gst: number;

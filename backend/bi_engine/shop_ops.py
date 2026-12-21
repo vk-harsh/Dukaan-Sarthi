@@ -1039,6 +1039,7 @@ class ShopOperationsService:
             "idempotent_replay": replay,
             "id": int(row["id"]),
             "invoice_no": str(row["invoice_no"]),
+            "customer_name": str(row["customer_name"]),
             "fy_label": str(row["fy_label"]),
             "business_date": str(row["business_date"]),
             "doc_type": str(row["doc_type"]),

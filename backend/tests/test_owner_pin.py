@@ -3,6 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from backup_helpers import restore_as_owner
 from bi_engine.security import SessionAuthManager
 
 
@@ -84,7 +85,7 @@ def test_api_restart_and_restore(tmp_path, monkeypatch):
         assert c.post("/api/auth/role", json={"role": "staff"}).status_code == 400
         old = c.post("/api/backup").json()["backup_file"]
         assert c.post("/api/auth/pin", json={"pin": "4071"}).json()["recovery_code"]
-        assert c.post("/api/restore", json={"filename": old}).status_code == 200
+        assert restore_as_owner(c, old, pin="4071").status_code == 200
         assert c.post("/api/auth/role", json={"role": "staff"}).status_code == 200
         assert c.post("/api/auth/pin", json={"pin": "8062", "current_pin": "4071"}).status_code == 403
     with TestClient(main.app, headers=head) as c:

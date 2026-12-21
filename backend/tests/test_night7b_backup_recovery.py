@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bi_engine.backup import restore_duckdb
+from backup_helpers import restore_as_owner, try_restore
 
 
 def _open_shop(data_dir: Path, monkeypatch):
@@ -120,17 +121,17 @@ def test_full_backup_restore_shop_a_to_b_and_failure_drills(tmp_path, monkeypatc
         # Truncated .duckdb
         trunc = b_backups / "dukaan_backup_trunc.duckdb"
         trunc.write_bytes(b"corrupt")
-        assert cb.post("/api/restore", json={"filename": trunc.name}).status_code == 400
+        assert try_restore(cb, trunc.name).status_code == 400
 
         # Invalid manifest JSON
         bad_m = b_backups / "dukaan_backup_badm.duckdb"
         shutil.copy2(b_backups / bk_file, bad_m)
         bad_m.with_suffix(".manifest.json").write_text("{broken json", encoding="utf-8")
-        assert cb.post("/api/restore", json={"filename": bad_m.name}).status_code == 400
+        assert try_restore(cb, bad_m.name).status_code == 400
 
         # Missing file & path traversal
-        assert cb.post("/api/restore", json={"filename": "dukaan_backup_missing.duckdb"}).status_code == 400
-        assert cb.post("/api/restore", json={"filename": "../secret.duckdb"}).status_code == 400
+        assert try_restore(cb, "dukaan_backup_missing.duckdb").status_code == 400
+        assert try_restore(cb, "../secret.duckdb").status_code == 400
 
         # Corrupted companion SQLite checksum
         bad_sq = b_backups / "dukaan_backup_badsq.duckdb"
@@ -141,22 +142,22 @@ def test_full_backup_restore_shop_a_to_b_and_failure_drills(tmp_path, monkeypatc
         m_doc["duckdb_file"] = bad_sq.name
         m_doc["op_sqlite_file"] = bad_sq_file.name
         bad_sq.with_suffix(".manifest.json").write_text(json.dumps(m_doc), encoding="utf-8")
-        assert cb.post("/api/restore", json={"filename": bad_sq.name}).status_code == 400
+        assert try_restore(cb, bad_sq.name).status_code == 400
 
         # B's sentinel data MUST remain intact after all failed restores
         still = cb.get("/api/products").json()["products"]
         assert any(p["id"] == b_prod["id"] and p["product_name"] == "B Sentinel Soap" for p in still)
 
-        # Simulated interrupted restore mid-copy -> rollback preserves B completely!
-        real_copy2 = shutil.copy2
+        # An error between the two database replacements -> rollback preserves B completely!
+        failures = iter([RuntimeError("simulated interruption")])
 
-        def boom_copy2(src_p, dst_p, *a, **kw):
-            if Path(dst_p).resolve() == Path(mb.ingestion_skill.db_path).resolve() and b_backups.resolve() in Path(src_p).resolve().parents:
-                raise RuntimeError("simulated interruption")
-            return real_copy2(src_p, dst_p, *a, **kw)
+        def boom(step):
+            error = next(failures, None) if step == "between_databases" else None
+            if error:
+                raise error
 
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr("bi_engine.backup.shutil.copy2", boom_copy2)
+            mp.setattr("bi_engine.backup._step", boom)
             with pytest.raises(ValueError, match="rolled back"):
                 restore_duckdb(b_backups, bk_file, mb.ingestion_skill, op_store=mb.op_store)
 
@@ -164,7 +165,7 @@ def test_full_backup_restore_shop_a_to_b_and_failure_drills(tmp_path, monkeypatc
         assert any(p["product_name"] == "B Sentinel Soap" for p in still_after_boom)
 
         # ── 3. Valid restore A -> B ──
-        rs = cb.post("/api/restore", json={"filename": bk_file})
+        rs = restore_as_owner(cb, bk_file)
         assert rs.status_code == 200, rs.text
 
     # ── 4. Restart B completely (fresh connections!) and verify full equality ──

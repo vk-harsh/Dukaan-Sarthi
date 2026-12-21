@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 import pytest
 
@@ -31,6 +31,7 @@ def test_demo_seed_refuses_to_overwrite_unmarked_db(tmp_path: Path):
 
 def test_demo_seed_reconciles_financials_stock_and_analytics(tmp_path: Path):
     end = date(2026, 12, 21)
+    noon = datetime(2026, 12, 21, 12)  # the seed ends on a fixed day, so the reports must be read on that day too
     summary = generate_demo_shop(tmp_path, seed=42, days=90, end_date=end)
     assert summary["products"] >= 60
     assert summary["customers"] >= 25
@@ -73,10 +74,10 @@ def test_demo_seed_reconciles_financials_stock_and_analytics(tmp_path: Path):
         assert bad_stock == [], f"Stock ledger mismatch: {bad_stock}"
 
         # 4. Real backend analytics & ML forecast run cleanly on the 90-day dataset
-        hs = home_summary(ops)
+        hs = home_summary(ops, now=noon)
         assert hs["low_stock_count"] >= 1
 
-        rep = hisaab(ops, ingestion, days=90, include_profit=True)
+        rep = hisaab(ops, ingestion, days=90, include_profit=True, now=noon)
         assert rep["total"] > 0
         assert rep["bills"] > 0
         assert rep["profit"] is not None
@@ -84,10 +85,10 @@ def test_demo_seed_reconciles_financials_stock_and_analytics(tmp_path: Path):
         assert len(rep["top_products"]) >= 5
         assert len(rep["by_category"]) >= 5
 
-        rep_staff = hisaab(ops, ingestion, days=90, include_profit=False)
+        rep_staff = hisaab(ops, ingestion, days=90, include_profit=False, now=noon)
         assert "profit" not in rep_staff
 
-        fc = forecast_sales(store, days=7, lang="en")
+        fc = forecast_sales(store, days=7, lang="en", now=noon)
         assert fc["enough_data"] is True
         assert len(fc["days"]) == 7
         assert not fc["low_confidence"]

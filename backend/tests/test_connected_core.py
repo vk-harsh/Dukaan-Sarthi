@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from backup_helpers import restore_as_owner
 from bi_engine.ingestion import DataIngestionSkill
 from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.op_store import OperationalStore
@@ -381,6 +382,6 @@ def test_backup_restore_brings_back_stock_and_live_tables(api):
     product = _ok(api.post("/api/products", json={"product_name": "Safe", "opening_stock": 9}))["product"]
     backup = _ok(api.post("/api/backup"))["backup_file"]
     _ok(api.post("/api/bills/commit", json={"customer_name": "X", "confirmed": True, "items": [{"product_id": product["id"], "product_name": "Safe", "quantity": 4, "unit_price": 10}]}))
-    _ok(api.post("/api/restore", json={"filename": backup}))
+    _ok(restore_as_owner(api, backup, pin="5555"))
     assert _ok(api.get("/api/products"))["products"][0]["stock"] == 9.0
     assert _ok(api.get("/api/tables"))["tables"] == ["shop_stock"]

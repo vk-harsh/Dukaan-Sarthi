@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillDraft, BillDraftItem, BillSaved, CatalogItem } from '../api/contract';
 import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
-import { isUncertainSaveError, resolvePendingSave, startPendingSave } from '../hooks/usePendingSaves';
+import { isUncertainSaveError, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
+import { BILL_DRAFT, readDraft, SAVE_SETTLED, type SettledSave, writeDraft } from '../hooks/shopDrafts';
 import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
@@ -48,16 +49,14 @@ const TEXT_BOX = 'input:not([type="checkbox"]), textarea, select';
 const GST_INCLUSIVE_KEY = 'dukaan_sarthi_gst_inclusive';
 const newBillKey = () => `bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const DRAFT = 'dukaan.bill.v2';
-function loadBill() {
-  try {
-    const draft = JSON.parse(localStorage.getItem(DRAFT) || 'null');
-    if (draft?.key && Array.isArray(draft.lines) && draft.lines.every((line: CartLine) =>
+interface SavedDraft { key: string; lines: CartLine[]; payment: PaymentState }
+function loadBill(): SavedDraft | null {
+  const draft = readDraft<SavedDraft>(BILL_DRAFT);
+  if (draft?.key && Array.isArray(draft.lines) && draft.lines.every((line) =>
       line?.attributes && typeof line.product_name === 'string' &&
       [line.quantity, line.rate, line.discount].every(v => typeof v === 'string')) &&
       typeof draft.payment?.customer === 'string' && typeof draft.payment.given === 'string' &&
       ['cash','upi','udhaar'].includes(draft.payment.mode)) return draft;
-  } catch { /* Storage can be disabled. */ }
   return null;
 }
 
@@ -84,11 +83,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const lastSpoken = useRef('');
   const [prefillReady, setPrefillReady] = useState(true);
   useEffect(() => {
-    try {
-      if (lines.length || payment.customer || payment.given) {
-        localStorage.setItem(DRAFT, JSON.stringify({ lines, payment, key: billKey.current }));
-      } else localStorage.removeItem(DRAFT);
-    } catch { /* A full disk must not prevent billing. */ }
+    const started = lines.length || payment.customer || payment.given;
+    writeDraft(BILL_DRAFT, started ? { lines, payment, key: billKey.current } : null);
   }, [lines, payment]);
   const savingNow = useRef(false);
 
@@ -203,6 +199,12 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     summary: { problem: findProblem(), customer: transaction.customer_name, amount: totals.total / 100, total: true,
       payment_mode: payment.mode, items, paid: transaction.amount_paid, due: money.due > 0 ? money.due / 100 : undefined },
   });
+  /** An answer to a repeated save shows the first one. Is that what is on screen now? */
+  const isSameBill = (bill: BillSaved) =>
+    Math.round(bill.total * 100) === totals.total &&
+    Math.round(bill.amount_due * 100) === money.due &&
+    sameName(bill.customer_name, transaction.customer_name);
+
   async function save(approval?: Approval) {
     if (savingNow.current) return;
     const problem = findProblem(true);
@@ -212,9 +214,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     }
     savingNow.current = true;
     setSaving(true);
-    const saveKey = billKey.current;
-    startPendingSave({
-      key: saveKey,
+    const saveKey = startPendingSave({
+      key: billKey.current,
       kind: 'bill',
       customer: transaction.customer_name,
       amount: totals.total / 100,
@@ -227,8 +228,25 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
         return;
       }
+      if (bill.idempotent_replay && !isSameBill(bill)) {
+        // An earlier try did save, before the bill was changed or a new one was started. What is on screen is not saved.
+        billKey.current = newBillKey();
+        writeDraft(BILL_DRAFT, { lines, payment, key: billKey.current });
+        const earlier = `${bill.invoice_no}, ${rupees(bill.total)}`;
+        const text = pick(
+          uiLang,
+          `Pehle wala bill save ho chuka tha: ${earlier}. Abhi wala save nahi hua. Dono mila kar dekhein, phir save karein.`,
+          `पहले वाला बिल सेव हो चुका था: ${earlier}। अभी वाला सेव नहीं हुआ। दोनों मिलाकर देखें, फिर सेव करें।`,
+          `An earlier bill was already saved: ${earlier}. The one on screen is not saved. Compare the two before saving.`
+        );
+        resolvePendingSave(saveKey, 'failed', { error: text });
+        say('warning', text);
+        void refresh();
+        if (approval) throw new Error(text);
+        return;
+      }
       resolvePendingSave(saveKey, 'saved', { reference: bill.invoice_no });
-      try { localStorage.removeItem(DRAFT); } catch { /* Storage unavailable. */ }
+      writeDraft(BILL_DRAFT, null);
       billKey.current = newBillKey();
       clear();
       setMessages(describeSaved(bill));
@@ -346,6 +364,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     applyPatch,
     focusSearch,
     focusPayment,
+    refresh,
     print: () => lastInvoice && void openPrint(lastInvoice),
   };
   const latest = useRef(actions);
@@ -362,6 +381,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     };
     const onClear = () => latest.current.clear();
     const onSubmit = () => void latest.current.save();
+    // "Check records" found what became of the save this bill is still showing.
+    const onSettled = (ev: Event) => {
+      const settled = (ev as CustomEvent<SettledSave>).detail;
+      if (settled.kind !== 'bill' || settled.key !== billKey.current) return;
+      billKey.current = newBillKey();
+      if (settled.same) latest.current.clear();
+      void latest.current.refresh();
+    };
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return;
       const { focusSearch: F2, focusPayment: F4, print: F8 } = latest.current;
@@ -378,12 +405,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     window.addEventListener('sarthi:bill-prefill', onPrefill);
     window.addEventListener('sarthi:bill-patch', onPatch);
     window.addEventListener('sarthi:bill-clear', onClear);
+    window.addEventListener(SAVE_SETTLED, onSettled);
 
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('sarthi:bill-prefill', onPrefill);
       window.removeEventListener('sarthi:bill-patch', onPatch);
       window.removeEventListener('sarthi:bill-clear', onClear);
+      window.removeEventListener(SAVE_SETTLED, onSettled);
 
       window.removeEventListener('keydown', onKey);
     };

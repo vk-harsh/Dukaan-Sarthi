@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { shopScope } from './shopDrafts';
 
 export type SaveKind = 'bill' | 'khata' | 'payment';
 export type SaveStatus = 'saving' | 'saved' | 'failed' | 'uncertain' | 'not_found';
@@ -9,6 +10,8 @@ export interface PendingSaveRecord {
   customer: string;
   amount: number;
   role: 'owner' | 'staff';
+  /** The shop records the save was meant for. Another shop's "not found" says nothing about it. */
+  scope: string;
   status: SaveStatus;
   reference?: string;
   error?: string;
@@ -18,6 +21,10 @@ export interface PendingSaveRecord {
 
 const STORAGE_KEY = 'dukaan.pending_saves.v1';
 const listeners = new Set<() => void>();
+
+/** Credit and payment live in different books, so one form key can stand for one save in each. */
+export const saveId = (r: Pick<PendingSaveRecord, 'kind' | 'key'>) => `${r.kind}:${r.key}`;
+const isOpen = (r: PendingSaveRecord) => r.status === 'saving' || r.status === 'uncertain' || r.status === 'not_found';
 
 function loadSaved(): PendingSaveRecord[] {
   try {
@@ -40,19 +47,15 @@ function loadSaved(): PendingSaveRecord[] {
 
 let records: PendingSaveRecord[] = loadSaved();
 
-function persist() {
+function change(next: PendingSaveRecord[]) {
+  records = next;
   try {
-    // Keep in-flight, uncertain, and un-dismissed records across reloads (never credentials/tokens).
-    const kept = records.slice(0, 5);
-    if (kept.length) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+    // In-flight and unanswered saves survive a reload (never credentials or tokens).
+    if (records.length) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(records));
     else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // sessionStorage unavailable
   }
-}
-
-function emit() {
-  persist();
   listeners.forEach((fn) => fn());
 }
 
@@ -62,39 +65,34 @@ export function isUncertainSaveError(err: unknown): boolean {
   return status >= 500 || status === 408 || status === 0;
 }
 
-export function startPendingSave(item: Omit<PendingSaveRecord, 'status' | 'startedAt'>) {
-  const next: PendingSaveRecord = { ...item, status: 'saving', startedAt: Date.now() };
-  records = [next, ...records.filter((r) => r.key !== item.key)].slice(0, 5);
-  emit();
+/** Finished ones make room for the new save. Unanswered ones stay until somebody has dealt with them. */
+export function startPendingSave(item: Omit<PendingSaveRecord, 'status' | 'startedAt' | 'scope'>): string {
+  const id = saveId(item);
+  const kept = records.filter((r) => isOpen(r) && saveId(r) !== id);
+  change([{ ...item, scope: shopScope(), status: 'saving', startedAt: Date.now() }, ...kept]);
+  return id;
 }
 
 export function resolvePendingSave(
-  key: string,
+  id: string,
   status: Exclude<SaveStatus, 'saving'>,
   patch?: { reference?: string; error?: string; checkedAt?: number },
 ) {
-  let changed = false;
-  records = records.map((r) => {
-    if (r.key !== key) return r;
-    changed = true;
-    return { ...r, status, ...patch };
-  });
-  if (changed) emit();
-}
-
-export function dismissPendingSave(key: string) {
-  const next = records.filter((r) => r.key !== key);
-  if (next.length !== records.length) {
-    records = next;
-    emit();
+  if (records.some((r) => saveId(r) === id)) {
+    change(records.map((r) => (saveId(r) === id ? { ...r, status, error: undefined, ...patch } : r)));
   }
 }
 
-export function clearPendingSaves() {
-  if (!records.length) return;
-  records = [];
-  emit();
+export function dismissPendingSave(id: string) {
+  change(records.filter((r) => saveId(r) !== id));
 }
+
+export const clearPendingSaves = () => change([]);
+/** Of either role: a restore must not hide a save that nobody has checked. */
+export const rolesWithOpenSaves = () => new Set(records.filter(isOpen).map((r) => r.role));
+/** The server tidies spaces in a name, so names are compared without minding them. */
+export const sameName = (a: string, b: string) =>
+  a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function subscribe(fn: () => void) {
   listeners.add(fn);

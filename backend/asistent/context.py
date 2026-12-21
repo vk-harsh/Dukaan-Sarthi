@@ -271,6 +271,11 @@ class AssistantContextStore:
                 "context_version": st.version,
             }
 
+    def forget_everyone(self) -> None:
+        """After a restore: every draft, approval, choice and remembered answer belonged to the old records."""
+        with self._lock:
+            self._sessions.clear()
+
     def clear_session(self, session_id: str, role: str, shop_id: str = "default") -> None:
         with self._lock:
             sid = self._clean_sid(session_id)

@@ -65,13 +65,14 @@ from asistent.safety import (
 from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
 from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
-from bi_engine.backup import backup_duckdb, list_backups, restore_duckdb
+from bi_engine.backup import RestoreRecoveryError, recover_interrupted_restore, shop_scope
 from bi_engine.hinglish_lexicon import ENGLISH_COMMAND_CATEGORIES, KIRANA_COMMAND_CATEGORIES
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
 from bi_engine.intent_router import route_utterance
 from bi_engine.khata import KhataSkill
 from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
+from bi_engine.maintenance import MaintenanceGate, ShopBusy
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
 from bi_engine.forecast_eval import ForecastCache
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
@@ -93,6 +94,7 @@ from capabilities.governor import ResourceGovernor
 from capabilities.licensing import verify_offline_license
 from capabilities.probe import probe_hardware
 from capabilities.profiles import effective_features
+from routes.backups import create_backups_router
 from routes.core import create_core_router
 from routes.home import create_home_router
 from routes.packs import create_packs_router
@@ -136,6 +138,13 @@ shop_ops: Optional[ShopOperationsService] = None
 purchases: Optional[PurchaseService] = None
 live_analytics: Optional[LiveAnalytics] = None
 resource_governor: ResourceGovernor = ResourceGovernor()
+maintenance: MaintenanceGate = MaintenanceGate()
+# Why the shop may not be opened: an interrupted restore that could be neither finished nor undone.
+_closed_reason: str = ""
+# What the start-up did about an interrupted restore: "completed" or "rolled_back". Shown once to the owner.
+_restore_outcome: Optional[str] = None
+# Names the records that are open. Kept here because reading it would wait for the database during a backup.
+_scope: str = ""
 auth_manager: SessionAuthManager = SessionAuthManager()
 privacy_router: Optional[PrivacyRouterSkill] = None
 uia_driver: Optional[UIADriver] = None
@@ -207,6 +216,22 @@ def _save_auth(state: Dict[str, Any], event: str) -> None:
         op_store.audit(event, {"role": state["role"]})
 
 
+def close_shop(reason: str) -> None:
+    """With a reason, every request except the health check is refused and nothing more is written."""
+    global _closed_reason
+    _closed_reason = reason
+
+
+def after_restore() -> None:
+    """Nothing remembered about the old records may be used with the restored ones."""
+    global _scope
+    _scope = shop_scope(op_store)
+    live_analytics.rebuild()
+    auth_manager.save("RESTORE")
+    khata_skill._pending_confirmations.clear()
+    DEFAULT_COMMAND_SERVICE.context.forget_everyone()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.voice_hardware = None
@@ -228,8 +253,21 @@ async def lifespan(app: FastAPI):
     op_db_path = os.getenv("DUKAAN_OP_DB_PATH", str(Path(db_path).parent / "dukaan_op.sqlite")) if db_path != ":memory:" else str(data_dir / "dukaan_op.sqlite")
 
     privacy_router = create_privacy_router(local_mode_enabled=True)
+    global _restore_outcome
+    close_shop("")
+    _restore_outcome = None
+    if db_path != ":memory:":
+        try:
+            _restore_outcome = recover_interrupted_restore(Path(db_path), Path(op_db_path))
+        except RestoreRecoveryError as exc:
+            logger.critical("Shop stays closed: %s", exc)
+            close_shop(str(exc))
+            yield
+            return
     op_store = OperationalStore(op_db_path)
     op_store.check_clock_sanity()
+    global _scope
+    _scope = shop_scope(op_store)
     auth_manager = SessionAuthManager(
         initial_pin=os.getenv("DUKAAN_OWNER_PIN"), saved=_read_app_meta_json("owner_auth", None), on_change=_save_auth
     )
@@ -346,7 +384,20 @@ async def security_guard_middleware(request: Request, call_next):
     if not hmac.compare_digest(supplied, LAUNCH_TOKEN):
         return JSONResponse(status_code=401, content={"detail": "Missing or invalid launch token"})
 
-    return await call_next(request)
+    if request.url.path == "/health":
+        return await call_next(request)
+    if _closed_reason:
+        return JSONResponse(status_code=423, content={"detail": f"UNSAFE: {_closed_reason}"})
+    writes = request.method != "GET"
+    try:
+        async with maintenance.request(writes):
+            # A window opened before a restore still holds products, bills and approvals of the old records.
+            scope = request.headers.get("x-dukaan-shop")
+            if writes and scope and scope != _scope:
+                return JSONResponse(status_code=409, content={"detail": "SHOP_CHANGED: The shop data was restored. Open this window again."})
+            return await call_next(request)
+    except ShopBusy as exc:
+        return JSONResponse(status_code=423, content={"detail": str(exc)})
 
 
 # Register CORSMiddleware LAST so it wraps outermost and adds Access-Control-Allow-Origin
@@ -356,7 +407,7 @@ app.add_middleware(
     allow_origin_regex=r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|file://.*|app://.*|null)$",
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session"],
+    allow_headers=["Content-Type", "X-Dukaan-Token", "X-Dukaan-Session", "X-Dukaan-Shop"],
 )
 
 
@@ -369,6 +420,7 @@ def _require_owner(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Owner permission required (Staff restricted).")
 
 
+app.include_router(create_backups_router(lambda: sys.modules[__name__], _require_owner))
 app.include_router(create_core_router(lambda: sys.modules[__name__], _require_owner, _current_role))
 app.include_router(create_home_router(lambda: sys.modules[__name__], _current_role))
 app.include_router(create_packs_router(lambda: sys.modules[__name__], _require_owner))
@@ -480,10 +532,6 @@ class KhataCommitRequest(BaseModel):
     assistant_approval: Optional[Dict[str, Any]] = None
 
 
-class BackupRequest(BaseModel):
-    extra_folder: Optional[str] = None
-
-
 class RoleSwitchRequest(BaseModel):
     role: str
     pin: Optional[str] = None
@@ -497,10 +545,6 @@ class OwnerPinRequest(BaseModel):
 class OwnerPinResetRequest(BaseModel):
     pin: str
     recovery_code: str
-
-
-class RestoreRequest(BaseModel):
-    filename: str
 
 
 class ForecastRequest(BaseModel):
@@ -942,36 +986,6 @@ async def khata_undo():
 @app.get("/api/khata/entries")
 async def khata_entries():
     return {"success": True, **khata_skill.list_entries()}
-
-
-@app.post("/api/backup")
-async def create_backup(http_req: Request, request: Optional[BackupRequest] = Body(None)):
-    _require_owner(http_req)
-    try:
-        extra = Path(request.extra_folder) if (request and request.extra_folder) else None
-        return {"success": True, **backup_duckdb(ingestion_skill, RUNTIME_DIR / "backups", op_store=op_store, extra_folder=extra)}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.get("/api/backups")
-async def get_backups(http_req: Request):
-    _require_owner(http_req)
-    return {"success": True, "backups": list_backups(RUNTIME_DIR / "backups")}
-
-
-@app.post("/api/restore")
-async def restore_backup(request: RestoreRequest, http_req: Request):
-    _require_owner(http_req)
-    try:
-        result = restore_duckdb(RUNTIME_DIR / "backups", request.filename, ingestion_skill, op_store=op_store)
-        op_store.migrate_to()  # a backup from an older version needs today's tables
-        shop_ops._ensure_tables()
-        live_analytics.rebuild()
-        auth_manager.save("RESTORE")  # an old backup must not bring back an old PIN
-        return {"success": True, **result}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/system/clock-check")
@@ -1851,17 +1865,26 @@ async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, An
 
 @app.get("/api/saves/lookup")
 async def lookup_saved_transaction(
+    http_req: Request,
     kind: str = Query(..., pattern="^(bill|khata|payment)$"),
     key: str = Query(..., min_length=4, max_length=120),
+    role: str = Query(..., pattern="^(owner|staff)$"),
+    scope: str = Query(..., max_length=64),
 ):
-    """Read-only reconciliation endpoint for uncertain mid-save outcomes using exact idempotency_key."""
-    if not op_store:
-        return {"success": True, "found": False}
+    """
+    Read-only answer to "was this save written?", by the exact idempotency key of one kind of save.
+    `role` and `scope` are those of the window that tried to save. "Not found" is only true for the same records,
+    so after a role switch or a restore this refuses to answer.
+    """
+    if role != _current_role(http_req):
+        raise HTTPException(status_code=403, detail="ROLE_CHANGED: This save was started in another role.")
+    if scope != _scope:
+        raise HTTPException(status_code=409, detail="SHOP_CHANGED: The shop data was restored after this save was tried.")
     clean_key = key.strip()
     with op_store._lock:
         if kind == "bill":
             row = op_store.conn.execute(
-                "SELECT invoice_no, customer_name, total_paise, business_date FROM bills WHERE idempotency_key = ? LIMIT 1",
+                "SELECT invoice_no, customer_name, total_paise, business_date, is_cancelled FROM bills WHERE idempotency_key = ? LIMIT 1",
                 (clean_key,),
             ).fetchone()
             if not row:
@@ -1874,10 +1897,11 @@ async def lookup_saved_transaction(
                 "customer": str(row["customer_name"] or ""),
                 "amount": round(int(row["total_paise"] or 0) / 100.0, 2),
                 "business_date": str(row["business_date"] or ""),
+                "cancelled": bool(row["is_cancelled"]),
             }
         if kind == "khata":
             row = op_store.conn.execute(
-                "SELECT id, customer, amount_paise, created_at FROM khata_entries WHERE idempotency_key = ? LIMIT 1",
+                "SELECT id, customer, amount_paise, created_at, is_undone FROM khata_entries WHERE idempotency_key = ? LIMIT 1",
                 (clean_key,),
             ).fetchone()
             if not row:
@@ -1889,7 +1913,8 @@ async def lookup_saved_transaction(
                 "reference": f"KH-{int(row['id'])}",
                 "customer": str(row["customer"] or ""),
                 "amount": round(int(row["amount_paise"] or 0) / 100.0, 2),
-                "business_date": str(row["created_at"] or "")[:10],
+                "business_date": time.strftime("%Y-%m-%d", time.localtime(float(row["created_at"]))),
+                "cancelled": bool(row["is_undone"]),
             }
         row = op_store.conn.execute(
             "SELECT id, party_name, amount_paise, business_date FROM daybook_entries WHERE idempotency_key = ? LIMIT 1",
@@ -1905,6 +1930,7 @@ async def lookup_saved_transaction(
             "customer": str(row["party_name"] or ""),
             "amount": round(int(row["amount_paise"] or 0) / 100.0, 2),
             "business_date": str(row["business_date"] or ""),
+            "cancelled": False,
         }
 
 
@@ -2403,8 +2429,12 @@ async def download_export(filename: str):
 
 @app.get("/health")
 async def health_check():
+    if _closed_reason:
+        return {"status": "closed", "version": "1.0.0", "submission_mode": is_submission_mode(), "local_mode": True, "detail": _closed_reason}
     return {
         "status": "healthy",
+        "shop_scope": _scope,
+        "restore_outcome": _restore_outcome,
         "version": "1.0.0",
         "submission_mode": is_submission_mode(),
         "local_mode": privacy_router.is_local_mode() if privacy_router else True,

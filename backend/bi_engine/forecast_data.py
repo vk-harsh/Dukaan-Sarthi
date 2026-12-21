@@ -39,8 +39,9 @@ class DailySeries:
 
 
 def compute_data_fingerprint(op_store: OperationalStore) -> str:
-    """Fast SQLite signature that changes whenever bills, returns, cancellations, or day closes change."""
+    """Fast SQLite signature that changes whenever bills, returns, cancellations, or day closes change, or a backup is restored."""
     with op_store._lock:
+        e = op_store.conn.execute("SELECT value FROM app_meta WHERE key = 'data_epoch'").fetchone()
         b = op_store.conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(total_paise), 0), "
             "COALESCE(SUM(returned_paise), 0), COALESCE(SUM(is_cancelled), 0) FROM bills"
@@ -51,7 +52,7 @@ def compute_data_fingerprint(op_store: OperationalStore) -> str:
         c = op_store.conn.execute(
             "SELECT COUNT(*), COALESCE(MAX(business_date), ''), COALESCE(SUM(is_closed), 0) FROM daybook_closures"
         ).fetchone()
-    return f"b:{b[0]}:{b[1]}:{b[2]}:{b[3]}:{b[4]}|r:{r[0]}:{r[1]}|c:{c[0]}:{c[1]}:{c[2]}"
+    return f"e:{e[0] if e else ''}|b:{b[0]}:{b[1]}:{b[2]}:{b[3]}:{b[4]}|r:{r[0]}:{r[1]}|c:{c[0]}:{c[1]}:{c[2]}"
 
 
 def prepare_daily_sales(

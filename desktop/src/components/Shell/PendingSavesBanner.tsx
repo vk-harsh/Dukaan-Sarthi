@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useApi } from '../../hooks/useApi';
+import { settleSave } from '../../hooks/shopDrafts';
 import {
   dismissPendingSave,
   type PendingSaveRecord,
   resolvePendingSave,
+  sameName,
+  saveId,
   usePendingSaves,
 } from '../../hooks/usePendingSaves';
 import type { UILanguage } from '../../i18n/strings';
@@ -14,6 +17,8 @@ interface LookupResult {
   reference?: string;
   customer?: string;
   amount?: number;
+  /** Cancelled or undone after it was saved. */
+  cancelled?: boolean;
 }
 
 export function PendingSavesBanner({
@@ -43,31 +48,42 @@ export function PendingSavesBanner({
   };
 
   const checkNow = async (r: PendingSaveRecord) => {
-    setChecking(r.key);
+    const id = saveId(r);
+    const checkedAt = Date.now();
+    setChecking(id);
     try {
-      const res = await request<LookupResult>(
-        'get',
-        `/api/saves/lookup?kind=${encodeURIComponent(r.kind)}&key=${encodeURIComponent(r.key)}`,
-      );
-      if (res.found && res.reference) {
-        resolvePendingSave(r.key, 'saved', { reference: res.reference, checkedAt: Date.now() });
-        // Clear any matching durable local draft now that server confirmed commit
-        if (r.kind === 'bill') {
-          try {
-            const d = JSON.parse(localStorage.getItem('dukaan.bill.v2') || 'null');
-            if (d?.key === r.key) localStorage.removeItem('dukaan.bill.v2');
-          } catch { /* ignore */ }
-        } else {
-          try {
-            const d = JSON.parse(localStorage.getItem('dukaan.khata.v1') || 'null');
-            if (d?.key === r.key) localStorage.removeItem('dukaan.khata.v1');
-          } catch { /* ignore */ }
-        }
-      } else {
-        resolvePendingSave(r.key, 'not_found', { checkedAt: Date.now() });
+      const asked = new URLSearchParams({ kind: r.kind, key: r.key, role: r.role, scope: r.scope });
+      const res = await request<LookupResult>('get', `/api/saves/lookup?${asked}`);
+      if (!res.found || !res.reference) {
+        resolvePendingSave(id, 'not_found', { checkedAt });
+        return;
       }
-    } catch {
-      resolvePendingSave(r.key, 'uncertain', { checkedAt: Date.now() });
+      // The key was kept while the form was being changed, so what was saved can be an earlier version of it.
+      const same = sameName(res.customer ?? '', r.customer) && Math.round((res.amount ?? 0) * 100) === Math.round(r.amount * 100);
+      settleSave({ kind: r.kind, key: r.key, same: same && !res.cancelled });
+      const saved = `${res.reference}, ${res.customer}, ${rupees(res.amount ?? 0)}`;
+      if (res.cancelled) {
+        resolvePendingSave(id, 'failed', { checkedAt, error: t(
+          `Yeh save hua tha (${saved}), par baad mein cancel kar diya gaya.`,
+          `यह सेव हुआ था (${saved}), पर बाद में रद्द कर दिया गया।`,
+          `It was saved (${saved}) but cancelled later.`
+        ) });
+      } else if (same) {
+        resolvePendingSave(id, 'saved', { reference: res.reference, checkedAt });
+      } else {
+        resolvePendingSave(id, 'failed', { checkedAt, error: t(
+          `Pehle wala save ho chuka tha (${saved}). Badla hua save nahi hua.`,
+          `पहले वाला सेव हो चुका था (${saved})। बदला हुआ सेव नहीं हुआ।`,
+          `An earlier version was saved (${saved}). The changed one was not.`
+        ) });
+      }
+    } catch (e) {
+      const changed = /SHOP_CHANGED/.test((e as Error).message);
+      resolvePendingSave(id, 'uncertain', { checkedAt, error: changed ? t(
+        'Iske baad dukaan ka data badla gaya hai. Haal ke record khud dekhein.',
+        'इसके बाद दुकान का डेटा बदला गया है। हाल के रिकॉर्ड खुद देखें।',
+        'The shop data was restored after this. Look at the recent records yourself.'
+      ) : undefined });
     } finally {
       setChecking(null);
     }
@@ -110,17 +126,20 @@ export function PendingSavesBanner({
                     );
 
         return (
-          <Notice key={r.key} kind={noticeKind}>
+          <Notice key={saveId(r)} kind={noticeKind}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium">{text}</span>
+              <span className="text-sm font-medium">
+                {text}
+                {r.status === 'uncertain' && r.error ? ` ${r.error}` : ''}
+              </span>
               <div className="flex items-center gap-2">
                 {(r.status === 'uncertain' || r.status === 'not_found') && (
                   <Button
                     data-testid="pending-save-check-btn"
-                    disabled={checking === r.key}
+                    disabled={checking === saveId(r)}
                     onClick={() => void checkNow(r)}
                   >
-                    {checking === r.key
+                    {checking === saveId(r)
                       ? t('Jaanch rahe hain…', 'जाँच रहे हैं…', 'Checking…')
                       : t('Record check karein', 'रिकॉर्ड जाँचें', 'Check records')}
                   </Button>
@@ -128,7 +147,7 @@ export function PendingSavesBanner({
                 {r.status !== 'saving' && (
                   <Button
                     data-testid="pending-save-dismiss-btn"
-                    onClick={() => dismissPendingSave(r.key)}
+                    onClick={() => dismissPendingSave(saveId(r))}
                   >
                     {t('Theek hai', 'ठीक है', 'Dismiss')}
                   </Button>

@@ -120,6 +120,10 @@ class SessionAuthManager:
             self.lockout_until = now + min(300, 15 * (2 ** (self.failed_attempts - 5)))
         raise PermissionError(wrong)
 
+    def check_pin(self, pin: str) -> None:
+        """Ask for the PIN again before something that cannot be undone. Wrong tries count towards the same lock."""
+        self._check(self._pin, pin, "Invalid owner PIN")
+
     def _set_pin(self, new_pin: str, event: str) -> str:
         """Returns the new recovery code. It is shown once and cannot be read back."""
         code = f"{secrets.randbelow(10**8):08d}"
