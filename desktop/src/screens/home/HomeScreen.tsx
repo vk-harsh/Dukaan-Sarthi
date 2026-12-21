@@ -5,8 +5,16 @@ import { useApi } from '../../hooks/useApi';
 import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Notice, pick, rupees } from '../../ui/kit';
 import { formatINRCompact } from '../../utils/formatters';
-import { bestDayTitle, weekdayName, weekdayOf } from '../hisaab/conclusions';
-import { type HomeViewMode, readHomeViewMode, writeHomeViewMode } from './homeView';
+import { bestDayTitle, dateLabel, weekdayName, weekdayOf } from '../hisaab/conclusions';
+import {
+  avgBillAmount,
+  barHeightPct,
+  compareToLastWeek,
+  type HomeViewMode,
+  readHomeViewMode,
+  sumDaysRupees,
+  writeHomeViewMode,
+} from './homeView';
 
 interface HomeScreenProps {
   role: 'owner' | 'staff';
@@ -118,7 +126,7 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
         {newShop ? (
           <FirstSteps hasProducts={newShop.hasProducts} role={role} uiLang={uiLang} onOpen={onOpen} />
         ) : (
-          <TodaySales home={home} uiLang={uiLang} />
+          <TodaySales home={home} uiLang={uiLang} pro={viewMode === 'pro'} />
         )}
         <div className="grid grid-cols-2 gap-3 min-w-0">
           <BigButton id="home.new_bill" icon={<FiShoppingBag />} primary={!newShop} onClick={() => onOpen({ screen: 'bill' })}>
@@ -167,7 +175,7 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
             </div>
           )}
           <Jobs jobs={jobs} failed={jobsFailed} uiLang={uiLang} onAction={onOpen} />
-          {home && <WeekStrip home={home} uiLang={uiLang} onOpen={() => onOpen({ screen: 'hisaab' })} />}
+          {home && <WeekStrip home={home} uiLang={uiLang} pro={viewMode === 'pro'} onOpen={() => onOpen({ screen: 'hisaab' })} />}
         </>
       )}
     </div>
@@ -202,12 +210,20 @@ function ViewModeButton({
   );
 }
 
-function TodaySales({ home, uiLang }: { home: HomeSummary | null; uiLang: UILanguage }) {
+function TodaySales({ home, uiLang, pro }: { home: HomeSummary | null; uiLang: UILanguage; pro: boolean }) {
   const until =
     home && new Date(home.as_of_at * 1000).toLocaleTimeString(uiLang === 'hi' ? 'hi-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit' });
+  const lastWeekLabel = home ? `${weekdayName(uiLang, weekdayOf(home.last_week_date))} (${dateLabel(uiLang, home.last_week_date)})` : '';
   return (
     <Card className="min-w-0 flex flex-col justify-center">
-      <p className="text-base text-slate-600 dark:text-slate-400">{pick(uiLang, 'Aaj ki bikri', 'आज की बिक्री')}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-base text-slate-600 dark:text-slate-400">{pick(uiLang, 'Aaj ki bikri', 'आज की बिक्री')}</p>
+        {home && pro && (
+          <span className="text-sm text-slate-600 dark:text-slate-400">
+            {pick(uiLang, 'Wapsi ghatakar', 'वापसी घटाकर')}
+          </span>
+        )}
+      </div>
       <p className="text-3xl font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-sales">
         {rupees(home?.sales)}
       </p>
@@ -217,25 +233,48 @@ function TodaySales({ home, uiLang }: { home: HomeSummary | null; uiLang: UILang
             {pick(uiLang, `${home.bills} bill, ${until} tak`, `${home.bills} बिल, ${until} तक`)}
           </p>
           <p className="mt-2 text-base text-slate-700 dark:text-slate-300" data-testid="home-comparison">
-            {comparison(home, uiLang)}
+            {comparison(home, uiLang, pro)}
           </p>
+          {pro && (
+            <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+              <div className="min-w-0">
+                <dt className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Ausat bill', 'औसत बिल')}</dt>
+                <dd className="text-lg font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-avg-bill">
+                  {rupees(avgBillAmount(home.sales, home.bills))}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-slate-600 dark:text-slate-400">
+                  {pick(uiLang, `Pichhle ${lastWeekLabel}`, `पिछले ${lastWeekLabel}`)}
+                </dt>
+                <dd className="text-lg font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-last-week">
+                  {home.last_week_sales === null ? '—' : rupees(home.last_week_sales)}
+                </dd>
+              </div>
+            </dl>
+          )}
         </>
       )}
     </Card>
   );
 }
 
-function comparison(home: HomeSummary, uiLang: UILanguage): string {
+function comparison(home: HomeSummary, uiLang: UILanguage, includeDate: boolean): string {
   const day = weekdayName(uiLang, weekdayOf(home.last_week_date));
-  const before = home.last_week_sales;
-  if (before === null) return pick(uiLang, `Pichhle ${day} koi bill nahi tha.`, `पिछले ${day} कोई बिल नहीं था।`);
-  const amount = rupees(Math.abs(Math.round((home.sales - before) * 100) / 100));
-  if (home.sales === before) {
-    return pick(uiLang, `Pichhle ${day} isi samay tak bhi itni hi bikri thi.`, `पिछले ${day} इसी समय तक भी इतनी ही बिक्री थी।`);
+  const when = includeDate ? `${day} (${dateLabel(uiLang, home.last_week_date)})` : day;
+  const result = compareToLastWeek(home.sales, home.last_week_sales);
+  if (result.kind === 'missing') {
+    return includeDate
+      ? pick(uiLang, `Pichhle ${when} se milan uplabdh nahi hai.`, `पिछले ${when} से मिलान उपलब्ध नहीं है।`)
+      : pick(uiLang, `Pichhle ${day} koi bill nahi tha.`, `पिछले ${day} कोई बिल नहीं था।`);
   }
-  return home.sales > before
-    ? pick(uiLang, `▲ Pichhle ${day} ke isi samay se ${amount} zyada`, `▲ पिछले ${day} के इसी समय से ${amount} ज़्यादा`)
-    : pick(uiLang, `▼ Pichhle ${day} ke isi samay se ${amount} kam`, `▼ पिछले ${day} के इसी समय से ${amount} कम`);
+  if (result.kind === 'same') {
+    return pick(uiLang, `Pichhle ${when} isi samay tak bhi itni hi bikri thi.`, `पिछले ${when} इसी समय तक भी इतनी ही बिक्री थी।`);
+  }
+  const amount = rupees(result.amount);
+  return result.kind === 'up'
+    ? pick(uiLang, `▲ Pichhle ${when} ke isi samay se ${amount} zyada`, `▲ पिछले ${when} के इसी समय से ${amount} ज़्यादा`)
+    : pick(uiLang, `▼ Pichhle ${when} ke isi samay se ${amount} kam`, `▼ पिछले ${when} के इसी समय से ${amount} कम`);
 }
 
 function FirstSteps({
@@ -370,33 +409,76 @@ function Fact({ id, label, value, onClick }: { id: string; label: string; value:
   );
 }
 
-function WeekStrip({ home, uiLang, onOpen }: { home: HomeSummary; uiLang: UILanguage; onOpen: () => void }) {
-  const top = Math.max(...home.last_7_days.map((d) => d.total));
+function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: UILanguage; pro: boolean; onOpen: () => void }) {
+  const maxPositive = Math.max(0, ...home.last_7_days.map((d) => Math.max(0, d.total)));
+  const weekTotal = sumDaysRupees(home.last_7_days);
   return (
     <Card
       title={`${pick(uiLang, '7 din:', '7 दिन:')} ${bestDayTitle(uiLang, home.last_7_days)}`}
+      data-testid="home-week"
       action={
         <Button data-sarthi-id="home.open_hisaab" onClick={onOpen}>
           {pick(uiLang, 'Poora hisaab dekho', 'पूरा हिसाब देखो')}
         </Button>
       }
     >
-      <ol className="grid grid-cols-7 gap-2 text-center text-sm">
-        {home.last_7_days.map((d, i) => (
-          <li key={d.business_date} className="flex flex-col">
-            <div className="flex h-14 items-end justify-center" aria-hidden="true">
-              <div
-                className={`w-6 rounded-t ${i === 6 ? 'bg-brand-600 dark:bg-brand-500' : 'bg-slate-300 dark:bg-slate-600'}`}
-                style={{ height: `${top ? (100 * d.total) / top : 0}%` }}
-              />
-            </div>
-            <span className="mt-1 border-t border-slate-300 pt-1 font-semibold dark:border-slate-600">{formatINRCompact(Math.round(d.total))}</span>
-            <span className="text-slate-600 dark:text-slate-400">
-              {i === 6 ? pick(uiLang, 'Aaj', 'आज') : weekdayName(uiLang, weekdayOf(d.business_date), true)}
-            </span>
-          </li>
-        ))}
+      <ol className="grid grid-cols-7 gap-2 text-center text-xs sm:text-sm" aria-label={pick(uiLang, 'Pichhle 7 din ki bikri', 'पिछले 7 दिन की बिक्री')}>
+        {home.last_7_days.map((d) => {
+          const isToday = d.business_date === home.business_date;
+          const height = barHeightPct(d.total, maxPositive);
+          return (
+            <li
+              key={d.business_date}
+              className="flex min-w-0 flex-col"
+              title={`${dateLabel(uiLang, d.business_date)}${isToday ? ` (${pick(uiLang, 'abhi tak', 'अभी तक')})` : ''}: ${rupees(d.total)}`}
+            >
+              <div className="flex h-14 items-end justify-center" aria-hidden="true">
+                <div
+                  className={`w-6 rounded-t ${isToday ? 'bg-brand-600 dark:bg-brand-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                  style={{ height: `${height}%` }}
+                />
+              </div>
+              <span className="mt-1 border-t border-slate-300 pt-1 font-semibold tabular-nums whitespace-nowrap dark:border-slate-600">
+                {formatINRCompact(Math.round(d.total))}
+              </span>
+              <span className="text-slate-600 dark:text-slate-400">
+                {isToday ? pick(uiLang, 'Aaj', 'आज') : weekdayName(uiLang, weekdayOf(d.business_date), true)}
+              </span>
+            </li>
+          );
+        })}
       </ol>
+      {pro && (
+        <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              {pick(uiLang, 'Har din ka kul (aaj ka din abhi poora nahi)', 'हर दिन का कुल (आज का दिन अभी पूरा नहीं)')}
+            </span>
+            <span className="font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-week-total">
+              {pick(uiLang, `7 din kul: ${rupees(weekTotal)}`, `7 दिन कुल: ${rupees(weekTotal)}`)}
+            </span>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2" data-testid="home-week-list">
+            {home.last_7_days.map((d) => {
+              const isToday = d.business_date === home.business_date;
+              return (
+                <li
+                  key={d.business_date}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"
+                >
+                  <span className="min-w-0 text-slate-600 dark:text-slate-400">
+                    {weekdayName(uiLang, weekdayOf(d.business_date), true)}, {dateLabel(uiLang, d.business_date)}
+                    {isToday ? pick(uiLang, ' (abhi tak)', ' (अभी तक)') : ''}
+                  </span>
+                  <span className="font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100">
+                    {rupees(d.total)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }
