@@ -168,7 +168,7 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
     label: 'Clear Current Bill Cart',
     hinglishLabel: 'Bill cart khaali karein',
     allowedRoles: ['owner', 'staff'],
-    risk: 'safe_read_nav',
+    risk: 'write_confirm',
     execute: () => dispatchSarthiEvent('sarthi:bill-clear', {}),
   },
   'billing.save': {

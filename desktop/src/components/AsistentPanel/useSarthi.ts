@@ -63,23 +63,37 @@ export function useSarthi({
   onPlanEnd,
   onReply,
   onFallback,
-  openHome,
   openKhata,
   openQuestions,
 }: SarthiOptions) {
   const api = useAsistent();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cursor, setCursor] = useState<VirtualCursorState>({ ...IDLE, mode: 'guide' });
-  const plan = useRef<{ steps: SarthiActionStep[]; index: number; downgradedFromAuto: boolean }>({
+  const plan = useRef<{
+    steps: SarthiActionStep[];
+    index: number;
+    downgradedFromAuto: boolean;
+    spokenConfirmAllowed: boolean;
+    operationId?: string;
+    roleAtBind: SarthiRole;
+  }>({
     steps: [],
     index: 0,
     downgradedFromAuto: false,
+    spokenConfirmAllowed: false,
+    roleAtBind: role,
   });
+  const opSeq = useRef(0);
+  const cancelSeq = useRef(0);
   const phase = useRef<VirtualCursorState['phase']>('idle');
   phase.current = cursor.phase;
   const timer = useRef<number>();
   const later = (next: () => void, ms: number) => {
-    timer.current = window.setTimeout(next, ms);
+    window.clearTimeout(timer.current);
+    const seq = cancelSeq.current;
+    timer.current = window.setTimeout(() => {
+      if (seq === cancelSeq.current) next();
+    }, ms);
   };
 
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
@@ -93,12 +107,24 @@ export function useSarthi({
 
   const resetCursor = () => {
     window.clearTimeout(timer.current);
-    plan.current = { steps: [], index: 0, downgradedFromAuto: false };
+    plan.current = { steps: [], index: 0, downgradedFromAuto: false, spokenConfirmAllowed: false, roleAtBind: role };
     setCursor({ ...IDLE, mode });
     onPlanEnd();
   };
 
-  const launchStep = (steps: SarthiActionStep[], idx: number, tries = 0) => {
+  // Security invariant: changing Owner/Staff role immediately invalidates any pending confirmation or active plan.
+  useEffect(() => {
+    if (plan.current.roleAtBind !== role && plan.current.steps.length > 0) {
+      resetCursor();
+    }
+  }, [role]);
+
+  const launchStep = (
+    steps: SarthiActionStep[],
+    idx: number,
+    tries = 0,
+    meta?: { operationId?: string; spokenConfirmAllowed?: boolean },
+  ) => {
     if (idx >= steps.length) {
       resetCursor();
       return;
@@ -123,7 +149,7 @@ export function useSarthi({
       if (navEl) {
         SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(navEl, step.payload);
       }
-      later(() => launchStep(steps, idx + 1), 90);
+      later(() => launchStep(steps, idx + 1, 0, meta), 90);
       return;
     }
 
@@ -132,7 +158,7 @@ export function useSarthi({
       // Guide mode never moves to another screen by itself.
       if (tries === 0 && !(mode === 'guide' && homeOfControl(step.target_id) === 'analysis')) reveal(step.target_id);
       if (tries < RETRIES) {
-        later(() => launchStep(steps, idx, tries + 1), RETRY_MS);
+        later(() => launchStep(steps, idx, tries + 1, meta), RETRY_MS);
         return;
       }
       resetCursor();
@@ -160,7 +186,15 @@ export function useSarthi({
 
     const rect = rectOf(el);
     if (homeOfControl(step.target_id) !== 'assistant') uncover(rect);
-    plan.current = { steps, index: idx, downgradedFromAuto: downgraded };
+    const spokenAllowed = step.risk === 'write_confirm' ? false : Boolean(meta?.spokenConfirmAllowed);
+    plan.current = {
+      steps,
+      index: idx,
+      downgradedFromAuto: downgraded,
+      spokenConfirmAllowed: spokenAllowed,
+      operationId: meta?.operationId,
+      roleAtBind: role,
+    };
     setCursor({
       active: true,
       phase: 'animating',
@@ -174,10 +208,6 @@ export function useSarthi({
     });
   };
 
-  const continueAfter = (steps: SarthiActionStep[], index: number, delayMs: number) => {
-    if (index + 1 < steps.length) later(() => launchStep(steps, index + 1), delayMs);
-    else resetCursor();
-  };
 
   const onCursorArrived = () => {
     const { steps, index, downgradedFromAuto } = plan.current;
@@ -208,10 +238,15 @@ export function useSarthi({
   };
 
   const confirm = () => {
-    const { steps, index } = plan.current;
+    const { steps, index, roleAtBind, operationId, spokenConfirmAllowed } = plan.current;
     const step = steps[index];
     if (!step) {
       resetCursor();
+      return;
+    }
+    if (roleAtBind !== role || !isRoleAllowedForAction(step.target_id, role, step.allowed_roles)) {
+      resetCursor();
+      reply(t('Role badal gaya hai. Dobara check karke shuru karein.', 'भूमिका बदल गई है। कृपया दोबारा जाँचकर शुरू करें।', 'Role changed. Please review and start again.'));
       return;
     }
     const el = findSarthiElement(step.target_id);
@@ -219,15 +254,29 @@ export function useSarthi({
       SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
       reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
     }
-    continueAfter(steps, index, 100);
+    continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
+  };
+
+  const continueAfter = (
+    steps: SarthiActionStep[],
+    index: number,
+    delayMs: number,
+    meta?: { operationId?: string; spokenConfirmAllowed?: boolean },
+  ) => {
+    if (index + 1 < steps.length) later(() => launchStep(steps, index + 1, 0, meta), delayMs);
+    else resetCursor();
   };
 
   const cancel = () => {
+    opSeq.current += 1;
+    cancelSeq.current += 1;
     resetCursor();
     reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।', 'Cancelled. Nothing was saved.'));
   };
 
   const kill = () => {
+    opSeq.current += 1;
+    cancelSeq.current += 1;
     resetCursor();
     reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।', 'Sarthi stopped immediately. Remaining steps cancelled.'));
   };
@@ -273,28 +322,92 @@ export function useSarthi({
   };
 
   /** True when the sentence was understood and dealt with. */
-  const runSentence = async (text: string): Promise<boolean> => {
+  const runSentence = async (
+    text: string,
+    inputSource: 'typed' | 'microphone' | 'wake_word' | 'shortcut' = 'typed',
+  ): Promise<{ handled: boolean; allowAiFallback: boolean }> => {
+    const myCancel = cancelSeq.current;
     try {
-      const routed = await api.routeIntent(text);
+      const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang });
+      if (myCancel !== cancelSeq.current) {
+        return { handled: true, allowAiFallback: false };
+      }
       const { fallback_to_local, fallback_reason } = routed as { fallback_to_local?: boolean; fallback_reason?: string };
       if (fallback_to_local) {
         onFallback(fallback_reason || t('Gemini nahi mila, isi computer se jawab diya.', 'Gemini नहीं मिला, इसी कंप्यूटर से जवाब दिया।', 'Gemini unavailable; answered locally on this computer.'));
       }
-      if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'confirm_pending') {
-        if (phase.current === 'waiting_approval' && plan.current.steps.length > 0) confirm();
-        else reply(t('Abhi haan karne ke liye kuch baaki nahi hai.', 'अभी हाँ करने के लिए कुछ बाकी नहीं है।', 'Nothing is waiting for confirmation right now.'));
-        return true;
+      const allowFb = routed.allow_ai_fallback !== false;
+
+      // Negated, quoted, help guidance, or no-active-draft responses — NEVER execute or forward to AI fallback!
+      if (
+        routed.sub_intent === 'negated_command' ||
+        routed.sub_intent === 'quoted_ignored' ||
+        routed.sub_intent === 'help_guidance' ||
+        routed.sub_intent === 'contrastive_edit' ||
+        routed.sub_intent === 'no_active_draft' ||
+        routed.sub_intent === 'clarification_resolved'
+      ) {
+        if (routed.message) reply(routed.message);
+        return { handled: true, allowAiFallback: false };
       }
+
+      // Ambiguous clarification (e.g., tense-ambiguous `kal ki bikri`)
+      if (routed.execution_status === 'needs_clarification' && routed.clarification_options && routed.clarification_options.length > 0) {
+        const opts = routed.clarification_options.map((o) => `${o.index}. ${o.label}`).join('\n');
+        reply(`${routed.message || ''}\n${opts}`.trim());
+        return { handled: true, allowAiFallback: false };
+      }
+
+      // Allowlisted business / prediction tools return exact structured answers right in chat!
+      if (routed.tool_name && routed.execution_status === 'succeeded' && routed.message) {
+        reply(routed.message);
+        return { handled: true, allowAiFallback: false };
+      }
+
+      // Hard safety gate: spoken/wake-word/conversational "yes" NEVER confirms when spoken_confirm_allowed === false!
+      if (
+        routed.intent_type === 'CONTROL' &&
+        (routed.sub_intent === 'confirm_pending' || routed.sub_intent === 'confirm_blocked')
+      ) {
+        if (phase.current === 'waiting_approval' && plan.current.steps.length > 0) {
+          const activeStep = plan.current.steps[plan.current.index];
+          const isWrite = activeStep?.risk === 'write_confirm';
+          if (
+            routed.sub_intent === 'confirm_blocked' ||
+            inputSource === 'microphone' ||
+            inputSource === 'wake_word' ||
+            isWrite ||
+            !plan.current.spokenConfirmAllowed
+          ) {
+            reply(
+              t(
+                'Safety ke liye paise wale badlaav save karne ke liye Confirm button ya Enter dabayein.',
+                'सुरक्षा के लिए पैसे वाले बदलाव सेव करने हेतु Confirm बटन या Enter दबाएँ।',
+                'For safety, press the Confirm button or Enter to save financial changes.'
+              )
+            );
+            return { handled: true, allowAiFallback: false };
+          }
+          confirm();
+        } else {
+          reply(t('Abhi haan karne ke liye kuch baaki nahi hai.', 'अभी हाँ करने के लिए कुछ बाकी नहीं है।', 'Nothing is waiting for confirmation right now.'));
+        }
+        return { handled: true, allowAiFallback: false };
+      }
+
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'cancel_pending') {
         if (phase.current !== 'idle') cancel();
-        else reply(t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।', 'Nothing to cancel right now.'));
-        return true;
+        else reply(routed.message || t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।', 'Nothing to cancel right now.'));
+        return { handled: true, allowAiFallback: false };
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'update_khata_draft' && routed.patch) {
         openKhata();
         const p = routed.patch;
+        const cSeq = cancelSeq.current;
         window.setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('sarthi:khata-patch', { detail: p }));
+          if (cSeq === cancelSeq.current) {
+            window.dispatchEvent(new CustomEvent('sarthi:khata-patch', { detail: p }));
+          }
         }, 40);
         const parts: string[] = [];
         if (p.customer) parts.push(p.customer);
@@ -304,20 +417,24 @@ export function useSarthi({
         if (p.replace_from && p.replace_to) parts.push(`${p.replace_from} → ${p.replace_to}`);
         reply(
           t(
-            `Khata badal diya: ${parts.join(' · ')}. Save karne ke liye "confirm kar do" bolein ya Enter dabayein.`,
-            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए "confirm kar do" बोलें या Enter दबाएँ।`,
-            `Updated credit entry: ${parts.join(' · ')}. Say "confirm" or press Enter to save.`
+            `Khata badal diya: ${parts.join(' · ')}. Save karne ke liye Confirm button ya Enter dabayein.`,
+            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए Confirm बटन या Enter दबाएँ।`,
+            `Updated credit entry: ${parts.join(' · ')}. Press Confirm or Enter to save.`
           )
         );
-        return true;
+        return { handled: true, allowAiFallback: false };
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'wake_greeting') {
         reply(t('Haan ji, boliye. Kya karna hai?', 'हाँ जी, बोलिए। क्या करना है?', 'Yes, I am listening. How can I help?'));
-        return true;
+        return { handled: true, allowAiFallback: false };
       }
       if (routed.ui_plan && routed.ui_plan.length > 0 && (routed.intent_type === 'CONTROL' || routed.intent_type === 'WRITE')) {
-        launchStep(routed.ui_plan as SarthiActionStep[], 0);
-        return true;
+        if (routed.message && routed.sub_intent === 'switch_screen') reply(routed.message);
+        launchStep(routed.ui_plan as SarthiActionStep[], 0, 0, {
+          operationId: routed.operation_id,
+          spokenConfirmAllowed: Boolean(routed.spoken_confirm_allowed),
+        });
+        return { handled: true, allowAiFallback: false };
       }
       if (routed.intent_type === 'READ') {
         if (analysis.tables.length === 0) {
@@ -328,18 +445,19 @@ export function useSarthi({
               'No data yet. Create a bill first, or import a file from "More".'
             )
           );
-          return true;
+          return { handled: true, allowAiFallback: false };
         }
         await answerQuestion(routed.clean_text || text);
-        return true;
+        return { handled: true, allowAiFallback: false };
       }
-      return false;
+      return { handled: false, allowAiFallback: allowFb };
     } catch (err) {
+      if (myCancel !== cancelSeq.current) return { handled: true, allowAiFallback: false };
       if (err instanceof Error && /owner permission required|403/i.test(err.message)) {
         reply(t('Yeh sirf maalik kar sakte hain.', 'यह सिर्फ़ मालिक कर सकते हैं।', 'Only the owner can do this.'));
-        return true;
+        return { handled: true, allowAiFallback: false };
       }
-      return false;
+      return { handled: false, allowAiFallback: false };
     }
   };
 
@@ -354,9 +472,16 @@ export function useSarthi({
 
   const send = async (message: string) => {
     add('user', message);
-    if (await runSentence(message)) return;
+    const resRoute = await runSentence(message, 'typed');
+    if (resRoute.handled) return;
+    if (!resRoute.allowAiFallback) {
+      notUnderstood(message);
+      return;
+    }
+    const mySeq = opSeq.current;
     try {
       const res = await api.chat(message);
+      if (mySeq !== opSeq.current) return;
       const action = String(res.result?.action || '');
       const params = (res.result?.params as Record<string, unknown> | undefined) || {};
 
@@ -377,37 +502,36 @@ export function useSarthi({
       }
       notUnderstood(message);
     } catch (err) {
+      if (mySeq !== opSeq.current) return;
       reply(err instanceof Error ? err.message : t('Sarthi se jawab nahi mila.', 'सारथी से जवाब नहीं मिला।', 'Could not get a reply from Sarthi.'));
     }
   };
 
   const hear = async (audioBase64: string, language: 'auto' | 'en' | 'hi') => {
+    const mySeq = ++opSeq.current;
     try {
       const res = await api.voice(audioBase64, language);
+      if (mySeq !== opSeq.current) return;
       if (!res.transcript) {
         reply(t('Awaaz sunayi nahi di. Mic ke paas saaf bolein.', 'आवाज़ सुनाई नहीं दी। माइक के पास साफ़ बोलें।', 'Could not hear clearly. Please speak closer to the mic.'));
         return;
       }
       add('user', res.transcript);
-      if (res.fast_path_action) {
-        if (res.fast_path_action === 'export pdf') await analysis.exportRows('pdf');
-        else if (res.fast_path_action === 'export excel') await analysis.exportRows('xlsx');
-        else if (res.fast_path_action === 'export csv') await analysis.exportRows('csv');
-        else if (res.fast_path_action === 'refresh') await analysis.refreshTables();
-        else if (res.fast_path_action === 'home') openHome();
-        else if (res.fast_path_action === 'samjhao') await analysis.explain();
-        reply(t('Ho gaya.', 'हो गया।', 'Done.'));
-      } else if (!(await runSentence(res.transcript))) {
+      // Unified pipeline: ALL voice transcripts flow through runSentence with input_source='microphone'.
+      const routeOut = await runSentence(res.transcript, 'microphone');
+      if (!routeOut.handled) {
         notUnderstood(res.transcript);
       }
     } catch (err) {
+      if (mySeq !== opSeq.current) return;
       reply(err instanceof Error ? err.message : t('Awaaz samajh nahi aayi.', 'आवाज़ समझ नहीं आई।', 'Could not understand the audio.'));
     }
   };
 
   const hearWakeCommand = async (command: string) => {
     add('user', command);
-    if (!(await runSentence(command))) notUnderstood(command);
+    const routeOut = await runSentence(command, 'wake_word');
+    if (!routeOut.handled) notUnderstood(command);
   };
 
   return {

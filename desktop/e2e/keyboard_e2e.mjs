@@ -271,18 +271,21 @@ async function run() {
     await sendChat('credit kar do');
     await sendChat('iske baare mein likh do ki yeh chini ka hai');
     await page.waitForTimeout(150);
+    // Night 5A safety rule: conversational chat "confirm kar do" MUST NOT bypass the explicit Confirm button on financial writes.
     await sendChat('confirm kar do');
+    await page.waitForSelector('text=/Confirm button|Enter dabayein/i', { timeout: 5000 });
+    await page.locator('[data-testid="sarthi-confirm-btn"]').click();
     await page.waitForSelector('text=/Aapne haan kaha:/i', { timeout: 5000 });
     await page.getByText('−₹150', {exact:true}).first().waitFor({timeout:5000});
     await page.waitForSelector('text=/chini/i', { timeout: 5000 });
-    results.push({ step: 'handsfree_spoken_patch_and_confirm_kar_do', passed: true });
+    results.push({ step: 'handsfree_spoken_patch_and_button_confirm_enforced', passed: true });
 
-    // Asking a data query while on Billing/Khata must automatically shift view to Insights & Charts
+    // Night 5A: allowlisted tool answers "top 5 products batao" directly in chat without hijacking the active Billing screen
     await sendChat('billing kholo');
     await page.waitForSelector('text=Counter Billing (POS)', { timeout: 6000 });
     await sendChat('top 5 products batao');
-    await page.locator('[data-sarthi-id="input.ask_business"]').waitFor({ state: 'visible', timeout: 6000 });
-    results.push({ step: 'handsfree_data_query_auto_shifts_to_insights', passed: true });
+    await page.locator('[data-testid="assistant-panel"]').getByText(/Top \d+ bikne wale|kisi product ki bikri nahi/i).waitFor({ timeout: 6000 });
+    results.push({ step: 'handsfree_top_products_answered_in_chat_without_hijack', passed: true });
 
     // 4. Switch Owner -> Staff via keyboard Tab + Enter & confirm Staff hides cost/profit on Dashboard & blocks Settings via Copilot
     await openMore(page);

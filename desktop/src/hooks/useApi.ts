@@ -296,10 +296,21 @@ export function useAsistent() {
     }>('post', '/api/asistent/wake-spot', { audio_base64: audioBase64, language });
   }, [request]);
 
-  const routeIntent = useCallback(async (text: string) => {
+  const routeIntent = useCallback(async (
+    text: string,
+    opts?: { input_source?: 'typed' | 'microphone' | 'wake_word' | 'shortcut'; lang?: string; session_id?: string; operation_id?: string },
+  ) => {
     return request<{
       success: boolean;
       role?: 'owner' | 'staff';
+      operation_id?: string;
+      execution_status?: string;
+      command_class?: string;
+      risk_category?: number;
+      error_code?: string | null;
+      tool_name?: string;
+      spoken_confirm_allowed?: boolean;
+      allow_ai_fallback?: boolean;
       intent_type: 'READ' | 'WRITE' | 'CONTROL' | 'UNKNOWN';
       sub_intent: string;
       target_screen?: string;
@@ -318,6 +329,7 @@ export function useAsistent() {
       clean_text: string;
       requires_confirmation: boolean;
       message?: string;
+      clarification_options?: Array<{ index: number; stable_id: string; label: string; kind: string; payload?: Record<string, unknown> }>;
       patch?: {
         customer?: string;
         amount?: number;
@@ -326,7 +338,7 @@ export function useAsistent() {
         replace_from?: string;
         replace_to?: string;
       };
-    }>('post', '/api/intent/route', { text });
+    }>('post', '/api/intent/route', { text, ...(opts || {}) });
   }, [request]);
 
   const getMode = useCallback(async () => {
