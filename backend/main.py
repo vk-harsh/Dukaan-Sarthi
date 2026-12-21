@@ -1849,6 +1849,65 @@ async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, An
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/saves/lookup")
+async def lookup_saved_transaction(
+    kind: str = Query(..., pattern="^(bill|khata|payment)$"),
+    key: str = Query(..., min_length=4, max_length=120),
+):
+    """Read-only reconciliation endpoint for uncertain mid-save outcomes using exact idempotency_key."""
+    if not op_store:
+        return {"success": True, "found": False}
+    clean_key = key.strip()
+    with op_store._lock:
+        if kind == "bill":
+            row = op_store.conn.execute(
+                "SELECT invoice_no, customer_name, total_paise, business_date FROM bills WHERE idempotency_key = ? LIMIT 1",
+                (clean_key,),
+            ).fetchone()
+            if not row:
+                return {"success": True, "found": False}
+            return {
+                "success": True,
+                "found": True,
+                "kind": "bill",
+                "reference": str(row["invoice_no"]),
+                "customer": str(row["customer_name"] or ""),
+                "amount": round(int(row["total_paise"] or 0) / 100.0, 2),
+                "business_date": str(row["business_date"] or ""),
+            }
+        if kind == "khata":
+            row = op_store.conn.execute(
+                "SELECT id, customer, amount_paise, created_at FROM khata_entries WHERE idempotency_key = ? LIMIT 1",
+                (clean_key,),
+            ).fetchone()
+            if not row:
+                return {"success": True, "found": False}
+            return {
+                "success": True,
+                "found": True,
+                "kind": "khata",
+                "reference": f"KH-{int(row['id'])}",
+                "customer": str(row["customer"] or ""),
+                "amount": round(int(row["amount_paise"] or 0) / 100.0, 2),
+                "business_date": str(row["created_at"] or "")[:10],
+            }
+        row = op_store.conn.execute(
+            "SELECT id, party_name, amount_paise, business_date FROM daybook_entries WHERE idempotency_key = ? LIMIT 1",
+            (clean_key,),
+        ).fetchone()
+        if not row:
+            return {"success": True, "found": False}
+        return {
+            "success": True,
+            "found": True,
+            "kind": "payment",
+            "reference": f"DB-{int(row['id'])}",
+            "customer": str(row["party_name"] or ""),
+            "amount": round(int(row["amount_paise"] or 0) / 100.0, 2),
+            "business_date": str(row["business_date"] or ""),
+        }
+
+
 @app.get("/api/bills/{invoice_no}/print")
 async def bills_print(invoice_no: str, layout: Optional[str] = None, lang: Optional[str] = None):
     effective_layout = layout or ("a4" if is_submission_mode() else "80mm")

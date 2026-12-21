@@ -62,7 +62,9 @@ export function useApi() {
       (response) => response,
       (error) => {
         const message = error.response?.data?.detail || error.message || 'API Error';
-        return Promise.reject(new Error(message));
+        const wrapped = new Error(message) as Error & { status?: number };
+        if (typeof error.response?.status === 'number') wrapped.status = error.response.status;
+        return Promise.reject(wrapped);
       }
     );
 

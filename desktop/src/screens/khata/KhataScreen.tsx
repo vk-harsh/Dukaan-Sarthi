@@ -3,6 +3,7 @@ import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/co
 import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
+import { isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
@@ -18,6 +19,24 @@ const sameEntry = (saved: SavedEntry, customer: string, amount: number) =>
   (saved.customer ?? saved.party_name ?? '').trim().toLowerCase() === customer.trim().toLowerCase() &&
   Math.round((saved.amount ?? 0) * 100) === Math.round(amount * 100);
 
+const KHATA_DRAFT = 'dukaan.khata.v1';
+function loadKhataDraft(): { key: string; customer: string; amount: string; note: string; mode: string; credit: boolean } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(KHATA_DRAFT) || 'null');
+    if (d && typeof d.key === 'string' && typeof d.customer === 'string' && typeof d.amount === 'string') {
+      return {
+        key: d.key,
+        customer: d.customer,
+        amount: d.amount,
+        note: typeof d.note === 'string' ? d.note : '',
+        mode: ['cash', 'upi', 'card'].includes(d.mode) ? d.mode : 'cash',
+        credit: Boolean(d.credit),
+      };
+    }
+  } catch { /* ignore corrupt or blocked storage */ }
+  return null;
+}
+
 export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; owner: boolean; billing: () => void }) {
   const { request } = useApi();
   const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
@@ -26,16 +45,17 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     customers: t('Grahak', 'ग्राहक', 'Customers'),
     daybook: t('Roznamcha', 'रोज़नामचा', 'Daybook'),
   };
+  const [savedDraft] = useState(loadKhataDraft);
   const [tab, setTab] = useState<Tab>('khata');
   const [rows, setRows] = useState<KhataBalance[]>([]);
   const [people, setPeople] = useState<Customer[]>([]);
   const [book, setBook] = useState<Daybook>();
   const [account, setAccount] = useState<KhataAccount>();
-  const [customer, name] = useState('');
-  const [amount, sum] = useState('');
-  const [note, describe] = useState('');
-  const [mode, setMode] = useState('cash');
-  const [credit, paid] = useState(false);
+  const [customer, name] = useState(savedDraft?.customer ?? '');
+  const [amount, sum] = useState(savedDraft?.amount ?? '');
+  const [note, describe] = useState<string>(savedDraft?.note ?? '');
+  const [mode, setMode] = useState<string>(savedDraft?.mode ?? 'cash');
+  const [credit, paid] = useState<boolean>(savedDraft?.credit ?? false);
   const [person, setPerson] = useState('');
   const [mobile, setMobile] = useState('');
   const [cash, setCash] = useState('');
@@ -48,9 +68,19 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [largest, sort] = useState(false);
   const [searchDue, setSearchDue] = useState('');
   const [busy, setBusy] = useState(false);
-  const key = useRef(crypto.randomUUID());
+  const key = useRef(savedDraft?.key ?? crypto.randomUUID());
   // Sarthi started this entry, so its review can say what is still missing.
   const [asked, setAsked] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (customer.trim() || amount.trim() || note.trim()) {
+        localStorage.setItem(KHATA_DRAFT, JSON.stringify({ key: key.current, customer, amount, note, mode, credit }));
+      } else {
+        localStorage.removeItem(KHATA_DRAFT);
+      }
+    } catch { /* storage blocked */ }
+  }, [customer, amount, note, mode, credit]);
 
   const showError = (e: unknown) => fail(e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
 
@@ -163,23 +193,54 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
 
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
+        const saveKey = key.current;
+        const saveKind = credit ? 'payment' : 'khata';
+        startPendingSave({
+          key: saveKey,
+          kind: saveKind,
+          customer: customer.trim(),
+          amount: Number(amount),
+          role: owner ? 'owner' : 'staff',
+        });
         const body = { ...transaction, ...(approval ? { assistant_approval: approval } : {}) };
-        const res = await request<{ idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry>(
-          'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
+        let res: { idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry;
+        try {
+          res = await request<{ idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry>(
+            'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
+        } catch (e) {
+          if (isUncertainSaveError(e)) {
+            resolvePendingSave(saveKey, 'uncertain');
+            fail(t(
+              'Save ka pata nahi chala. Dobara save karne se pehle khata record check karein.',
+              'सेव का पता नहीं चला। दोबारा सेव करने से पहले खाता रिकॉर्ड जाँचें।',
+              'Could not confirm save. Check recent records before retrying.'
+            ));
+          } else {
+            resolvePendingSave(saveKey, 'failed', { error: (e as Error).message });
+            showError(e);
+          }
+          if (approval) throw e;
+          return;
+        }
         if (res.idempotent_replay && !sameEntry(res.entry ?? res, customer, Number(amount))) {
           // An earlier try did save, before the form was changed. What is on screen now has not been saved.
           key.current = crypto.randomUUID();
           refresh((v) => v + 1);
           const was = res.entry ?? res;
           const text = `${was.customer ?? was.party_name}, ${rupees(was.amount ?? 0)}`;
-          throw new Error(t(
+          const msg = t(
             `Pehle wali entry save ho chuki thi: ${text}. Abhi wali save nahi hui. Khata dekhkar hi dobara save karein.`,
             `पहले वाली एंट्री सेव हो चुकी थी: ${text}। अभी वाली सेव नहीं हुई। खाता देखकर ही दोबारा सेव करें।`,
             `An earlier entry was already saved: ${text}. This one is not saved. Check the account before saving again.`
-          ));
+          );
+          resolvePendingSave(saveKey, 'failed', { error: msg });
+          throw new Error(msg);
         }
         const id = res.entry?.id ?? res.id;
         reference = id ? (credit ? 'DB-' : 'KH-') + id : '';
+        if (reference) resolvePendingSave(saveKey, 'saved', { reference });
+        else resolvePendingSave(saveKey, 'uncertain');
+        try { localStorage.removeItem(KHATA_DRAFT); } catch { /* ignore */ }
         sum('');
         describe('');
         setAsked(false);

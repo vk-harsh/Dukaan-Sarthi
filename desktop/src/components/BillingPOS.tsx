@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillDraft, BillDraftItem, BillSaved, CatalogItem } from '../api/contract';
 import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
+import { isUncertainSaveError, resolvePendingSave, startPendingSave } from '../hooks/usePendingSaves';
 import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
@@ -211,8 +212,22 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     }
     savingNow.current = true;
     setSaving(true);
+    const saveKey = billKey.current;
+    startPendingSave({
+      key: saveKey,
+      kind: 'bill',
+      customer: transaction.customer_name,
+      amount: totals.total / 100,
+      role,
+    });
     try {
       const bill = await commitBill({ ...transaction, ...(approval ? { assistant_approval: approval } : {}) });
+      if (!bill?.invoice_no) {
+        resolvePendingSave(saveKey, 'uncertain');
+        say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
+        return;
+      }
+      resolvePendingSave(saveKey, 'saved', { reference: bill.invoice_no });
       try { localStorage.removeItem(DRAFT); } catch { /* Storage unavailable. */ }
       billKey.current = newBillKey();
       clear();
@@ -221,7 +236,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       void refresh();
       return bill.invoice_no;
     } catch (e) {
-      say('error', (e as Error).message);
+      if (isUncertainSaveError(e)) {
+        resolvePendingSave(saveKey, 'uncertain');
+        say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
+      } else {
+        const msg = (e as Error).message;
+        resolvePendingSave(saveKey, 'failed', { error: msg });
+        say('error', msg);
+      }
       if (approval) throw e;
     } finally {
       savingNow.current = false;

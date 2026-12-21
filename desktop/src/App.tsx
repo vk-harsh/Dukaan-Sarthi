@@ -5,6 +5,7 @@ import { useSarthi } from './components/AsistentPanel/useSarthi';
 import { BillingPOS } from './components/BillingPOS';
 import { useAnalysis } from './components/Dashboard/useAnalysis';
 import { HelpScreen } from './components/Shell/HelpScreen';
+import { PendingSavesBanner } from './components/Shell/PendingSavesBanner';
 import { PinDialog, type PinPurpose, type RoleSession } from './components/Shell/PinDialog';
 import { type NavView, Sidebar } from './components/Shell/Sidebar';
 import { useOverlayEvents } from './components/Shell/useOverlayEvents';
@@ -445,6 +446,7 @@ function Shop() {
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
+            <PendingSavesBanner role={role} uiLang={uiLang} />
             <Suspense fallback={<p className="text-base">{t('Khul raha hai…', 'खुल रहा है…', 'Opening…')}</p>}>{screen()}</Suspense>
           </>
         ) : online === null ? (
