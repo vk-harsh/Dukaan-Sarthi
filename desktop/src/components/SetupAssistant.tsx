@@ -1,5 +1,5 @@
 import {pick} from '../ui/kit';
-import type {UILanguage} from '../i18n/strings';
+import { normalizeUiLang, UI_LANGUAGES, type UILanguage } from '../i18n/strings';
 import React, { useEffect, useState } from 'react';
 import { FiCpu, FiDownload, FiHardDrive, FiKey, FiMic, FiMicOff, FiRefreshCw, FiShield, FiSmartphone, FiX } from 'react-icons/fi';
 import { useAiConfig, useApi } from '../hooks/useApi';
@@ -54,15 +54,18 @@ export interface CapabilitiesSnapshot {
 }
 
 interface SetupAssistantProps {
-  uiLang: UILanguage; submissionMode?: boolean;
+  uiLang: UILanguage;
+  submissionMode?: boolean;
   onClose?: () => void;
   onCapabilitiesUpdated?: (snap: CapabilitiesSnapshot) => void;
+  onLanguageChange?: (lang: UILanguage) => void;
 }
 
 export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?: () => void }> = ({
   uiLang, submissionMode = true,
   onClose,
   onCapabilitiesUpdated,
+  onLanguageChange,
   onAiConfigUpdated,
 }) => {
   const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
@@ -74,7 +77,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
   const [hasKey, setHasKey] = useState(false);
   const [snap, setSnap] = useState<CapabilitiesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [language, setLanguage] = useState('hinglish');
+  const [language, setLanguage] = useState<UILanguage>(uiLang);
   const [modeChoice, setModeChoice] = useState<'keyboard' | 'voice' | 'all'>('keyboard');
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [dataSourceChoice, setDataSourceChoice] = useState<'fresh' | 'import' | 'demo'>('demo');
@@ -154,7 +157,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
         const pm = await request<typeof phoneGateway & { success: boolean }>('get', '/api/phone-mic/status').catch(() => null);
         if (pm) setPhoneGateway((prev) => ({ ...prev, ...pm }));
       }
-      setLanguage(res.setup_state?.language || 'hinglish');
+      setLanguage(normalizeUiLang(res.setup_state?.language ?? uiLang));
       const curMode = res.setup_state?.mode_choice;
       if (curMode === 'keyboard' || curMode === 'voice' || curMode === 'all') {
         setModeChoice(curMode);
@@ -188,6 +191,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       setSnap(res);
       setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
       setStatusMsg(t('Pasand rakh li','पसंद रख ली','Preferences saved'));
+      onLanguageChange?.(language);
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save setup');
@@ -425,15 +429,21 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
               <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('1. Bhasha','1. भाषा','1. Language')}</label>
-              <div className="mt-1.5 flex gap-2">
-                {(['hinglish', 'english', 'hindi'] as const).map((lang) => (
+              <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label={t('1. Bhasha','1. भाषा','1. Language')}>
+                {UI_LANGUAGES.map((lang) => (
                   <button
                     key={lang}
-                    type="button" style={{ minHeight: 44 }}
-                    onClick={() => setLanguage(lang)}
+                    type="button"
+                    style={{ minHeight: 44 }}
+                    data-sarthi-id={`setup.lang.${lang}`}
+                    aria-pressed={language === lang}
+                    onClick={() => {
+                      setLanguage(lang);
+                      onLanguageChange?.(lang);
+                    }}
                     className={`rounded-lg px-3 py-1.5 text-base font-medium border ${language === lang ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
                   >
-                    {lang === 'hinglish' ? 'Hinglish' : lang === 'english' ? 'English' : 'हिंदी'}
+                    {lang === 'hinglish' ? 'Hinglish' : lang === 'en' ? 'English' : 'हिन्दी'}
                   </button>
                 ))}
               </div>

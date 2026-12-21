@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Bill, BillReturn as SavedReturn } from '../../api/contract';
-import type { UILanguage } from '../../i18n/strings';
+import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Empty, pick, rupees } from '../../ui/kit';
 import { BillReturn } from '../returns/BillReturn';
 import { CancelDialog } from './CancelDialog';
@@ -54,7 +54,7 @@ export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Prop
               </p>
               <p className="text-sm text-slate-600 dark:text-slate-400">
                 {b.invoice_no} ·{' '}
-                {new Date(b.created_at * 1000).toLocaleString('en-IN', {
+                {new Date(b.created_at * 1000).toLocaleString(localeFor(uiLang), {
                   day: 'numeric',
                   month: 'short',
                   hour: 'numeric',

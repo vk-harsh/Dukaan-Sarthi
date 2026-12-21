@@ -29,6 +29,7 @@ export type SarthiDomId =
   | 'role.owner'
   | 'lang.hi'
   | 'lang.hinglish'
+  | 'lang.en'
   | 'scroll.main';
 
 export interface SarthiActionStep {
@@ -302,10 +303,18 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
   'lang.hinglish': {
     id: 'lang.hinglish',
     label: 'Switch UI to Hinglish',
-    hinglishLabel: 'Hinglish / English lagayein',
+    hinglishLabel: 'Hinglish lagayein',
     allowedRoles: ['owner', 'staff'],
     risk: 'safe_read_nav',
     execute: () => dispatchSarthiEvent('sarthi:set-lang', { lang: 'hinglish' }),
+  },
+  'lang.en': {
+    id: 'lang.en',
+    label: 'Switch UI to English',
+    hinglishLabel: 'English bhasha lagayein',
+    allowedRoles: ['owner', 'staff'],
+    risk: 'safe_read_nav',
+    execute: () => dispatchSarthiEvent('sarthi:set-lang', { lang: 'en' }),
   },
   'scroll.main': {
     id: 'scroll.main',

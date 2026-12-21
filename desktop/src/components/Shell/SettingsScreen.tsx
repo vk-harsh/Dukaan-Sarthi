@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useApi, useAsistent } from '../../hooks/useApi';
 import type { useObsidianSync } from '../../hooks/useObsidianSync';
-import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
+import { localeFor, sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { PackPicker } from '../../screens/packs/PackPicker';
 import { Button, Card, Input, Notice, pick } from '../../ui/kit';
 import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
@@ -9,6 +9,7 @@ import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
 interface SettingsScreenProps {
   obsidian: ReturnType<typeof useObsidianSync>;
   uiLang: UILanguage;
+  onLang: (lang: UILanguage) => void;
   onChangePin: () => void;
   submissionMode: boolean;
   localMode: boolean;
@@ -20,6 +21,7 @@ interface SettingsScreenProps {
 export function SettingsScreen({
   obsidian,
   uiLang,
+  onLang,
   onChangePin,
   submissionMode,
   localMode,
@@ -48,9 +50,11 @@ export function SettingsScreen({
           {pick(uiLang, 'PIN banayein ya badlein', 'PIN बनाएँ या बदलें', 'Set or change PIN')}
         </Button>
       </Card>
-      <SetupAssistant uiLang={uiLang}
+      <SetupAssistant
+        uiLang={uiLang}
         submissionMode={submissionMode}
         onCapabilitiesUpdated={onCapabilitiesUpdated}
+        onLanguageChange={onLang}
         onAiConfigUpdated={onAiConfigUpdated}
       />
       <Card
@@ -255,7 +259,7 @@ function Backup({ uiLang }: { uiLang: UILanguage }) {
   };
 
   const when =
-    last && new Date(last * 1000).toLocaleString(uiLang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    last && new Date(last * 1000).toLocaleString(localeFor(uiLang), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return (
     <Card title={t('Data ka backup', 'डेटा का बैकअप', 'Data backup')}>
       <p className="mb-3">

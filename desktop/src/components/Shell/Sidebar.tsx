@@ -133,7 +133,7 @@ function MoreMenu({
   return (
     <div
       data-testid="more-menu"
-      className="fixed bottom-3 left-[12.5rem] z-40 max-h-[calc(100vh-1.5rem)] w-72 space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 text-base shadow-lg dark:border-slate-600 dark:bg-slate-900"
+      className="fixed bottom-3 left-[12.5rem] z-40 max-h-[calc(100vh-1.5rem)] w-80 max-w-[calc(100vw-13.5rem)] space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 text-base shadow-lg dark:border-slate-600 dark:bg-slate-900"
     >
       <div>
         <MenuButton agent="nav-data" sarthi="nav.data_sources" current={view === 'data'} onClick={open('data')}>

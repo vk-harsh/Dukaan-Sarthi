@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
-import type { UILanguage } from '../../i18n/strings';
+import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Select, Card, Notice, pick, rupees } from '../../ui/kit';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
@@ -337,7 +337,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                       .map((e) => (
                         <div key={e.id} className="flex justify-between gap-2 border-t py-2">
                           <span>
-                            {new Date(e.created_at * 1000).toLocaleDateString('en-IN')} · {e.invoice_no || e.item}
+                            {new Date(e.created_at * 1000).toLocaleDateString(localeFor(uiLang))} · {e.invoice_no || e.item}
                           </span>
                           <span>
                             {e.action === 'payment_credit' ? '−' : '+'}

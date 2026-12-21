@@ -369,6 +369,7 @@ function Shop() {
           <SettingsScreen
             obsidian={obsidian}
             uiLang={uiLang}
+            onLang={setUiLang}
             onChangePin={() => setPinFor('change')}
             submissionMode={submissionMode}
             localMode={localMode}
