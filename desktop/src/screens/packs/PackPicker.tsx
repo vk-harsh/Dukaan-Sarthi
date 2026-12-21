@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { Pack, PackList } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
+import { packDisplayName, packFieldDisplayLabel } from '../../i18n/packLabels';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Card, Notice, pick } from '../../ui/kit';
 
 /** One line on what a pack adds, read from its own data. */
 function whatItAdds(pack: Pack, uiLang: UILanguage): string {
-  const labels = (fields: Pack['fields']) => fields.map((f) => pick(uiLang, f.label, f.label_hi)).join(', ');
+  const labels = (fields: Pack['fields']) => fields.map((f) => packFieldDisplayLabel(f, uiLang)).join(', ');
   const parts: string[] = [];
-  if (pack.fields.length) parts.push(`${pick(uiLang, 'Maal mein', 'माल में')}: ${labels(pack.fields)}`);
-  if (pack.bill_fields.length) parts.push(`${pick(uiLang, 'Bill mein', 'बिल में')}: ${labels(pack.bill_fields)}`);
-  return parts.join('. ') || pick(uiLang, 'Seedha saada: sirf naam, rate aur stock', 'सीधा सादा: सिर्फ़ नाम, रेट और स्टॉक');
+  if (pack.fields.length) parts.push(`${pick(uiLang, 'Maal mein', 'माल में', 'Inventory fields')}: ${labels(pack.fields)}`);
+  if (pack.bill_fields.length) parts.push(`${pick(uiLang, 'Bill mein', 'बिल में', 'Bill fields')}: ${labels(pack.bill_fields)}`);
+  return parts.join('. ') || pick(uiLang, 'Seedha saada: sirf naam, rate aur stock', 'सीधा सादा: सिर्फ़ नाम, रेट और स्टॉक', 'Simple: name, price, and stock only');
 }
 
 export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChanged?: () => void }) {
@@ -36,8 +37,8 @@ export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChange
     setSaving(true);
     try {
       setList(await request<PackList>('post', '/api/packs/active', { pack_id: pack.id }));
-      const name = pick(uiLang, pack.name, pack.name_hi);
-      setMessage({ kind: 'good', text: pick(uiLang, `Chun liya: ${name}`, `चुन लिया: ${name}`) });
+      const name = packDisplayName(pack, uiLang);
+      setMessage({ kind: 'good', text: pick(uiLang, `Chun liya: ${name}`, `चुन लिया: ${name}`, `Selected: ${name}`) });
       onChanged?.();
     } catch (e) {
       setMessage({ kind: 'error', text: (e as Error).message });
@@ -48,7 +49,7 @@ export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChange
 
   return (
     <Card
-      title={pick(uiLang, 'Aapki dukaan kis cheez ki hai?', 'आपकी दुकान किस चीज़ की है?')}
+      title={pick(uiLang, 'Aapki dukaan kis cheez ki hai?', 'आपकी दुकान किस चीज़ की है?', 'What kind of shop do you run?')}
       className="space-y-3"
       data-sarthi-id="packs.picker"
     >
@@ -56,7 +57,8 @@ export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChange
         {pick(
           uiLang,
           'Kabhi bhi badal sakte hain. Pehle se likhi maal ki jaankari nahi mitegi.',
-          'कभी भी बदल सकते हैं। पहले से लिखी माल की जानकारी नहीं मिटेगी।'
+          'कभी भी बदल सकते हैं। पहले से लिखी माल की जानकारी नहीं मिटेगी।',
+          'You can change this anytime. Existing item details will not be deleted.'
         )}
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
@@ -78,7 +80,7 @@ export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChange
             >
               <span className="block text-lg font-semibold">
                 {active && '✓ '}
-                {pick(uiLang, pack.name, pack.name_hi)}
+                {packDisplayName(pack, uiLang)}
               </span>
               <span className="mt-1 block text-slate-600 dark:text-slate-300">{whatItAdds(pack, uiLang)}</span>
             </button>
@@ -88,7 +90,7 @@ export function PackPicker({ uiLang, onChanged }: { uiLang: UILanguage; onChange
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
       {!list && message && (
         <Button data-sarthi-id="packs.retry" onClick={() => void load()}>
-          {pick(uiLang, 'Dobara kholein', 'दोबारा खोलें')}
+          {pick(uiLang, 'Dobara kholein', 'दोबारा खोलें', 'Retry')}
         </Button>
       )}
     </Card>

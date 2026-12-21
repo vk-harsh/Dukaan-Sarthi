@@ -82,7 +82,8 @@ export function useSarthi({
     timer.current = window.setTimeout(next, ms);
   };
 
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
+  const stepText = (step: SarthiActionStep) => (uiLang === 'en' ? step.label || step.hinglish_label : step.hinglish_label);
 
   const add = (sender: ChatMessage['sender'], text: string) => {
     setMessages((prev) => [...prev, { id: `${sender}-${Date.now()}-${prev.length}`, sender, text }]);
@@ -105,7 +106,7 @@ export function useSarthi({
     const step = steps[idx];
     if (!isRoleAllowedForAction(step.target_id, role, step.allowed_roles)) {
       resetCursor();
-      reply(t(`"${step.label}" sirf maalik kar sakte hain.`, `"${step.label}" सिर्फ़ मालिक कर सकते हैं।`));
+      reply(t(`"${step.label}" sirf maalik kar sakte hain.`, `"${step.label}" सिर्फ़ मालिक कर सकते हैं।`, `Only the owner can perform "${step.label}".`));
       return;
     }
 
@@ -139,11 +140,13 @@ export function useSarthi({
         homeOfControl(step.target_id) === 'analysis'
           ? t(
               `"${step.hinglish_label}" Hisaab mein hai. Hisaab kholein, phir "Aur jaankari" dabaiye.`,
-              `"${step.hinglish_label}" हिसाब में है। हिसाब खोलें, फिर "और जानकारी" दबाइए।`
+              `"${step.hinglish_label}" हिसाब में है। हिसाब खोलें, फिर "और जानकारी" दबाइए।`,
+              `"${stepText(step)}" is in Reports. Open Reports, then click "More analysis".`
             )
           : t(
               `"${step.hinglish_label}" abhi screen par nahi hai. Pehle sahi screen kholein.`,
-              `"${step.hinglish_label}" अभी स्क्रीन पर नहीं है। पहले सही स्क्रीन खोलें।`
+              `"${step.hinglish_label}" अभी स्क्रीन पर नहीं है। पहले सही स्क्रीन खोलें।`,
+              `"${stepText(step)}" is not on screen right now. Open the matching screen first.`
             )
       );
       return;
@@ -188,7 +191,7 @@ export function useSarthi({
     if (mode === 'guide') {
       // Guide Mode: highlight with Hinglish tooltip ONLY — NEVER click or submit
       setCursor((prev) => ({ ...prev, phase: 'guiding' }));
-      reply(t(`"${step.hinglish_label}": yahan khud dabaiye.`, `"${step.hinglish_label}": यहाँ खुद दबाइए।`));
+      reply(t(`"${step.hinglish_label}": yahan khud dabaiye.`, `"${step.hinglish_label}": यहाँ खुद दबाइए।`, `"${stepText(step)}": click here yourself.`));
       return;
     }
 
@@ -200,7 +203,7 @@ export function useSarthi({
 
     // Auto Mode + safe_read_nav: execute safe click / scroll / export / navigation automatically
     SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
-    reply(t(`Ho gaya: ${step.hinglish_label}`, `हो गया: ${step.hinglish_label}`));
+    reply(t(`Ho gaya: ${step.hinglish_label}`, `हो गया: ${step.hinglish_label}`, `Done: ${stepText(step)}`));
     continueAfter(steps, index, 120);
   };
 
@@ -214,19 +217,19 @@ export function useSarthi({
     const el = findSarthiElement(step.target_id);
     if (el) {
       SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
-      reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`));
+      reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
     }
     continueAfter(steps, index, 100);
   };
 
   const cancel = () => {
     resetCursor();
-    reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।'));
+    reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।', 'Cancelled. Nothing was saved.'));
   };
 
   const kill = () => {
     resetCursor();
-    reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।'));
+    reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।', 'Sarthi stopped immediately. Remaining steps cancelled.'));
   };
 
   // Once the person has pressed the button that Guide mode points at, the pointer has done its work.
@@ -245,7 +248,7 @@ export function useSarthi({
     });
 
   const describeAnswer = (q: string, answer: Answer | null): string => {
-    if (!answer || answer.rows.length === 0) return t(`"${q}" ka koi record nahi mila.`, `"${q}" का कोई रिकॉर्ड नहीं मिला।`);
+    if (!answer || answer.rows.length === 0) return t(`"${q}" ka koi record nahi mila.`, `"${q}" का कोई रिकॉर्ड नहीं मिला।`, `No records found for "${q}".`);
     const lines = answer.rows.slice(0, 5).map((full, i) => {
       const row = role === 'staff' ? withoutCostFields(full) : full;
       const keys = Object.keys(row);
@@ -275,16 +278,16 @@ export function useSarthi({
       const routed = await api.routeIntent(text);
       const { fallback_to_local, fallback_reason } = routed as { fallback_to_local?: boolean; fallback_reason?: string };
       if (fallback_to_local) {
-        onFallback(fallback_reason || t('Gemini nahi mila, isi computer se jawab diya.', 'Gemini नहीं मिला, इसी कंप्यूटर से जवाब दिया।'));
+        onFallback(fallback_reason || t('Gemini nahi mila, isi computer se jawab diya.', 'Gemini नहीं मिला, इसी कंप्यूटर से जवाब दिया।', 'Gemini unavailable; answered locally on this computer.'));
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'confirm_pending') {
         if (phase.current === 'waiting_approval' && plan.current.steps.length > 0) confirm();
-        else reply(t('Abhi haan karne ke liye kuch baaki nahi hai.', 'अभी हाँ करने के लिए कुछ बाकी नहीं है।'));
+        else reply(t('Abhi haan karne ke liye kuch baaki nahi hai.', 'अभी हाँ करने के लिए कुछ बाकी नहीं है।', 'Nothing is waiting for confirmation right now.'));
         return true;
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'cancel_pending') {
         if (phase.current !== 'idle') cancel();
-        else reply(t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।'));
+        else reply(t('Abhi cancel karne ke liye kuch nahi hai.', 'अभी कैंसल करने के लिए कुछ नहीं है।', 'Nothing to cancel right now.'));
         return true;
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'update_khata_draft' && routed.patch) {
@@ -296,19 +299,20 @@ export function useSarthi({
         const parts: string[] = [];
         if (p.customer) parts.push(p.customer);
         if (p.amount) parts.push(`₹${p.amount}`);
-        if (p.entry_type) parts.push(p.entry_type === 'credit' ? t('Jama (lena)', 'जमा (लेना)') : t('Udhaar (dena)', 'उधार (देना)'));
+        if (p.entry_type) parts.push(p.entry_type === 'credit' ? t('Jama (lena)', 'जमा (लेना)', 'Payment received') : t('Udhaar (dena)', 'उधार (देना)', 'Credit sale'));
         if (p.note) parts.push(p.note);
         if (p.replace_from && p.replace_to) parts.push(`${p.replace_from} → ${p.replace_to}`);
         reply(
           t(
             `Khata badal diya: ${parts.join(' · ')}. Save karne ke liye "confirm kar do" bolein ya Enter dabayein.`,
-            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए "confirm kar do" बोलें या Enter दबाएँ।`
+            `खाता बदल दिया: ${parts.join(' · ')}। सेव करने के लिए "confirm kar do" बोलें या Enter दबाएँ।`,
+            `Updated credit entry: ${parts.join(' · ')}. Say "confirm" or press Enter to save.`
           )
         );
         return true;
       }
       if (routed.intent_type === 'CONTROL' && routed.sub_intent === 'wake_greeting') {
-        reply(t('Haan ji, boliye. Kya karna hai?', 'हाँ जी, बोलिए। क्या करना है?'));
+        reply(t('Haan ji, boliye. Kya karna hai?', 'हाँ जी, बोलिए। क्या करना है?', 'Yes, I am listening. How can I help?'));
         return true;
       }
       if (routed.ui_plan && routed.ui_plan.length > 0 && (routed.intent_type === 'CONTROL' || routed.intent_type === 'WRITE')) {
@@ -320,7 +324,8 @@ export function useSarthi({
           reply(
             t(
               'Abhi koi data nahi hai. Pehle bill banaiye, ya "Aur" mein se file laaiye.',
-              'अभी कोई डेटा नहीं है। पहले बिल बनाइए, या "और" में से फ़ाइल लाइए।'
+              'अभी कोई डेटा नहीं है। पहले बिल बनाइए, या "और" में से फ़ाइल लाइए।',
+              'No data yet. Create a bill first, or import a file from "More".'
             )
           );
           return true;
@@ -331,7 +336,7 @@ export function useSarthi({
       return false;
     } catch (err) {
       if (err instanceof Error && /owner permission required|403/i.test(err.message)) {
-        reply(t('Yeh sirf maalik kar sakte hain.', 'यह सिर्फ़ मालिक कर सकते हैं।'));
+        reply(t('Yeh sirf maalik kar sakte hain.', 'यह सिर्फ़ मालिक कर सकते हैं।', 'Only the owner can do this.'));
         return true;
       }
       return false;
@@ -342,7 +347,8 @@ export function useSarthi({
     reply(
       t(
         `"${text}" samajh nahi aaya. Aise bolein: "billing kholo", "sabse zyada kya bika", "Sharma ji ke 500 udhaar likh do".`,
-        `"${text}" समझ नहीं आया। ऐसे बोलें: "billing kholo", "sabse zyada kya bika", "Sharma ji ke 500 udhaar likh do"।`
+        `"${text}" समझ नहीं आया। ऐसे बोलें: "billing kholo", "sabse zyada kya bika", "Sharma ji ke 500 udhaar likh do"।`,
+        `Did not understand "${text}". Try: "open billing", "what sold the most", or "add 500 credit for Sharma".`
       )
     );
 
@@ -361,7 +367,7 @@ export function useSarthi({
       if (action === 'in_app_guide' && isValidAgentId(String(params.target_agent_id))) {
         const shown = showSpotlight(String(params.target_agent_id) as AgentId, String(params.instruction || message));
         if (shown) {
-          reply(t('Screen par dekhiye, wahan gola bana diya hai.', 'स्क्रीन पर देखिए, वहाँ गोला बना दिया है।'));
+          reply(t('Screen par dekhiye, wahan gola bana diya hai.', 'स्क्रीन पर देखिए, वहाँ गोला बना दिया है।', 'Look at the screen — I highlighted it for you.'));
           return;
         }
       } else if (action === 'in_app_export') {
@@ -371,7 +377,7 @@ export function useSarthi({
       }
       notUnderstood(message);
     } catch (err) {
-      reply(err instanceof Error ? err.message : t('Sarthi se jawab nahi mila.', 'सारथी से जवाब नहीं मिला।'));
+      reply(err instanceof Error ? err.message : t('Sarthi se jawab nahi mila.', 'सारथी से जवाब नहीं मिला।', 'Could not get a reply from Sarthi.'));
     }
   };
 
@@ -379,7 +385,7 @@ export function useSarthi({
     try {
       const res = await api.voice(audioBase64, language);
       if (!res.transcript) {
-        reply(t('Awaaz sunayi nahi di. Mic ke paas saaf bolein.', 'आवाज़ सुनाई नहीं दी। माइक के पास साफ़ बोलें।'));
+        reply(t('Awaaz sunayi nahi di. Mic ke paas saaf bolein.', 'आवाज़ सुनाई नहीं दी। माइक के पास साफ़ बोलें।', 'Could not hear clearly. Please speak closer to the mic.'));
         return;
       }
       add('user', res.transcript);
@@ -390,12 +396,12 @@ export function useSarthi({
         else if (res.fast_path_action === 'refresh') await analysis.refreshTables();
         else if (res.fast_path_action === 'home') openHome();
         else if (res.fast_path_action === 'samjhao') await analysis.explain();
-        reply(t('Ho gaya.', 'हो गया।'));
+        reply(t('Ho gaya.', 'हो गया।', 'Done.'));
       } else if (!(await runSentence(res.transcript))) {
         notUnderstood(res.transcript);
       }
     } catch (err) {
-      reply(err instanceof Error ? err.message : t('Awaaz samajh nahi aayi.', 'आवाज़ समझ नहीं आई।'));
+      reply(err instanceof Error ? err.message : t('Awaaz samajh nahi aayi.', 'आवाज़ समझ नहीं आई।', 'Could not understand the audio.'));
     }
   };
 

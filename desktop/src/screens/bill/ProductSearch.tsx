@@ -39,8 +39,8 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
     <Card className="self-start">
       <Input
         ref={searchRef}
-        label={pick(uiLang, 'Maal dhoondein ya barcode scan karein (F2)', 'माल ढूँढें या बारकोड स्कैन करें (F2)')}
-        hint={pick(uiLang, 'Enter dabate hi jud jayega. Jaise: 2.5 chini', 'Enter दबाते ही जुड़ जाएगा। जैसे: 2.5 chini')}
+        label={pick(uiLang, 'Maal dhoondein ya barcode scan karein (F2)', 'माल ढूँढें या बारकोड स्कैन करें (F2)', 'Search items or scan barcode (F2)')}
+        hint={pick(uiLang, 'Enter dabate hi jud jayega. Jaise: 2.5 chini', 'Enter दबाते ही जुड़ जाएगा। जैसे: 2.5 chini', 'Press Enter to add. Example: 2.5 sugar')}
         data-sarthi-id="billing.search"
         autoComplete="off"
         value={text}
@@ -64,7 +64,7 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
               <span className="font-semibold text-slate-900 dark:text-slate-100">{rupees(p.unit_price)}</span>
               {p.stock !== null && (
                 <span>
-                  {pick(uiLang, 'Stock', 'स्टॉक')}: {p.stock}
+                  {pick(uiLang, 'Stock', 'स्टॉक', 'Stock')}: {p.stock}
                 </span>
               )}
             </span>
@@ -72,15 +72,16 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
         ))}
       </div>
 
-      {catalog === null && <Empty>{pick(uiLang, 'Maal ki list khul rahi hai...', 'माल की लिस्ट खुल रही है...')}</Empty>}
+      {catalog === null && <Empty>{pick(uiLang, 'Maal ki list khul rahi hai...', 'माल की लिस्ट खुल रही है...', 'Loading inventory…')}</Empty>}
       {catalog && found.items.length === 0 && (
         <p role="status" className="py-3">
           {text.trim()
-            ? pick(uiLang, `"${text.trim()}" list mein nahi mila.`, `"${text.trim()}" लिस्ट में नहीं मिला।`)
+            ? pick(uiLang, `"${text.trim()}" list mein nahi mila.`, `"${text.trim()}" लिस्ट में नहीं मिला।`, `"${text.trim()}" was not found in inventory.`)
             : pick(
                 uiLang,
                 'Abhi maal ki list khaali hai. Neeche se jodkar bhi bill ban jayega.',
-                'अभी माल की लिस्ट खाली है। नीचे से जोड़कर भी बिल बन जाएगा।'
+                'अभी माल की लिस्ट खाली है। नीचे से जोड़कर भी बिल बन जाएगा।',
+                'No inventory items yet. You can still add an unlisted item below.'
               )}
         </p>
       )}
@@ -88,7 +89,7 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
       <div className="mt-3">
         {looseName === null ? (
           <Button data-sarthi-id="billing.loose_open" onClick={() => setLooseName(found.items.length ? '' : text.trim())}>
-            {pick(uiLang, '+ Jo list mein nahi hai, woh jodein', '+ जो लिस्ट में नहीं है, वह जोड़ें')}
+            {pick(uiLang, '+ Jo list mein nahi hai, woh jodein', '+ जो लिस्ट में नहीं है, वह जोड़ें', '+ Add unlisted item')}
           </Button>
         ) : (
           <LooseItem

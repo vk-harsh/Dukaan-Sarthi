@@ -65,7 +65,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
   onCapabilitiesUpdated,
   onAiConfigUpdated,
 }) => {
-  const t=(a:string,b:string)=>pick(uiLang,a,b);
+  const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
   const { request, client } = useApi();
   const { getAiConfig, setAiConfig } = useAiConfig();
   const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
@@ -116,7 +116,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
         setHasKey(res.has_key);
         setMaskedKey(res.masked_key);
         setGeminiKeyInput('');
-        setStatusMsg(t('Chaabi hata di','कुंजी हटा दी'));
+        setStatusMsg(t('Chaabi hata di','कुंजी हटा दी','Key removed'));
       } else {
         const payload: { ai_provider: 'local' | 'gemini'; api_key?: string } = { ai_provider: provider };
         if (geminiKeyInput.trim()) {
@@ -130,8 +130,8 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
         setGeminiKeyInput('');
         setStatusMsg(
           res.effective_provider === 'gemini'
-            ? t('Gemini chalu hai','Gemini चालू है')
-            : t('Sawaal isi computer par rahenge','सवाल इसी कंप्यूटर पर रहेंगे')
+            ? t('Gemini chalu hai','Gemini चालू है','Gemini is active')
+            : t('Sawaal isi computer par rahenge','सवाल इसी कंप्यूटर पर रहेंगे','Questions stay on this computer')
         );
       }
       onAiConfigUpdated?.();
@@ -187,7 +187,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       });
       setSnap(res);
       setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
-      setStatusMsg(t('Pasand rakh li','पसंद रख ली'));
+      setStatusMsg(t('Pasand rakh li','पसंद रख ली','Preferences saved'));
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save setup');
@@ -205,7 +205,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       setSnap(res);
       setModeChoice(enable ? 'voice' : 'keyboard');
       setWakeWordEnabled(Boolean(res.owner_switches?.wake_word_enabled));
-      setStatusMsg(enable ? t('Mic chalu hai','माइक चालू है') : t('Mic band hai','माइक बंद है'));
+      setStatusMsg(enable ? t('Mic chalu hai','माइक चालू है','Microphone is on') : t('Mic band hai','माइक बंद है','Microphone is off'));
       onCapabilitiesUpdated?.(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle voice');
@@ -224,8 +224,12 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
       setWakeWordEnabled(saved);
       setStatusMsg(
         saved
-          ? 'Local "Sarthi" wake word ON! Bas "Sarthi" bolein -> neeli border light aur chime ke baad apna command bolein.'
-          : t('Awaaz se jagana band hai','आवाज़ से जगाना बंद है')
+          ? t(
+              'Local "Sarthi" wake word ON! Bas "Sarthi" bolein -> neeli border light aur chime ke baad apna command bolein.',
+              'लोकल "Sarthi" वेक वर्ड चालू है! बस "Sarthi" बोलें -> नीली बॉर्डर और आवाज़ के बाद अपना निर्देश बोलें।',
+              'Local "Sarthi" wake word is ON. Say "Sarthi", wait for the blue border and chime, then speak.'
+            )
+          : t('Awaaz se jagana band hai','आवाज़ से जगाना बंद है','Wake word is off')
       );
       onCapabilitiesUpdated?.(res);
     } catch (err) {
@@ -303,18 +307,21 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
   };
 
   if (loading && !snap) {
-    return <div className="p-6 text-sm text-slate-600 dark:text-slate-300">{t('Computer ki jaanch ho rahi hai…','कंप्यूटर की जाँच हो रही है…')}</div>;
+    return <div className="p-6 text-sm text-slate-600 dark:text-slate-300">{t('Computer ki jaanch ho rahi hai…','कंप्यूटर की जाँच हो रही है…','Checking this computer…')}</div>;
   }
+
+  const hwLabel = (label: CapabilitiesSnapshot['resolved']['hardware_label']) =>
+    uiLang === 'en' ? ({ Dhimi: 'Basic', Theek: 'Good', Tez: 'Fast' }[label] ?? label) : label;
 
   return (
     <div className="space-y-4 rounded-2xl border border-blue-200/70 bg-white/80 p-5 shadow-sm dark:border-blue-900/60 dark:bg-slate-900/80">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {t('Computer ki jaanch','कंप्यूटर की जाँच')}
+              {t('Computer ki jaanch','कंप्यूटर की जाँच','Computer check')}
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-300">
-              {t('Bhasha aur kaam karne ka tareeka chunein.','भाषा और काम करने का तरीका चुनें।')}
+              {t('Bhasha aur kaam karne ka tareeka chunein.','भाषा और काम करने का तरीका चुनें।','Choose your language and how you want to work.')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -323,7 +330,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
             onClick={loadCaps}
             className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-1.5 text-base font-medium text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300"
           >
-            <FiRefreshCw className="h-3.5 w-3.5" /> {t('Phir jaanchein','फिर जाँचें')}
+            <FiRefreshCw className="h-3.5 w-3.5" /> {t('Phir jaanchein','फिर जाँचें','Check again')}
           </button>
           {onClose && (
             <button type="button" style={{ minHeight: 44 }} onClick={onClose} aria-label="Close setup" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
@@ -338,10 +345,10 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
               <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                <FiCpu className="h-4 w-4" /> {t('Computer ki raftaar','कंप्यूटर की रफ़्तार')}
+                <FiCpu className="h-4 w-4" /> {t('Computer ki raftaar','कंप्यूटर की रफ़्तार','Computer speed')}
               </div>
               <div className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-              {snap.resolved.hardware_label}
+              {hwLabel(snap.resolved.hardware_label)}
               </div>
               <ul className="mt-1 space-y-0.5 text-base text-slate-600 dark:text-slate-300">
               {snap.hardware.installed_ram_gb} GB RAM
@@ -350,15 +357,15 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
 
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
               <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                <FiShield className="h-4 w-4" /> {t('Kaam ka tareeka','काम का तरीका')}
+                <FiShield className="h-4 w-4" /> {t('Kaam ka tareeka','काम का तरीका','Work mode')}
               </div>
               {submissionMode ? (
                 <>
                   <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-              {t('Sirf salaah','सिर्फ़ सलाह')}
+              {t('Sirf salaah','सिर्फ़ सलाह','Offline guide')}
                   </div>
                   <p className="mt-1 text-base text-slate-600 dark:text-slate-300">
-              {t('Is computer par bina internet kaam kar sakte hain.','इस कंप्यूटर पर बिना इंटरनेट काम कर सकते हैं।')}
+              {t('Is computer par bina internet kaam kar sakte hain.','इस कंप्यूटर पर बिना इंटरनेट काम कर सकते हैं।','Works fully offline on this computer.')}
                   </p>
                 </>
               ) : (
@@ -372,10 +379,10 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
 
             <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/30">
               <div className="flex items-center gap-2 text-base font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                <FiHardDrive className="h-4 w-4" /> {t('Awaaz','आवाज़')}
+                <FiHardDrive className="h-4 w-4" /> {t('Awaaz','आवाज़','Voice')}
               </div>
               <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-              {snap.resolved.effective_features.voice_pc?t('Mic chalu','माइक चालू'):t('Mic band','माइक बंद')}
+              {snap.resolved.effective_features.voice_pc?t('Mic chalu','माइक चालू','Mic on'):t('Mic band','माइक बंद','Mic off')}
               </div>
               
               <button
@@ -383,7 +390,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                 onClick={() => handleToggleVoice(!snap.resolved.effective_features.voice_pc)}
                 className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1 text-base font-medium text-white hover:bg-blue-700"
               >
-                {snap.resolved.effective_features.voice_pc ? <><FiMicOff className="h-3.5 w-3.5" /> {t('Mic band karein','माइक बंद करें')}</> : <><FiMic className="h-3.5 w-3.5" /> {t('Mic chalu karein','माइक चालू करें')}</>}
+                {snap.resolved.effective_features.voice_pc ? <><FiMicOff className="h-3.5 w-3.5" /> {t('Mic band karein','माइक बंद करें','Turn mic off')}</> : <><FiMic className="h-3.5 w-3.5" /> {t('Mic chalu karein','माइक चालू करें','Turn mic on')}</>}
               </button>
 
               <label className="mt-2.5 flex items-start gap-2 rounded-lg border border-blue-200/70 bg-white/70 p-2 text-[11px] dark:border-blue-800/60 dark:bg-slate-900/50">
@@ -397,12 +404,12 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                 />
                 <span>
                   <strong className="block text-slate-800 dark:text-slate-100">
-              {t('Sarthi bolkar shuru karein','सारथी बोलकर शुरू करें')}
+              {t('Sarthi bolkar shuru karein','सारथी बोलकर शुरू करें','Start Sarthi by voice')}
                   </strong>
                   <span className="text-slate-500 dark:text-slate-400">
                     {snap.resolved.effective_features.voice_pc
-              ? t('Neeli lakeer dikhe toh bolein.','नीली रेखा दिखे तो बोलें।')
-              : t('Pehle mic chalu karein.','पहले माइक चालू करें।')}
+              ? t('Neeli lakeer dikhe toh bolein.','नीली रेखा दिखे तो बोलें।','Speak when you see the blue border.')
+              : t('Pehle mic chalu karein.','पहले माइक चालू करें।','Turn on the mic first.')}
                   </span>
                 </span>
               </label>
@@ -417,7 +424,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
-              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('1. Bhasha','1. भाषा')}</label>
+              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('1. Bhasha','1. भाषा','1. Language')}</label>
               <div className="mt-1.5 flex gap-2">
                 {(['hinglish', 'english', 'hindi'] as const).map((lang) => (
                   <button
@@ -433,34 +440,34 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
             </div>
 
             <div>
-              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('2. Kaise chalana hai?','2. कैसे चलाना है?')}</label>
+              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('2. Kaise chalana hai?','2. कैसे चलाना है?','2. How to use?')}</label>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 <button
                   type="button" style={{ minHeight: 44 }}
                   onClick={() => setModeChoice('keyboard')}
                   className={`rounded-lg px-3 py-1.5 text-base font-medium border ${modeChoice === 'keyboard' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
                 >
-                  {t('Mouse aur keyboard','माउस और कीबोर्ड')}
+                  {t('Mouse aur keyboard','माउस और कीबोर्ड','Mouse & keyboard')}
                 </button>
                 <button
                   type="button" style={{ minHeight: 44 }}
                   onClick={() => setModeChoice('voice')}
                   className={`rounded-lg px-3 py-1.5 text-base font-medium border ${modeChoice === 'voice' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
                 >
-                  {t('Awaaz bhi','आवाज़ भी')}
+                  {t('Awaaz bhi','आवाज़ भी','With voice')}
                 </button>
                 <button
                   type="button" style={{ minHeight: 44 }}
                   onClick={() => setModeChoice('all')}
                   className={`rounded-lg px-3 py-1.5 text-base font-medium border ${modeChoice === 'all' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
                 >
-                  {t('Sabhi','सभी')}
+                  {t('Sabhi','सभी','All')}
                 </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('3. Shuruaat','3. शुरुआत')}</label>
+              <label className="block text-base font-semibold text-slate-700 dark:text-slate-200">{t('3. Shuruaat','3. शुरुआत','3. Starting point')}</label>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {(['demo', 'import', 'fresh'] as const).map((src) => (
                   <button
@@ -469,7 +476,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                     onClick={() => setDataSourceChoice(src)}
                     className={`rounded-lg px-3 py-1.5 text-base font-medium border ${dataSourceChoice === src ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'}`}
                   >
-                    {src === 'demo' ? t('Namuna','नमूना') : src === 'import' ? 'Tally / Excel' : t('Bilkul naya','बिल्कुल नया')}
+                    {src === 'demo' ? t('Namuna','नमूना','Sample data') : src === 'import' ? 'Tally / Excel' : t('Bilkul naya','बिल्कुल नया','Start fresh')}
                   </button>
                 ))}
               </div>
@@ -483,24 +490,24 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                 onClick={handleSaveSetup}
                 className="rounded-xl bg-blue-600 px-4 py-2 text-base font-semibold text-white hover:bg-blue-700"
               >
-                {t('Pasand rakhein','पसंद रखें')}
+                {t('Pasand rakhein','पसंद रखें','Save preferences')}
               </button>
               <button
                 type="button" style={{ minHeight: 44 }}
                 onClick={() => setShowAdvanced(!showAdvanced)}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
               >
-              {showAdvanced?t('Kam dikhayein','कम दिखाएँ'):t('Aur jaankari','और जानकारी')}
+              {showAdvanced?t('Kam dikhayein','कम दिखाएँ','Show less'):t('Aur jaankari','और जानकारी','More details')}
               </button>
               <button
                 type="button" style={{ minHeight: 44 }}
                 onClick={handleDownloadSupportZip}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
               >
-                <FiDownload className="h-3.5 w-3.5" /> {t('Madad ke liye report banayein','मदद के लिए रिपोर्ट बनाएँ')}
+                <FiDownload className="h-3.5 w-3.5" /> {t('Madad ke liye report banayein','मदद के लिए रिपोर्ट बनाएँ','Create support report')}
               </button>
             </div>
-            <span className="text-base font-mono text-slate-500">{t('Computer number','कंप्यूटर नंबर')} {snap.hardware.machine_code}</span>
+            <span className="text-base font-mono text-slate-500">{t('Computer number','कंप्यूटर नंबर','Computer ID')} {snap.hardware.machine_code}</span>
           </div>
 
           {showAdvanced && (
@@ -545,7 +552,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
                 <FiKey className="h-4 w-4 text-blue-600" />
-              <span>{t('Sawaal kahan bhejein?','सवाल कहाँ भेजें?')}</span>
+              <span>{t('Sawaal kahan bhejein?','सवाल कहाँ भेजें?','Where should questions go?')}</span>
               </div>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -554,11 +561,11 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                     : 'bg-emerald-100 text-emerald-800'
                 }`}
               >
-              {aiProvider==='gemini'?'Gemini':t('Isi computer par','इसी कंप्यूटर पर')}
+              {aiProvider==='gemini'?'Gemini':t('Isi computer par','इसी कंप्यूटर पर','On this computer')}
               </span>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-300">
-              {t('Gemini chalu karne par sawaal aur data ke column ke naam Google ko ja sakte hain. Bill aur khata aapki haan ke baad hi likhe jaayenge.','Gemini चालू करने पर सवाल और कॉलम के नाम Google को भेजे जा सकते हैं। बिल और खाता आपकी मंज़ूरी से ही लिखे जाएँगे।')}
+              {t('Gemini chalu karne par sawaal aur data ke column ke naam Google ko ja sakte hain. Bill aur khata aapki haan ke baad hi likhe jaayenge.','Gemini चालू करने पर सवाल और कॉलम के नाम Google को भेजे जा सकते हैं। बिल और खाता आपकी मंज़ूरी से ही लिखे जाएँगे।','When Gemini is on, questions and column names may be sent to Google. Bills and credit entries are only saved after your approval.')}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -570,7 +577,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                     : 'bg-white text-slate-700 border-slate-300'
                 }`}
               >
-                {t('Isi computer par','इसी कंप्यूटर पर')}              </button>
+                {t('Isi computer par','इसी कंप्यूटर पर','On this computer')}              </button>
               <button
                 type="button" style={{ minHeight: 44 }}
                 onClick={() => void handleSaveAiConfig('gemini')}
@@ -589,7 +596,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                 data-testid="gemini-api-key-input"
                 value={geminiKeyInput}
                 onChange={(e) => setGeminiKeyInput(e.target.value)}
-              placeholder={hasKey ? maskedKey : t('Gemini ki chaabi daalein','Gemini की कुंजी डालें')}
+              placeholder={hasKey ? maskedKey : t('Gemini ki chaabi daalein','Gemini की कुंजी डालें','Enter Gemini API key')}
                 className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base dark:border-slate-700 dark:bg-slate-900"
               />
               <button
@@ -597,7 +604,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                 onClick={() => void handleSaveAiConfig('gemini')}
                 className="rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-base font-semibold text-white"
               >
-                {t('Gemini chalu karein','Gemini चालू करें')}
+                {t('Gemini chalu karein','Gemini चालू करें','Enable Gemini')}
               </button>
               {hasKey && (
                 <button
@@ -605,7 +612,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                   onClick={() => void handleSaveAiConfig('local', true)}
                   className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-base font-semibold text-rose-700 hover:bg-rose-100"
                 >
-                  {t('Chaabi hatayein','कुंजी हटाएँ')}
+                  {t('Chaabi hatayein','कुंजी हटाएँ','Remove key')}
                 </button>
               )}
             </div>
@@ -659,7 +666,7 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                         onClick={handleDisconnectPhone}
                         className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white"
                       >
-                        Phone hatao
+                        {t('Phone hatao', 'फ़ोन हटाएँ', 'Disconnect phone')}
                       </button>
                     )}
                     <button
@@ -684,9 +691,9 @@ export const SetupAssistant: React.FC<SetupAssistantProps & { onAiConfigUpdated?
                   className="h-32 w-32 rounded-lg border border-slate-200 bg-white p-1"
                 />
                 <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
-                  <div><strong>1.</strong> Phone browser se QR scan karein (`https` self-signed prompt par <em>Advanced -&gt; Proceed</em> dabayein).</div>
+                  <div><strong>1.</strong> {t('Phone browser se QR scan karein (`https` self-signed prompt par Advanced -> Proceed dabayein).', 'फ़ोन ब्राउज़र से QR स्कैन करें (https चेतावनी पर Advanced -> Proceed दबाएँ)।', 'Scan the QR code from your phone browser (accept the local HTTPS warning).')}</div>
                   <div><strong>2.</strong> Cert SHA-256 Fingerprint: <code className="break-all font-mono text-[10px]">{phoneGateway.cert_fingerprint}</code></div>
-                  <div><strong>3.</strong> No Wi-Fi router? Windows Mobile Hotspot ON karein ya Phone Hotspot se connect karke private IP chunein. Windows Firewall mein sirf Private networks allow karein.</div>
+                  <div><strong>3.</strong> {t('No Wi-Fi router? Windows Mobile Hotspot ON karein ya Phone Hotspot se connect karke private IP chunein. Windows Firewall mein sirf Private networks allow karein.', 'वाई-फ़ाई राउटर नहीं है? Windows Mobile Hotspot चालू करें या फ़ोन हॉटस्पॉट से जुड़कर निजी IP चुनें।', 'No Wi-Fi router? Turn on Windows Mobile Hotspot or connect via phone hotspot and select its private IP. Allow Private networks only in Windows Firewall.')}</div>
                 </div>
               </div>
             )}

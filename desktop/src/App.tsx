@@ -134,7 +134,7 @@ function Shop() {
   const [toast, setToast] = useState<string | null>(null);
 
   const dark = theme === 'dark';
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
 
   const openView = (next: NavView) => {
     setMaalFocus(undefined);
@@ -309,7 +309,7 @@ function Shop() {
       if (pin_is_set) applySession(await request<RoleSession>('post', '/api/auth/role', { role: 'staff' }));
       else setPinFor('create');
     } catch {
-      setToast(t('Abhi badla nahi ja saka. Dobara koshish karein.', 'अभी बदला नहीं जा सका। दोबारा कोशिश करें।'));
+      setToast(t('Abhi badla nahi ja saka. Dobara koshish karein.', 'अभी बदला नहीं जा सका। दोबारा कोशिश करें।', 'Could not switch right now. Please try again.'));
     }
   };
 
@@ -376,7 +376,7 @@ function Shop() {
               privacy
                 .setLocalMode(enabled)
                 .then((r) => setLocalMode(r.local_mode))
-                .catch(() => setToast(t('Yeh badla nahi ja saka.', 'यह बदला नहीं जा सका।')));
+                .catch(() => setToast(t('Yeh badla nahi ja saka.', 'यह बदला नहीं जा सका।', 'Could not change this setting.')));
             }}
             onCapabilitiesUpdated={applyCapabilities}
             onAiConfigUpdated={() => void refreshAiConfig().catch(() => undefined)}
@@ -421,15 +421,16 @@ function Shop() {
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
-            <Suspense fallback={<p className="text-base">{t('Khul raha hai…', 'खुल रहा है…')}</p>}>{screen()}</Suspense>
+            <Suspense fallback={<p className="text-base">{t('Khul raha hai…', 'खुल रहा है…', 'Opening…')}</p>}>{screen()}</Suspense>
           </>
         ) : online === null ? (
-          <p className="text-base">{t('Dukaan khul rahi hai…', 'दुकान खुल रही है…')}</p>
+          <p className="text-base">{t('Dukaan khul rahi hai…', 'दुकान खुल रही है…', 'Opening your shop…')}</p>
         ) : (
           <Notice kind="error">
             {t(
               'Dukaan ka data abhi nahi khul raha. Hum apne aap dobara koshish kar rahe hain. Der lage to app band karke phir kholein.',
-              'दुकान का डेटा अभी नहीं खुल रहा। हम अपने आप दोबारा कोशिश कर रहे हैं। देर लगे तो ऐप बंद करके फिर खोलें।'
+              'दुकान का डेटा अभी नहीं खुल रहा। हम अपने आप दोबारा कोशिश कर रहे हैं। देर लगे तो ऐप बंद करके फिर खोलें।',
+              'Shop data is not loading yet. We are retrying automatically. If this takes long, close and reopen the app.'
             )}
           </Notice>
         )}
@@ -487,7 +488,7 @@ function Shop() {
             role="status"
             className="pointer-events-none fixed left-1/2 top-3 z-[61] -translate-x-1/2 rounded-full bg-brand-600 px-4 py-2 text-base font-semibold text-white"
           >
-            {t('Sarthi sun raha hai, ab boliye', 'सारथी सुन रहा है, अब बोलिए')}
+            {t('Sarthi sun raha hai, ab boliye', 'सारथी सुन रहा है, अब बोलिए', 'Sarthi is listening, please speak')}
           </p>
         </>
       )}

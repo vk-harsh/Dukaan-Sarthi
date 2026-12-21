@@ -31,7 +31,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
   onCancelApproval,
   onKillSwitch,
 }) => {
-  const t=(a:string,b:string)=>pick(uiLang,a,b);
+  const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 320, y: 240 });
   const posRef = useRef<{ x: number; y: number }>({ x: 320, y: 240 });
   const rafRef = useRef<number | null>(null);
@@ -214,7 +214,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
         className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-base shadow-xl dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
       >
         <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
-          <span>{cursor.hinglishLabel || cursor.label}</span>
+          <span>{uiLang === 'en' ? (cursor.label || cursor.hinglishLabel) : (cursor.hinglishLabel || cursor.label)}</span>
           {cursor.downgradedFromAuto && (
             <span
               data-testid="sarthi-auto-downgraded-badge"
@@ -227,13 +227,13 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
 
         {cursor.phase === 'guiding' && (
           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-blue-700 dark:text-blue-300">
-            <span>{t('Yahan khud click karein','यहाँ खुद क्लिक करें')}</span>
+            <span>{t('Yahan khud click karein','यहाँ खुद क्लिक करें','Click here yourself')}</span>
             <button
               type="button" style={{ minHeight: 44 }}
               onClick={onCancelApproval}
               className="rounded px-1.5 py-0.5 text-[10px] font-medium hover:bg-blue-50 dark:hover:bg-slate-800"
             >
-              {t('Hatayein [Esc]','हटाएँ [Esc]')}
+              {t('Hatayein [Esc]','हटाएँ [Esc]','Dismiss [Esc]')}
             </button>
           </div>
         )}
@@ -246,7 +246,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
               onClick={onConfirmApproval}
               className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-400"
             >
-              {t('Haan [Enter]','हाँ [Enter]')}
+              {t('Haan [Enter]','हाँ [Enter]','Approve [Enter]')}
             </button>
             <button
               type="button" style={{ minHeight: 44 }}
@@ -254,7 +254,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
               onClick={onCancelApproval}
               className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              {t('Rokein [Esc]','रोकें [Esc]')}
+              {t('Rokein [Esc]','रोकें [Esc]','Cancel [Esc]')}
             </button>
           </div>
         )}

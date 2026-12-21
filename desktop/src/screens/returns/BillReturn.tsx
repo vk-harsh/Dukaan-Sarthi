@@ -30,7 +30,7 @@ export function BillReturn({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const url = `/api/bills/${encodeURIComponent(invoiceNo)}`;
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function BillReturn({
 
   const save = async () => {
     if (!reason.trim()) {
-      setError(t('Kyun wapas aaya, likhein.', 'क्यों वापस आया, लिखें।'));
+      setError(t('Kyun wapas aaya, likhein.', 'क्यों वापस आया, लिखें।', 'Enter a reason for the return.'));
       return;
     }
     setSaving(true);
@@ -91,7 +91,7 @@ export function BillReturn({
   };
 
   const firstOpen = bill?.lines.find((line) => line.returned_quantity < line.quantity)?.line_no;
-  const title = [t('Maal wapas', 'माल वापस'), invoiceNo, ...(bill ? [bill.customer_name] : [])].join(' · ');
+  const title = [t('Maal wapas', 'माल वापस', 'Return items'), invoiceNo, ...(bill ? [bill.customer_name] : [])].join(' · ');
 
   return (
     <Dialog title={title} onClose={onClose}>
@@ -112,7 +112,7 @@ export function BillReturn({
                 <p className="font-medium">{line.product_name}</p>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
                   {line.quantity} × {rupees(line.unit_price)}
-                  {line.returned_quantity > 0 && ` · ${t('pehle wapas', 'पहले वापस')}: ${line.returned_quantity}`}
+                  {line.returned_quantity > 0 && ` · ${t('pehle wapas', 'पहले वापस', 'previously returned')}: ${line.returned_quantity}`}
                 </p>
               </div>
               <Input
@@ -124,8 +124,8 @@ export function BillReturn({
                 disabled={left <= 0}
                 autoFocus={line.line_no === firstOpen}
                 data-sarthi-id="bill.return.quantity"
-                label={t(`Wapas (${left} tak)`, `वापस (${left} तक)`)}
-                aria-label={`${line.product_name}: ${t('kitna wapas', 'कितना वापस')}`}
+                label={t(`Wapas (${left} tak)`, `वापस (${left} तक)`, `Return (up to ${left})`)}
+                aria-label={`${line.product_name}: ${t('kitna wapas', 'कितना वापस', 'quantity to return')}`}
                 value={quantities[line.line_no] ?? ''}
                 onChange={(e) => setQuantities((q) => ({ ...q, [line.line_no]: e.target.value }))}
               />
@@ -138,7 +138,7 @@ export function BillReturn({
                   checked={damaged[line.line_no] ?? false}
                   onChange={(e) => setDamaged((d) => ({ ...d, [line.line_no]: e.target.checked }))}
                 />
-                {t('Kharab hai', 'ख़राब है')}
+                {t('Kharab hai', 'ख़राब है', 'Damaged')}
               </label>
             </div>
           );
@@ -147,20 +147,20 @@ export function BillReturn({
         {bill && (
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
-              label={t('Paise kaise wapas', 'पैसे कैसे वापस')}
+              label={t('Paise kaise wapas', 'पैसे कैसे वापस', 'Refund method')}
               data-sarthi-id="bill.return.mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as SavedReturn['refund_mode'])}
             >
-              <option value="cash">{t('Cash', 'नकद')}</option>
+              <option value="cash">{t('Cash', 'नकद', 'Cash')}</option>
               <option value="upi">UPI</option>
-              <option value="bank">{t('Bank', 'बैंक')}</option>
+              <option value="bank">{t('Bank', 'बैंक', 'Bank')}</option>
               {!/^walk-?in/i.test(bill.customer_name) && (
-                <option value="khata">{t('Khate mein jama', 'खाते में जमा')}</option>
+                <option value="khata">{t('Khate mein jama', 'खाते में जमा', 'Adjust credit balance')}</option>
               )}
             </Select>
             <Input
-              label={t('Kyun wapas?', 'क्यों वापस?')}
+              label={t('Kyun wapas?', 'क्यों वापस?', 'Reason for return')}
               data-sarthi-id="bill.return.reason"
               value={reason}
               onChange={(e) => {
@@ -176,21 +176,21 @@ export function BillReturn({
           <Notice kind="info">
             {amounts.money_back > 0 && (
               <p>
-                {t('Grahak ko dein', 'ग्राहक को दें')}: <strong>{rupees(amounts.money_back)}</strong>
+                {t('Grahak ko dein', 'ग्राहक को दें', 'Refund to customer')}: <strong>{rupees(amounts.money_back)}</strong>
               </p>
             )}
             {amounts.khata_reduced > 0 && (
               <p>
-                {t('Khate se kam hoga', 'खाते से कम होगा')}: <strong>{rupees(amounts.khata_reduced)}</strong>
+                {t('Khate se kam hoga', 'खाते से कम होगा', 'Deduct from credit due')}: <strong>{rupees(amounts.khata_reduced)}</strong>
               </p>
             )}
           </Notice>
         )}
 
         <div className="flex justify-end gap-3">
-          <Button data-sarthi-id="bill.return.close" onClick={onClose}>{t('Band karein', 'बंद करें')}</Button>
+          <Button data-sarthi-id="bill.return.close" onClick={onClose}>{t('Band karein', 'बंद करें', 'Close')}</Button>
           <Button type="submit" tone="primary" disabled={!amounts || saving} data-sarthi-id="bill.return.save">
-            {t('Maal wapas lo', 'माल वापस लो')}
+            {t('Maal wapas lo', 'माल वापस लो', 'Confirm return')}
           </Button>
         </div>
       </form>

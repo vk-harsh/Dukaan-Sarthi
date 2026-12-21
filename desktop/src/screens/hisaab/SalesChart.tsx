@@ -53,8 +53,8 @@ export function SalesChart({
           if (i < over.length) return `<b>${rupees(over[i].total)}</b><br>${day}`;
           const d = ahead[i - over.length];
           const range = `${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))}`;
-          const soFar = running && i === over.length ? `${pick(uiLang, 'Ab tak', 'अब तक')} ${rupees(today.total)}<br>` : '';
-          return `${soFar}<b>${pick(uiLang, 'Andaza', 'अंदाज़ा')} ${rupees(Math.round(d.expected))}</b><br>${range}<br>${day}`;
+          const soFar = running && i === over.length ? `${pick(uiLang, 'Ab tak', 'अब तक', 'So far')} ${rupees(today.total)}<br>` : '';
+          return `${soFar}<b>${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))}</b><br>${range}<br>${day}`;
         },
       },
       xAxis: {

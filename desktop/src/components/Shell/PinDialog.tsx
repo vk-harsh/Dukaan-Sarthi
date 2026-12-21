@@ -24,7 +24,7 @@ const isPin = (text: string) => /^\d{4,6}$/.test(text);
 const isEasy = (pin: string) => new Set(pin).size === 1 || '0123456789'.includes(pin);
 
 export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const [forgot, setForgot] = useState(false);
   const [old, setOld] = useState(''); // current PIN or recovery code
@@ -39,17 +39,17 @@ export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
   const errorText = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e);
     const wait = /locked.*?(\d+)s/.exec(raw);
-    if (wait) return t(`Bahut baar galat daala. ${wait[1]} second baad koshish karein.`, `बहुत बार गलत डाला। ${wait[1]} सेकंड बाद कोशिश करें।`);
-    if (/Invalid owner PIN/.test(raw)) return t('PIN galat hai.', 'PIN गलत है।');
-    if (/Invalid recovery code/.test(raw)) return t('Code galat hai.', 'कोड गलत है।');
+    if (wait) return t(`Bahut baar galat daala. ${wait[1]} second baad koshish karein.`, `बहुत बार गलत डाला। ${wait[1]} सेकंड बाद कोशिश करें।`, `Too many wrong attempts. Try again in ${wait[1]} seconds.`);
+    if (/Invalid owner PIN/.test(raw)) return t('PIN galat hai.', 'PIN गलत है।', 'Incorrect PIN.');
+    if (/Invalid recovery code/.test(raw)) return t('Code galat hai.', 'कोड गलत है।', 'Incorrect recovery code.');
     return sanitizeUiError(raw, uiLang);
   };
 
   const problem = () => {
-    if (!makesPin) return isPin(pin) ? '' : t('4 se 6 number ka PIN daalein.', '4 से 6 नंबर का PIN डालें।');
-    if (!isPin(pin)) return t('Naya PIN 4 se 6 number ka rakhein.', 'नया PIN 4 से 6 नंबर का रखें।');
-    if (isEasy(pin)) return t('Yeh PIN koi bhi pehchaan lega. Doosra rakhein.', 'यह PIN कोई भी पहचान लेगा। दूसरा रखें।');
-    if (pin !== again) return t('Dono baar PIN alag hai.', 'दोनों बार PIN अलग है।');
+    if (!makesPin) return isPin(pin) ? '' : t('4 se 6 number ka PIN daalein.', '4 से 6 नंबर का PIN डालें।', 'Enter a 4 to 6 digit PIN.');
+    if (!isPin(pin)) return t('Naya PIN 4 se 6 number ka rakhein.', 'नया PIN 4 से 6 नंबर का रखें।', 'Choose a 4 to 6 digit PIN.');
+    if (isEasy(pin)) return t('Yeh PIN koi bhi pehchaan lega. Doosra rakhein.', 'यह PIN कोई भी पहचान लेगा। दूसरा रखें।', 'That PIN is too easy to guess. Choose another.');
+    if (pin !== again) return t('Dono baar PIN alag hai.', 'दोनों बार PIN अलग है।', 'The two PINs do not match.');
     return '';
   };
 
@@ -85,18 +85,19 @@ export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
     // The PIN is already saved, so closing with Escape also counts as done.
     const done = () => onDone(made.session);
     return (
-      <Dialog title={t('Yeh code kaagaz par likh lein', 'यह कोड कागज़ पर लिख लें')} onClose={done}>
+      <Dialog title={t('Yeh code kaagaz par likh lein', 'यह कोड कागज़ पर लिख लें', 'Write this code down on paper')} onClose={done}>
         <p>
           {t(
             'PIN bhool gaye to sirf isi code se khulega. Yeh dobara nahi dikhega, aur staff ko na dikhayein.',
-            'PIN भूल गए तो सिर्फ़ इसी कोड से खुलेगा। यह दोबारा नहीं दिखेगा, और स्टाफ़ को न दिखाएँ।'
+            'PIN भूल गए तो सिर्फ़ इसी कोड से खुलेगा। यह दोबारा नहीं दिखेगा, और स्टाफ़ को न दिखाएँ।',
+            'If you forget your PIN, only this code can reset it. It will not be shown again. Do not share it with staff.'
           )}
         </p>
         <p data-sarthi-id="pin.recovery" className="my-4 text-center text-3xl font-bold tracking-widest tabular-nums">
           {made.code}
         </p>
         <Button tone="primary" autoFocus className="w-full" data-sarthi-id="pin.noted" onClick={done}>
-          {t('Likh liya', 'लिख लिया')}
+          {t('Likh liya', 'लिख लिया', 'I wrote it down')}
         </Button>
       </Dialog>
     );
@@ -116,12 +117,12 @@ export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
   );
   const title =
     purpose === 'create'
-      ? t('Pehle maalik ka PIN banayein', 'पहले मालिक का PIN बनाएँ')
+      ? t('Pehle maalik ka PIN banayein', 'पहले मालिक का PIN बनाएँ', 'Create owner PIN first')
       : purpose === 'change'
-        ? t('Maalik ka PIN badlein', 'मालिक का PIN बदलें')
+        ? t('Maalik ka PIN badlein', 'मालिक का PIN बदलें', 'Change owner PIN')
         : forgot
-          ? t('Code se naya PIN banayein', 'कोड से नया PIN बनाएँ')
-          : t('Maalik ka PIN daalein', 'मालिक का PIN डालें');
+          ? t('Code se naya PIN banayein', 'कोड से नया PIN बनाएँ', 'Reset PIN with recovery code')
+          : t('Maalik ka PIN daalein', 'मालिक का PIN डालें', 'Enter owner PIN');
 
   return (
     <Dialog title={title} onClose={onClose}>
@@ -130,14 +131,15 @@ export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
           <p>
             {t(
               'Staff ko munafa aur kharid daam nahi dikhega. Wapas maalik banne ke liye yahi PIN lagega.',
-              'स्टाफ़ को मुनाफ़ा और खरीद दाम नहीं दिखेगा। वापस मालिक बनने के लिए यही PIN लगेगा।'
+              'स्टाफ़ को मुनाफ़ा और खरीद दाम नहीं दिखेगा। वापस मालिक बनने के लिए यही PIN लगेगा।',
+              'Staff cannot see profit or purchase costs. You will need this PIN to return to Owner mode.'
             )}
           </p>
         )}
-        {purpose === 'change' && field('pin.current', t('Abhi ka PIN', 'अभी का PIN'), old, setOld)}
-        {forgot && field('pin.code', t('Kaagaz par likha code', 'कागज़ पर लिखा कोड'), old, setOld, true)}
-        {field('pin.value', makesPin ? t('Naya PIN (4 se 6 number)', 'नया PIN (4 से 6 नंबर)') : 'PIN', pin, setPin)}
-        {makesPin && field('pin.again', t('Wahi PIN phir se', 'वही PIN फिर से'), again, setAgain)}
+        {purpose === 'change' && field('pin.current', t('Abhi ka PIN', 'अभी का PIN', 'Current PIN'), old, setOld)}
+        {forgot && field('pin.code', t('Kaagaz par likha code', 'कागज़ पर लिखा कोड', 'Recovery code'), old, setOld, true)}
+        {field('pin.value', makesPin ? t('Naya PIN (4 se 6 number)', 'नया PIN (4 से 6 नंबर)', 'New PIN (4–6 digits)') : 'PIN', pin, setPin)}
+        {makesPin && field('pin.again', t('Wahi PIN phir se', 'वही PIN फिर से', 'Confirm PIN'), again, setAgain)}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-2">
           {purpose === 'enter' && !forgot && (
@@ -150,14 +152,14 @@ export function PinDialog({ purpose, uiLang, onDone, onClose }: Props) {
                 setError('');
               }}
             >
-              {t('PIN bhool gaye?', 'PIN भूल गए?')}
+              {t('PIN bhool gaye?', 'PIN भूल गए?', 'Forgot PIN?')}
             </Button>
           )}
           <Button data-sarthi-id="pin.close" onClick={onClose}>
-            {t('Rehne dein', 'रहने दें')}
+            {t('Rehne dein', 'रहने दें', 'Cancel')}
           </Button>
           <Button type="submit" tone="primary" disabled={saving} data-sarthi-id="pin.save">
-            {makesPin ? t('PIN save karein', 'PIN सेव करें') : t('Kholein', 'खोलें')}
+            {makesPin ? t('PIN save karein', 'PIN सेव करें', 'Save PIN') : t('Kholein', 'खोलें', 'Unlock')}
           </Button>
         </div>
       </form>

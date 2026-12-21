@@ -1,7 +1,8 @@
 // Extra product details for the shop's business type (size, colour, IMEI...). Used by the product form and by billing.
 import type { PackField } from '../../api/contract';
 import type { UILanguage } from '../../i18n/strings';
-import { Input, pick, Select } from '../../ui/kit';
+import { packFieldDisplayLabel } from '../../i18n/packLabels';
+import { Input, Select } from '../../ui/kit';
 
 export function PackFields({
   fields,
@@ -17,7 +18,7 @@ export function PackFields({
   return (
     <>
       {fields.map((f) => {
-        const label = pick(uiLang, f.label, f.label_hi);
+        const label = packFieldDisplayLabel(f, uiLang);
         const current = String(value[f.key] ?? '');
         const set = (text: string) => onChange({ ...value, [f.key]: text });
         return f.type === 'choice' ? (

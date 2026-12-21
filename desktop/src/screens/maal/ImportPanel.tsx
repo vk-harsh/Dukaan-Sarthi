@@ -14,7 +14,7 @@ interface ImportResult {
 }
 
 export function ImportPanel({ uiLang, onBack, onImported }: { uiLang: UILanguage; onBack: () => void; onImported: () => Promise<void> }) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const { data, error: loadError, reload } = useLoad<{ tables: string[] }>('/api/tables');
   const files = data?.tables.filter((name) => name !== 'shop_sales' && name !== 'shop_stock') ?? [];
@@ -43,13 +43,14 @@ export function ImportPanel({ uiLang, onBack, onImported }: { uiLang: UILanguage
   };
 
   return (
-    <Card title={t('File se maal laayein', 'फ़ाइल से माल लाएँ')} action={<BackButton uiLang={uiLang} onClick={onBack} autoFocus />}>
+    <Card title={t('File se maal laayein', 'फ़ाइल से माल लाएँ', 'Import inventory from file')} action={<BackButton uiLang={uiLang} onClick={onBack} autoFocus />}>
       {!data && <LoadState error={loadError} retry={reload} uiLang={uiLang} />}
       {data && files.length === 0 && (
         <Empty>
           {t(
             'Abhi koi file nahi dali gayi hai. Pehle Excel ya CSV file app mein daalein, phir yahan aayein.',
             'अभी कोई फ़ाइल नहीं डाली गई है। पहले Excel या CSV फ़ाइल ऐप में डालें, फिर यहाँ आएँ।',
+            'No files imported yet. First upload an Excel or CSV file, then return here.'
           )}
         </Empty>
       )}
@@ -59,10 +60,11 @@ export function ImportPanel({ uiLang, onBack, onImported }: { uiLang: UILanguage
             {t(
               'File ke maal, daam aur barcode list mein jud jayenge. Jo maal pehle se hai wo nahi badlega.',
               'फ़ाइल के माल, दाम और बारकोड लिस्ट में जुड़ जाएँगे। जो माल पहले से है वह नहीं बदलेगा।',
+              'Items, prices, and barcodes from the file will be added. Existing items will not be overwritten.'
             )}
           </p>
           <Select
-            label={t('Kaunsi file', 'कौन सी फ़ाइल')}
+            label={t('Kaunsi file', 'कौन सी फ़ाइल', 'Choose file')}
             data-sarthi-id="maal.import.file"
             value={chosen || files[0]}
             onChange={(e) => setChosen(e.target.value)}
@@ -81,27 +83,27 @@ export function ImportPanel({ uiLang, onBack, onImported }: { uiLang: UILanguage
               checked={withStock}
               onChange={(e) => setWithStock(e.target.checked)}
             />
-            {t('Stock ki ginti bhi file se lein', 'स्टॉक की गिनती भी फ़ाइल से लें')}
+            {t('Stock ki ginti bhi file se lein', 'स्टॉक की गिनती भी फ़ाइल से लें', 'Also import stock quantities')}
           </label>
           <Button tone="primary" disabled={busy} data-sarthi-id="maal.import.run" onClick={run}>
-            {busy ? t('Maal jud raha hai...', 'माल जुड़ रहा है...') : t('Maal laayein', 'माल लाएँ')}
+            {busy ? t('Maal jud raha hai...', 'माल जुड़ रहा है...', 'Importing…') : t('Maal laayein', 'माल लाएँ', 'Import items')}
           </Button>
           {error && <Notice kind="error">{error}</Notice>}
           {result && (
             <Notice kind={result.errors.length ? 'warning' : 'good'}>
-              <p className="font-semibold">{t(`Naye maal jude: ${result.created}`, `नए माल जुड़े: ${result.created}`)}</p>
+              <p className="font-semibold">{t(`Naye maal jude: ${result.created}`, `नए माल जुड़े: ${result.created}`, `Items added: ${result.created}`)}</p>
               {result.skipped_existing > 0 && (
-                <p>{t(`Pehle se the, isliye nahi badle: ${result.skipped_existing}`, `पहले से थे, इसलिए नहीं बदले: ${result.skipped_existing}`)}</p>
+                <p>{t(`Pehle se the, isliye nahi badle: ${result.skipped_existing}`, `पहले से थे, इसलिए नहीं बदले: ${result.skipped_existing}`, `Skipped existing items: ${result.skipped_existing}`)}</p>
               )}
               {result.errors.length > 0 && (
                 <>
-                  <p>{t('Yeh nahi jude:', 'ये नहीं जुड़े:')}</p>
+                  <p>{t('Yeh nahi jude:', 'ये नहीं जुड़े:', 'Could not import:')}</p>
                   <ul className="list-disc pl-6">
                     {result.errors.map((line) => (
                       <li key={line}>{inWords(line)}</li>
                     ))}
                   </ul>
-                  {result.errors.length === 20 && <p>{t('Aur bhi ho sakte hain. Inhe theek karke phir laayein.', 'और भी हो सकते हैं। इन्हें ठीक करके फिर लाएँ।')}</p>}
+                  {result.errors.length === 20 && <p>{t('Aur bhi ho sakte hain. Inhe theek karke phir laayein.', 'और भी हो सकते हैं। इन्हें ठीक करके फिर लाएँ।', 'There may be more. Fix these and import again.')}</p>}
                 </>
               )}
             </Notice>

@@ -97,7 +97,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
 
   /** Why the bill cannot be saved yet, or null. Puts the cursor in the name box when that is what is missing. */
   const findProblem = (): string | null => {
-    if (lines.length === 0) return pick(uiLang, 'Pehle bill mein maal jodein.', 'पहले बिल में माल जोड़ें।');
+    if (lines.length === 0) return pick(uiLang, 'Pehle bill mein maal jodein.', 'पहले बिल में माल जोड़ें।', 'Add an item to the bill first.');
     for (const line of lines) {
       const problem = lineProblem(line, lines, gstInclusive, uiLang);
       if (problem) return `${line.product_name}: ${problem}`;
@@ -106,12 +106,13 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       return pick(
         uiLang,
         `Bill ${rupees(totals.total / 100)} ka hai. Usse zyada sirf cash mein likh sakte hain.`,
-        `बिल ${rupees(totals.total / 100)} का है। उससे ज़्यादा सिर्फ़ कैश में लिख सकते हैं।`
+        `बिल ${rupees(totals.total / 100)} का है। उससे ज़्यादा सिर्फ़ कैश में लिख सकते हैं।`,
+        `Bill total is ${rupees(totals.total / 100)}. Overpayment can only be recorded for cash.`
       );
     }
     if (money.due > 0 && !payment.customer.trim()) {
       nameRef.current?.focus();
-      return pick(uiLang, 'Udhaar ke liye grahak ka naam likhein.', 'उधार के लिए ग्राहक का नाम लिखें।');
+      return pick(uiLang, 'Udhaar ke liye grahak ka naam likhein.', 'उधार के लिए ग्राहक का नाम लिखें।', 'Enter a customer name for credit.');
     }
     return null;
   };
@@ -124,20 +125,28 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
           text: pick(
             uiLang,
             `Yeh bill pehle hi save ho chuka tha: ${bill.invoice_no}, ${rupees(bill.total)}. Baad ka badlav isme nahi hai.`,
-            `यह बिल पहले ही सेव हो चुका था: ${bill.invoice_no}, ${rupees(bill.total)}। बाद का बदलाव इसमें नहीं है।`
+            `यह बिल पहले ही सेव हो चुका था: ${bill.invoice_no}, ${rupees(bill.total)}। बाद का बदलाव इसमें नहीं है।`,
+            `This bill was already saved: ${bill.invoice_no}, ${rupees(bill.total)}. Later changes were not applied.`
           ),
         },
       ];
     }
-    const parts = [pick(uiLang, `Bill ${bill.invoice_no} save ho gaya: ${rupees(bill.total)}.`, `बिल ${bill.invoice_no} सेव हो गया: ${rupees(bill.total)}।`)];
+    const parts = [
+      pick(
+        uiLang,
+        `Bill ${bill.invoice_no} save ho gaya: ${rupees(bill.total)}.`,
+        `बिल ${bill.invoice_no} सेव हो गया: ${rupees(bill.total)}।`,
+        `Saved bill ${bill.invoice_no}: ${rupees(bill.total)}.`
+      ),
+    ];
     if (bill.amount_due > 0) {
       const who = payment.customer.trim();
       const due = rupees(bill.amount_due);
-      parts.push(pick(uiLang, `${who} ke khate mein ${due}.`, `${who} के खाते में ${due}।`));
+      parts.push(pick(uiLang, `${who} ke khate mein ${due}.`, `${who} के खाते में ${due}।`, `Added ${due} to ${who}'s credit account.`));
     }
     if (money.extra > 0) {
       const change = rupees(money.extra / 100);
-      parts.push(pick(uiLang, `Wapas dein ${change}.`, `वापस दें ${change}।`));
+      parts.push(pick(uiLang, `Wapas dein ${change}.`, `वापस दें ${change}।`, `Return change: ${change}.`));
     }
     return [
       { kind: 'good', text: parts.join(' ') },
@@ -201,7 +210,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     try {
       const { draft, missing_prices } = await buildDraft(phrase, activeTable);
       if (draft.items.length === 0) {
-        say('warning', pick(uiLang, 'Is baat mein koi maal samajh nahi aaya.', 'इस बात में कोई माल समझ नहीं आया।'));
+        say('warning', pick(uiLang, 'Is baat mein koi maal samajh nahi aaya.', 'इस बात में कोई माल समझ नहीं आया।', 'Could not recognize any item from that command.'));
         return;
       }
       changeLines(() => linesFromDraft(draft.items, catalog ?? []));
@@ -213,8 +222,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       say(
         missing_prices.length > 0 ? 'warning' : 'info',
         missing_prices.length > 0
-          ? pick(uiLang, `Inka rate bharein: ${missing_prices.join(', ')}`, `इनका रेट भरें: ${missing_prices.join(', ')}`)
-          : pick(uiLang, 'Bill bhar diya hai. Dekhkar save karein.', 'बिल भर दिया है। देखकर सेव करें।')
+          ? pick(uiLang, `Inka rate bharein: ${missing_prices.join(', ')}`, `इनका रेट भरें: ${missing_prices.join(', ')}`, `Enter prices for: ${missing_prices.join(', ')}`)
+          : pick(uiLang, 'Bill bhar diya hai. Dekhkar save karein.', 'बिल भर दिया है। देखकर सेव करें।', 'Bill filled in. Review and save.')
       );
     } catch (e) {
       say('error', (e as Error).message);
@@ -268,11 +277,11 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   }, []);
 
   const partNames = {
-    catalog: pick(uiLang, 'maal ki list', 'माल की लिस्ट'),
-    bills: pick(uiLang, 'pichhle bill', 'पिछले बिल'),
-    customers: pick(uiLang, 'grahakon ke naam', 'ग्राहकों के नाम'),
-    khata: pick(uiLang, 'purana udhaar', 'पुराना उधार'),
-    packs: pick(uiLang, 'dukaan ka type (IMEI jaisi jaankari)', 'दुकान का प्रकार (IMEI जैसी जानकारी)'),
+    catalog: pick(uiLang, 'maal ki list', 'माल की लिस्ट', 'inventory list'),
+    bills: pick(uiLang, 'pichhle bill', 'पिछले बिल', 'recent bills'),
+    customers: pick(uiLang, 'grahakon ke naam', 'ग्राहकों के नाम', 'customer list'),
+    khata: pick(uiLang, 'purana udhaar', 'पुराना उधार', 'existing dues'),
+    packs: pick(uiLang, 'dukaan ka type (IMEI jaisi jaankari)', 'दुकान का प्रकार (IMEI जैसी जानकारी)', 'shop type fields (like IMEI)'),
   };
 
   return (
@@ -285,15 +294,15 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       <span className="sr-only" aria-hidden="true">
         Counter Billing (POS)
       </span>
-      <h1 className="text-xl font-semibold">{pick(uiLang, 'Naya bill', 'नया बिल')}</h1>
+      <h1 className="text-xl font-semibold">{pick(uiLang, 'Naya bill', 'नया बिल', 'New Bill')}</h1>
 
       {failed.length > 0 && (
         <Notice kind="warning">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {pick(uiLang, 'Yeh nahi khul paya: ', 'यह नहीं खुल पाया: ')}
+            {pick(uiLang, 'Yeh nahi khul paya: ', 'यह नहीं खुल पाया: ', 'Could not load: ')}
             {failed.map((part) => partNames[part]).join(', ')}
             <Button data-sarthi-id="billing.retry" onClick={() => void refresh()}>
-              {pick(uiLang, 'Dobara kholein', 'दोबारा खोलें')}
+              {pick(uiLang, 'Dobara kholein', 'दोबारा खोलें', 'Retry')}
             </Button>
           </div>
         </Notice>
@@ -303,11 +312,11 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         <ProductSearch catalog={catalog} uiLang={uiLang} searchRef={searchRef} onAdd={onAdd} onAddLoose={onAddLoose} />
         <Card
           className="space-y-3 self-start"
-          title={pick(uiLang, 'Is bill ka maal', 'इस बिल का माल')}
+          title={pick(uiLang, 'Is bill ka maal', 'इस बिल का माल', 'Items on this bill')}
           action={
             lines.length > 0 && (
               <Button data-sarthi-id="billing.clear" onClick={clear}>
-                {pick(uiLang, 'Bill khaali karein', 'बिल खाली करें')}
+                {pick(uiLang, 'Bill khaali karein', 'बिल खाली करें', 'Clear bill')}
               </Button>
             )
           }
@@ -333,7 +342,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
                   localStorage.setItem(GST_INCLUSIVE_KEY, e.target.checked ? '1' : '0');
                 }}
               />
-              {pick(uiLang, 'Rate mein GST pehle se juda hai', 'रेट में GST पहले से जुड़ा है')}
+              {pick(uiLang, 'Rate mein GST pehle se juda hai', 'रेट में GST पहले से जुड़ा है', 'Prices already include GST')}
             </label>
           )}
           <Payment
@@ -361,7 +370,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p>
-              {pick(uiLang, 'Kul', 'कुल')}{' '}
+              {pick(uiLang, 'Kul', 'कुल', 'Total')}{' '}
               <span className="text-3xl font-bold" data-sarthi-id="billing.total">
                 {rupees(totals.total / 100)}
               </span>
@@ -372,13 +381,13 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
               </p>
             )}
             <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-              {justAdded && pick(uiLang, `${justAdded} juda`, `${justAdded} जुड़ा`)}
+              {justAdded && pick(uiLang, `${justAdded} juda`, `${justAdded} जुड़ा`, `Added ${justAdded}`)}
             </p>
           </div>
           <div className="flex grow flex-wrap justify-end gap-2">
             {lastInvoice && lines.length === 0 && (
               <Button data-sarthi-id="btn.print_bill" onClick={() => void openPrint(lastInvoice)}>
-                <FiPrinter aria-hidden /> {pick(uiLang, 'Bill print karein (F8)', 'बिल प्रिंट करें (F8)')}
+                <FiPrinter aria-hidden /> {pick(uiLang, 'Bill print karein (F8)', 'बिल प्रिंट करें (F8)', 'Print bill (F8)')}
               </Button>
             )}
             <Button
@@ -389,7 +398,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
               onClick={() => void save()}
             >
               <FiCheck aria-hidden />
-              {saving ? pick(uiLang, 'Save ho raha hai...', 'सेव हो रहा है...') : pick(uiLang, 'Bill save karein (F9)', 'बिल सेव करें (F9)')}
+              {saving ? pick(uiLang, 'Save ho raha hai...', 'सेव हो रहा है...', 'Saving...') : pick(uiLang, 'Bill save karein (F9)', 'बिल सेव करें (F9)', 'Save bill (F9)')}
             </Button>
           </div>
         </div>

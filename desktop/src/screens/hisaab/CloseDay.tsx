@@ -39,10 +39,10 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
     };
   }, [lastDay]);
 
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   if (!book) return null;
   const day = `${weekdayName(uiLang, weekdayOf(book.business_date))}, ${dateLabel(uiLang, book.business_date)}`;
-  if (saved) return <Notice kind="good">{t(`${day} ka hisaab band ho gaya.`, `${day} का हिसाब बंद हो गया।`)}</Notice>;
+  if (saved) return <Notice kind="good">{t(`${day} ka hisaab band ho gaya.`, `${day} का हिसाब बंद हो गया।`, `Closed the day for ${day}.`)}</Notice>;
   if (book.is_closed) return null;
 
   const expected = book.expected_cash + (Number(opening) || 0);
@@ -67,10 +67,10 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
   };
 
   return (
-    <Card data-sarthi-id="hisaab.close_day" title={t(`${day} ka hisaab band karna baaki hai`, `${day} का हिसाब बंद करना बाकी है`)}>
+    <Card data-sarthi-id="hisaab.close_day" title={t(`${day} ka hisaab band karna baaki hai`, `${day} का हिसाब बंद करना बाकी है`, `Close day pending for ${day}`)}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => void close(e)}>
         <Input
-          label={t('Subah galle mein tha (₹)', 'सुबह गल्ले में था (₹)')}
+          label={t('Subah galle mein tha (₹)', 'सुबह गल्ले में था (₹)', 'Opening cash in drawer (₹)')}
           data-sarthi-id="hisaab.close_day.opening"
           type="number"
           min="0"
@@ -80,7 +80,7 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
           className="w-52"
         />
         <Input
-          label={t('Band karte samay gina (₹)', 'बंद करते समय गिना (₹)')}
+          label={t('Band karte samay gina (₹)', 'बंद करते समय गिना (₹)', 'Cash counted at close (₹)')}
           data-sarthi-id="hisaab.close_day.counted"
           type="number"
           min="0"
@@ -91,17 +91,17 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
           className="w-52"
         />
         <Button type="submit" tone="primary" data-sarthi-id="hisaab.close_day.save" disabled={saving || counted === ''}>
-          {t('Hisaab band karo', 'हिसाब बंद करो')}
+          {t('Hisaab band karo', 'हिसाब बंद करो', 'Close day')}
         </Button>
       </form>
       <p className="mt-2" role="status">
-        {t(`Galle mein ${rupees(expected)} hone chahiye the.`, `गल्ले में ${rupees(expected)} होने चाहिए थे।`)}{' '}
+        {t(`Galle mein ${rupees(expected)} hone chahiye the.`, `गल्ले में ${rupees(expected)} होने चाहिए थे।`, `Expected cash in drawer: ${rupees(expected)}.`)}{' '}
         {counted !== '' &&
           (gap === 0
-            ? t('Hisaab barabar hai.', 'हिसाब बराबर है।')
+            ? t('Hisaab barabar hai.', 'हिसाब बराबर है।', 'Cash matches.')
             : gap > 0
-              ? t(`${rupees(gap)} zyada hain.`, `${rupees(gap)} ज़्यादा हैं।`)
-              : t(`${rupees(-gap)} kam hain.`, `${rupees(-gap)} कम हैं।`))}
+              ? t(`${rupees(gap)} zyada hain.`, `${rupees(gap)} ज़्यादा हैं।`, `${rupees(gap)} over.`)
+              : t(`${rupees(-gap)} kam hain.`, `${rupees(-gap)} कम हैं।`, `${rupees(-gap)} short.`))}
       </p>
       {error && (
         <div className="mt-2">

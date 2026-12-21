@@ -20,7 +20,7 @@ interface Props {
 
 export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, onRemove, onDone }: Props) {
   if (lines.length === 0) {
-    return <Empty>{pick(uiLang, 'Bill khaali hai. Maal dhoondkar jodein.', 'बिल खाली है। माल ढूँढकर जोड़ें।')}</Empty>;
+    return <Empty>{pick(uiLang, 'Bill khaali hai. Maal dhoondkar jodein.', 'बिल खाली है। माल ढूँढकर जोड़ें।', 'Bill is empty. Search and add items.')}</Empty>;
   }
 
   // Enter in any box of the bill, such as a scan into the IMEI box, goes back to the search.
@@ -42,7 +42,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
                 <strong className="whitespace-nowrap">{rupees(total / 100)}</strong>
                 <Button
                   className="w-11 px-0"
-                  aria-label={pick(uiLang, `${line.product_name} hatayein`, `${line.product_name} हटाएँ`)}
+                  aria-label={pick(uiLang, `${line.product_name} hatayein`, `${line.product_name} हटाएँ`, `Remove ${line.product_name}`)}
                   onClick={() => {
                     onRemove(line.id);
                     onDone();
@@ -56,7 +56,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
               <div className="flex items-end gap-1">
                 <Button
                   className="w-11 px-0"
-                  aria-label={pick(uiLang, `${line.product_name} ek kam`, `${line.product_name} एक कम`)}
+                  aria-label={pick(uiLang, `${line.product_name} ek kam`, `${line.product_name} एक कम`, `Decrease ${line.product_name} quantity`)}
                   disabled={num(line.quantity) <= 1}
                   onClick={() => onChange(line.id, { quantity: stepQuantity(line, -1) })}
                 >
@@ -64,7 +64,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
                 </Button>
                 <DecimalInput
                   className="w-24"
-                  label={`${pick(uiLang, 'Kitna', 'कितना')}${line.unit ? ` (${line.unit})` : ''}`}
+                  label={`${pick(uiLang, 'Kitna', 'कितना', 'Qty')}${line.unit ? ` (${line.unit})` : ''}`}
                   data-sarthi-id="billing.line_quantity"
                   places={3}
                   value={line.quantity}
@@ -72,7 +72,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
                 />
                 <Button
                   className="w-11 px-0"
-                  aria-label={pick(uiLang, `${line.product_name} ek aur`, `${line.product_name} एक और`)}
+                  aria-label={pick(uiLang, `${line.product_name} ek aur`, `${line.product_name} एक और`, `Increase ${line.product_name} quantity`)}
                   onClick={() => onChange(line.id, { quantity: stepQuantity(line, 1) })}
                 >
                   <FiPlus aria-hidden />
@@ -80,7 +80,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
               </div>
               <DecimalInput
                 className="w-24"
-                label={pick(uiLang, 'Rate ₹', 'रेट ₹')}
+                label={pick(uiLang, 'Rate ₹', 'रेट ₹', 'Price (₹)')}
                 data-sarthi-id="billing.line_rate"
                 places={2}
                 value={line.rate}
@@ -88,7 +88,7 @@ export function BillLines({ lines, billFields, gstInclusive, uiLang, onChange, o
               />
               <DecimalInput
                 className="w-20"
-                label={pick(uiLang, 'Chhoot %', 'छूट %')}
+                label={pick(uiLang, 'Chhoot %', 'छूट %', 'Discount %')}
                 data-sarthi-id="billing.line_discount"
                 places={2}
                 value={line.discount}

@@ -16,7 +16,7 @@ export function LoadState({ error, retry, uiLang }: { error: unknown; retry: () 
       <Notice kind="error">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>{errorText(error, uiLang)}</span>
-          <Button onClick={retry}>{pick(uiLang, 'Phir koshish karein', 'फिर कोशिश करें')}</Button>
+          <Button onClick={retry}>{pick(uiLang, 'Phir koshish karein', 'फिर कोशिश करें', 'Try again')}</Button>
         </div>
       </Notice>
     );
@@ -24,8 +24,8 @@ export function LoadState({ error, retry, uiLang }: { error: unknown; retry: () 
   return (
     <p role="status" className="py-8 text-center text-base text-slate-600 dark:text-slate-400">
       {slow
-        ? pick(uiLang, 'Thoda time lag raha hai, ruk jaiye...', 'थोड़ा समय लग रहा है, रुकिए...')
-        : pick(uiLang, 'Khul raha hai...', 'खुल रहा है...')}
+        ? pick(uiLang, 'Thoda time lag raha hai, ruk jaiye...', 'थोड़ा समय लग रहा है, रुकिए...', 'Taking a moment, please wait…')
+        : pick(uiLang, 'Khul raha hai...', 'खुल रहा है...', 'Loading…')}
     </p>
   );
 }

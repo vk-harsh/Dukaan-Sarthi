@@ -29,18 +29,18 @@ export function AddProduct({ typed, uiLang, onBack, onSaved }: Props) {
     const opening_stock = draft.track_stock ? (parseNumber(draft.opening_stock) ?? 0) : 0;
     await request('post', '/api/products', { ...bodyOf(draft), opening_stock });
     const name = draft.product_name.trim();
-    onSaved(pick(uiLang, `${name} jud gaya.`, `${name} जुड़ गया।`));
+    onSaved(pick(uiLang, `${name} jud gaya.`, `${name} जुड़ गया।`, `Added ${name}.`));
   };
 
   if (manySizes) return <VariantMaker uiLang={uiLang} onDone={() => onSaved('')} />;
   return (
-    <Card title={pick(uiLang, 'Naya maal', 'नया माल')} action={<BackButton uiLang={uiLang} onClick={onBack} />}>
+    <Card title={pick(uiLang, 'Naya maal', 'नया माल', 'New item')} action={<BackButton uiLang={uiLang} onClick={onBack} />}>
       {hasSizes && (
         <Button className="mb-4" data-sarthi-id="maal.product.many_sizes" onClick={() => setManySizes(true)}>
-          {pick(uiLang, 'Kai size/colour ek saath jodein', 'कई साइज़/रंग एक साथ जोड़ें')}
+          {pick(uiLang, 'Kai size/colour ek saath jodein', 'कई साइज़/रंग एक साथ जोड़ें', 'Add multiple sizes/colours')}
         </Button>
       )}
-      <ProductForm start={start} isNew saveLabel={pick(uiLang, 'Maal save karein', 'माल सेव करें')} uiLang={uiLang} onSave={save} />
+      <ProductForm start={start} isNew saveLabel={pick(uiLang, 'Maal save karein', 'माल सेव करें', 'Save item')} uiLang={uiLang} onSave={save} />
     </Card>
   );
 }

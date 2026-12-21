@@ -9,7 +9,7 @@ import { PaySupplier } from './PaySupplier';
 import { useLoad } from './useLoad';
 
 export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { data, error, reload } = useLoad<{ suppliers: Supplier[] }>('/api/suppliers');
   const [payingId, setPayingId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -36,7 +36,7 @@ export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
   };
   const addButton = (
     <Button data-sarthi-id="maal.supplier.add" autoFocus={message.text !== ''} onClick={() => setAdding(true)}>
-      {t('Naya supplier jodein', 'नया सप्लायर जोड़ें')}
+      {t('Naya supplier jodein', 'नया सप्लायर जोड़ें', 'Add supplier')}
     </Button>
   );
 
@@ -51,6 +51,7 @@ export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
             {t(
               'Abhi koi supplier nahi hai. "Maal aaya" mein bill likhenge to supplier apne aap jud jayega.',
               'अभी कोई सप्लायर नहीं है। "माल आया" में बिल लिखेंगे तो सप्लायर अपने आप जुड़ जाएगा।',
+              'No suppliers yet. Recording a purchase will add suppliers automatically.'
             )}
           </Empty>
         ) : (
@@ -58,7 +59,7 @@ export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <p>
                 <span className="mr-2 text-3xl font-bold tabular-nums">{rupees(Math.round(totalDue * 100) / 100)}</span>
-                {t('supplier ko dena hai', 'सप्लायर को देना है')}
+                {t('supplier ko dena hai', 'सप्लायर को देना है', 'due to suppliers')}
               </p>
               {!adding && addButton}
             </div>
@@ -71,20 +72,20 @@ export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
                       <span className="text-sm text-slate-600 dark:text-slate-400">{s.mobile}</span>
                     </div>
                     <span className="font-semibold tabular-nums">
-                      {s.balance_due > 0 && t(`${rupees(s.balance_due)} dena hai`, `${rupees(s.balance_due)} देना है`)}
-                      {s.balance_due < 0 && t(`${rupees(-s.balance_due)} advance diya hai`, `${rupees(-s.balance_due)} एडवांस दिया है`)}
-                      {s.balance_due === 0 && t('Kuch baaki nahi', 'कुछ बाकी नहीं')}
+                      {s.balance_due > 0 && t(`${rupees(s.balance_due)} dena hai`, `${rupees(s.balance_due)} देना है`, `${rupees(s.balance_due)} due`)}
+                      {s.balance_due < 0 && t(`${rupees(-s.balance_due)} advance diya hai`, `${rupees(-s.balance_due)} एडवांस दिया है`, `${rupees(-s.balance_due)} advance`)}
+                      {s.balance_due === 0 && t('Kuch baaki nahi', 'कुछ बाकी नहीं', 'Settled')}
                     </span>
                     <Button
                       data-sarthi-id="maal.supplier.pay"
-                      aria-label={t(`${s.name} ko paisa dein`, `${s.name} को पैसा दें`)}
+                      aria-label={t(`${s.name} ko paisa dein`, `${s.name} को पैसा दें`, `Pay ${s.name}`)}
                       aria-expanded={payingId === s.id}
                       onClick={(e) => {
                         payButton.current = e.currentTarget;
                         setPayingId(payingId === s.id ? null : s.id);
                       }}
                     >
-                      {t('Paisa dein', 'पैसा दें')}
+                      {t('Paisa dein', 'पैसा दें', 'Record payment')}
                     </Button>
                   </div>
                   {payingId === s.id && <PaySupplier supplier={s} uiLang={uiLang} onPaid={(text) => paid(s.id, text)} onClose={closePay} />}
@@ -106,7 +107,7 @@ interface AddProps {
 }
 
 function AddSupplier({ uiLang, onAdded, onClose }: AddProps) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const [form, setForm] = useState({ name: '', mobile: '', gstin: '', address: '' });
   const [saving, setSaving] = useState(false);
@@ -114,12 +115,12 @@ function AddSupplier({ uiLang, onAdded, onClose }: AddProps) {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) return setError(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।'));
+    if (!form.name.trim()) return setError(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।', 'Enter the supplier name.'));
     setSaving(true);
     setError('');
     try {
       await request('post', '/api/suppliers', form);
-      onAdded(t(`${form.name.trim()} jud gaya.`, `${form.name.trim()} जुड़ गया।`));
+      onAdded(t(`${form.name.trim()} jud gaya.`, `${form.name.trim()} जुड़ गया।`, `Added ${form.name.trim()}.`));
     } catch (err) {
       setError(errorText(err, uiLang));
       setSaving(false);
@@ -136,21 +137,21 @@ function AddSupplier({ uiLang, onAdded, onClose }: AddProps) {
   );
 
   return (
-    <Card title={t('Naya supplier', 'नया सप्लायर')}>
+    <Card title={t('Naya supplier', 'नया सप्लायर', 'New supplier')}>
       <form onSubmit={save} noValidate className="space-y-4">
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          {field('name', t('Naam', 'नाम'))}
-          {field('mobile', t('Mobile (agar hai)', 'मोबाइल (अगर है)'))}
-          {field('gstin', t('GST number (agar hai)', 'GST नंबर (अगर है)'))}
-          {field('address', t('Pata (agar hai)', 'पता (अगर है)'))}
+          {field('name', t('Naam', 'नाम', 'Name'))}
+          {field('mobile', t('Mobile (agar hai)', 'मोबाइल (अगर है)', 'Mobile (optional)'))}
+          {field('gstin', t('GST number (agar hai)', 'GST नंबर (अगर है)', 'GST number (optional)'))}
+          {field('address', t('Pata (agar hai)', 'पता (अगर है)', 'Address (optional)'))}
         </div>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" tone="primary" disabled={saving} data-sarthi-id="maal.supplier.save">
-            {t('Supplier save karein', 'सप्लायर सेव करें')}
+            {t('Supplier save karein', 'सप्लायर सेव करें', 'Save supplier')}
           </Button>
           <Button data-sarthi-id="maal.supplier.close" onClick={onClose}>
-            {t('Rehne dein', 'रहने दें')}
+            {t('Rehne dein', 'रहने दें', 'Cancel')}
           </Button>
         </div>
       </form>

@@ -45,7 +45,7 @@ interface AsistentPanelProps {
   commandCategories: SpokenCommands[];
 }
 
-const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: string; text: string; hi: string }> = [
+const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: string; text: string; hi: string; en: string }> = [
   {
     mode: 'guide',
     agent: 'asistent-mode-guide',
@@ -53,6 +53,7 @@ const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: str
     name: 'Guide',
     text: 'Sirf dikhata hai, kuch dabata nahi.',
     hi: 'सिर्फ़ दिखाता है, कुछ दबाता नहीं।',
+    en: 'Shows where to click, does not click for you.',
   },
   {
     mode: 'approve',
@@ -61,6 +62,7 @@ const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: str
     name: 'Approve',
     text: 'Aapke haan kehne par hi karta hai.',
     hi: 'आपके हाँ कहने पर ही करता है।',
+    en: 'Waits for your approval before acting.',
   },
   {
     mode: 'handsfree',
@@ -69,6 +71,7 @@ const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: str
     name: 'Auto',
     text: 'Screen khud kholta hai. Paise likhne se pehle poochhta hai.',
     hi: 'स्क्रीन खुद खोलता है। पैसे लिखने से पहले पूछता है।',
+    en: 'Opens screens automatically. Always asks before saving money.',
   },
 ];
 
@@ -399,14 +402,14 @@ export function AsistentPanel({
   };
   toggleVoiceRef.current = toggleVoice;
 
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const current = MODES.find((m) => m.mode === mode)!;
 
   // Stays mounted while closed, so the wake word keeps working.
   return (
     <aside
       data-testid="assistant-panel"
-      aria-label={t('Sarthi se baat', 'सारथी से बात')}
+      aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
       className={`fixed inset-y-0 right-0 z-40 w-80 flex-col border-l border-slate-200 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
         open ? 'flex' : 'hidden'
       }`}
@@ -418,19 +421,19 @@ export function AsistentPanel({
             {aiProvider === 'gemini'
               ? 'Gemini AI'
               : localMode
-                ? t('Bina internet', 'बिना इंटरनेट')
-                : t('Isi computer par', 'इसी कंप्यूटर पर')}
+                ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
+                : t('Isi computer par', 'इसी कंप्यूटर पर', 'On this computer')}
           </span>
           <Button
             className="px-3"
             data-sarthi-id="assistant.close"
-            aria-label={t('Sarthi band karo', 'सारथी बंद करो')}
+            aria-label={t('Sarthi band karo', 'सारथी बंद करो', 'Close Sarthi')}
             onClick={onClose}
           >
             <FiX aria-hidden="true" />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('Sarthi kaise kaam kare', 'सारथी कैसे काम करे')}>
+        <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('Sarthi kaise kaam kare', 'सारथी कैसे काम करे', 'How Sarthi works')}>
           {MODES.map((m) => (
             <Button
               key={m.mode}
@@ -445,13 +448,13 @@ export function AsistentPanel({
             </Button>
           ))}
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{t(current.text, current.hi)}</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t(current.text, current.hi, current.en)}</p>
         {takeoverTriggered && (
           <div data-agent-id="takeover-indicator">
             <Notice kind="warning">
-              <span className="mr-3">{t('Aapne khud control le liya hai.', 'आपने खुद कंट्रोल ले लिया है।')}</span>
+              <span className="mr-3">{t('Aapne khud control le liya hai.', 'आपने खुद कंट्रोल ले लिया है।', 'You took back control.')}</span>
               <Button data-sarthi-id="assistant.resume" onClick={() => void onResetTakeover()}>
-                {t('Sarthi phir se chalu karo', 'सारथी फिर से चालू करो')}
+                {t('Sarthi phir se chalu karo', 'सारथी फिर से चालू करो', 'Resume Sarthi')}
               </Button>
             </Notice>
           </div>
@@ -469,25 +472,26 @@ export function AsistentPanel({
             onClick={() => void toggleVoice()}
           >
             {listening ? <FiMicOff aria-hidden="true" /> : <FiMic aria-hidden="true" />}
-            {listening ? t('Bas, sun liya', 'बस, सुन लिया') : t('Bolkar batao', 'बोलकर बताओ')}
+            {listening ? t('Bas, sun liya', 'बस, सुन लिया', 'Stop listening') : t('Bolkar batao', 'बोलकर बताओ', 'Speak')}
           </Button>
           <select
-            aria-label={t('Kis bhasha mein bolenge', 'किस भाषा में बोलेंगे')}
+            aria-label={t('Kis bhasha mein bolenge', 'किस भाषा में बोलेंगे', 'Speech recognition language')}
             data-sarthi-id="assistant.voice_lang"
             value={voiceLang}
             onChange={(e) => setVoiceLang(e.target.value as 'auto' | 'en' | 'hi')}
             className="min-h-[44px] w-28 rounded-lg border border-slate-300 bg-white px-2 text-base dark:border-slate-600 dark:bg-slate-800"
           >
-            <option value="auto">{t('Koi bhi', 'कोई भी')}</option>
+            <option value="auto">{t('Koi bhi', 'कोई भी', 'Auto')}</option>
             <option value="hi">हिन्दी</option>
-            <option value="en">Hinglish</option>
+            <option value="en">{t('Hinglish', 'Hinglish', 'English')}</option>
           </select>
         </div>
         {micError && (
           <Notice kind="error">
             {t(
               'Mic nahi chala. Mic laga hai aur ijazat di hai, yeh dekh lein. Aap neeche likh bhi sakte hain.',
-              'माइक नहीं चला। माइक लगा है और इजाज़त दी है, यह देख लें। आप नीचे लिख भी सकते हैं।'
+              'माइक नहीं चला। माइक लगा है और इजाज़त दी है, यह देख लें। आप नीचे लिख भी सकते हैं।',
+              'Could not start the microphone. Check that it is connected and permitted, or type below.'
             )}
           </Notice>
         )}
@@ -498,7 +502,7 @@ export function AsistentPanel({
           aria-expanded={showCheatSheet}
           onClick={() => setShowCheatSheet((v) => !v)}
         >
-          {t('Kya bol sakte hain?', 'क्या बोल सकते हैं?')}
+          {t('Kya bol sakte hain?', 'क्या बोल सकते हैं?', 'What can I say?')}
         </Button>
       </div>
 
@@ -522,7 +526,7 @@ export function AsistentPanel({
             </div>
           ))}
           <Button className="w-full" onClick={() => setShowCheatSheet(false)}>
-            {t('List band karo', 'लिस्ट बंद करो')}
+            {t('List band karo', 'लिस्ट बंद करो', 'Close list')}
           </Button>
         </div>
       )}
@@ -532,7 +536,8 @@ export function AsistentPanel({
           <p>
             {t(
               'Namaste! Boliye ya likhiye, jaise "billing kholo" ya "sabse zyada kya bika".',
-              'नमस्ते! बोलिए या लिखिए, जैसे "billing kholo" या "sabse zyada kya bika"।'
+              'नमस्ते! बोलिए या लिखिए, जैसे "billing kholo" या "sabse zyada kya bika"।',
+              'Hello! Speak or type a command, such as "open billing" or "what sold the most".'
             )}
           </p>
         )}
@@ -543,7 +548,7 @@ export function AsistentPanel({
               msg.sender === 'user' ? 'ml-6 bg-brand-600 text-white' : 'mr-4 bg-slate-100 dark:bg-slate-800'
             }`}
           >
-            <span className="sr-only">{msg.sender === 'user' ? t('Aap: ', 'आप: ') : 'Sarthi: '}</span>
+            <span className="sr-only">{msg.sender === 'user' ? t('Aap: ', 'आप: ', 'You: ') : 'Sarthi: '}</span>
             {msg.text}
           </p>
         ))}
@@ -556,8 +561,8 @@ export function AsistentPanel({
             type="text"
             data-agent-id="asistent-chat-input"
             data-sarthi-id="assistant.input"
-            aria-label={t('Sarthi ko likhein', 'सारथी को लिखें')}
-            placeholder={t('Yahan likhein', 'यहाँ लिखें')}
+            aria-label={t('Sarthi ko likhein', 'सारथी को लिखें', 'Message Sarthi')}
+            placeholder={t('Yahan likhein', 'यहाँ लिखें', 'Type here')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="min-h-[44px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-600 dark:bg-slate-800"
@@ -568,14 +573,14 @@ export function AsistentPanel({
             className="px-3"
             data-agent-id="asistent-send-btn"
             data-sarthi-id="assistant.send"
-            aria-label={t('Bhejo', 'भेजो')}
+            aria-label={t('Bhejo', 'भेजो', 'Send')}
             disabled={busy || !input.trim()}
           >
             <FiSend aria-hidden="true" />
           </Button>
         </form>
         <div className="flex items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-400">
-          <span>{t('Rokne ke liye Esc do baar', 'रोकने के लिए Esc दो बार')}</span>
+          <span>{t('Rokne ke liye Esc do baar', 'रोकने के लिए Esc दो बार', 'Press Esc twice to stop')}</span>
           {messages.length > 0 && (
             <button
               type="button"
@@ -584,7 +589,7 @@ export function AsistentPanel({
               onClick={onClearChat}
               className="min-h-[44px] px-2 underline"
             >
-              {t('Baatein mitao', 'बातें मिटाओ')}
+              {t('Baatein mitao', 'बातें मिटाओ', 'Clear chat')}
             </button>
           )}
         </div>

@@ -33,22 +33,22 @@ export const dateOnly = (isoDate: string, lang: UILanguage): string =>
     year: 'numeric',
   });
 
-const KNOWN_ERRORS: Array<[RegExp, string, string]> = [
-  [/network error|timeout/i, 'App ka engine jawab nahi de raha. Thodi der mein phir koshish karein.', 'ऐप का इंजन जवाब नहीं दे रहा। थोड़ी देर में फिर कोशिश करें।'],
-  [/from this supplier is already saved/i, 'Is supplier ka yeh bill number pehle se save hai.', 'इस सप्लायर का यह बिल नंबर पहले से सेव है।'],
-  [/product with this name already/i, 'Is naam ka maal pehle se hai.', 'इस नाम का माल पहले से है।'],
-  [/supplier with this name already/i, 'Is naam ka supplier pehle se hai.', 'इस नाम का सप्लायर पहले से है।'],
-  [/already uses this barcode/i, 'Yeh barcode kisi aur maal par laga hai.', 'यह बारकोड किसी और माल पर लगा है।'],
-  [/more than MRP/i, 'Bechne ka daam MRP se zyada nahi ho sakta.', 'बेचने का दाम MRP से ज़्यादा नहीं हो सकता।'],
-  [/no product name column/i, 'Is file mein maal ke naam wala column nahi mila.', 'इस फ़ाइल में माल के नाम वाला कॉलम नहीं मिला।'],
-  [/active purchase not found/i, 'Yeh kharid pehle hi cancel ho chuki hai.', 'यह खरीद पहले ही कैंसिल हो चुकी है।'],
-  [/product not found/i, 'Yeh maal ab list mein nahi hai.', 'यह माल अब लिस्ट में नहीं है।'],
-  [/owner permission/i, 'Yeh kaam sirf malik kar sakte hain.', 'यह काम सिर्फ़ मालिक कर सकते हैं।'],
+const KNOWN_ERRORS: Array<[RegExp, string, string, string]> = [
+  [/network error|timeout/i, 'App ka engine jawab nahi de raha. Thodi der mein phir koshish karein.', 'ऐप का इंजन जवाब नहीं दे रहा। थोड़ी देर में फिर कोशिश करें।', 'The app engine is not responding. Please try again in a moment.'],
+  [/from this supplier is already saved/i, 'Is supplier ka yeh bill number pehle se save hai.', 'इस सप्लायर का यह बिल नंबर पहले से सेव है।', 'This bill number from this supplier is already saved.'],
+  [/product with this name already/i, 'Is naam ka maal pehle se hai.', 'इस नाम का माल पहले से है।', 'An item with this name already exists.'],
+  [/supplier with this name already/i, 'Is naam ka supplier pehle se hai.', 'इस नाम का सप्लायर पहले से है।', 'A supplier with this name already exists.'],
+  [/already uses this barcode/i, 'Yeh barcode kisi aur maal par laga hai.', 'यह बारकोड किसी और माल पर लगा है।', 'Another item already uses this barcode.'],
+  [/more than MRP/i, 'Bechne ka daam MRP se zyada nahi ho sakta.', 'बेचने का दाम MRP से ज़्यादा नहीं हो सकता।', 'Selling price cannot exceed MRP.'],
+  [/no product name column/i, 'Is file mein maal ke naam wala column nahi mila.', 'इस फ़ाइल में माल के नाम वाला कॉलम नहीं मिला।', 'No product name column was found in this file.'],
+  [/active purchase not found/i, 'Yeh kharid pehle hi cancel ho chuki hai.', 'यह खरीद पहले ही कैंसिल हो चुकी है।', 'This purchase has already been cancelled.'],
+  [/product not found/i, 'Yeh maal ab list mein nahi hai.', 'यह माल अब लिस्ट में नहीं है।', 'This item is no longer in inventory.'],
+  [/owner permission/i, 'Yeh kaam sirf malik kar sakte hain.', 'यह काम सिर्फ़ मालिक कर सकते हैं।', 'Only the owner can do this.'],
 ];
 
 /** Server errors are English; say the usual ones in the shopkeeper's language. */
 export function errorText(error: unknown, lang: UILanguage): string {
   const raw = error instanceof Error ? error.message : String(error);
   const known = KNOWN_ERRORS.find(([pattern]) => pattern.test(raw));
-  return known ? pick(lang, known[1], known[2]) : sanitizeUiError(raw, lang);
+  return known ? pick(lang, known[1], known[2], known[3]) : sanitizeUiError(raw, lang);
 }

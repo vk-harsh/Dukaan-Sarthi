@@ -44,7 +44,7 @@ export function HisaabScreen(props: HisaabScreenProps) {
       {advanced ? (
         <>
           <Button data-sarthi-id="hisaab.back" onClick={() => onAdvancedChange(false)}>
-            ← {pick(uiLang, 'Hisaab par wapas', 'हिसाब पर वापस')}
+            ← {pick(uiLang, 'Hisaab par wapas', 'हिसाब पर वापस', 'Back to reports')}
           </Button>
           <AdvancedAnalysis
             analysis={props.analysis}
@@ -115,7 +115,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-2" role="group" aria-label={pick(uiLang, 'Kitne din ka hisaab', 'कितने दिन का हिसाब')}>
+        <div className="flex gap-2" role="group" aria-label={pick(uiLang, 'Kitne din ka hisaab', 'कितने दिन का हिसाब', 'Report period')}>
           {PERIODS.map((n) => (
             <Button
               key={n}
@@ -124,25 +124,25 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
               tone={days === n ? 'primary' : 'secondary'}
               onClick={() => setDays(n)}
             >
-              {pick(uiLang, `${n} din`, `${n} दिन`)}
+              {pick(uiLang, `${n} din`, `${n} दिन`, `${n} days`)}
             </Button>
           ))}
         </div>
         <Button data-sarthi-id="hisaab.numbers" aria-pressed={numbers} onClick={() => setNumbers(!numbers)}>
-          {numbers ? pick(uiLang, 'Number chhupao', 'नंबर छुपाओ') : pick(uiLang, 'Number dikhao', 'नंबर दिखाओ')}
+          {numbers ? pick(uiLang, 'Number chhupao', 'नंबर छुपाओ', 'Hide numbers') : pick(uiLang, 'Number dikhao', 'नंबर दिखाओ', 'Show numbers')}
         </Button>
         <Button data-sarthi-id="hisaab.more" className="ml-auto" onClick={() => onAdvancedChange(true)}>
-          {pick(uiLang, 'Aur jaankari', 'और जानकारी')}
+          {pick(uiLang, 'Aur jaankari', 'और जानकारी', 'More analysis')}
         </Button>
       </div>
 
       {error && (
         <Notice kind="error">
-          <span className="mr-3">{pick(uiLang, 'Hisaab nahi khul paaya.', 'हिसाब नहीं खुल पाया।')} {error}</span>
-          <Button onClick={() => setAttempt(attempt + 1)}>{pick(uiLang, 'Dobara koshish', 'दोबारा कोशिश')}</Button>
+          <span className="mr-3">{pick(uiLang, 'Hisaab nahi khul paaya.', 'हिसाब नहीं खुल पाया।', 'Could not load reports.')} {error}</span>
+          <Button onClick={() => setAttempt(attempt + 1)}>{pick(uiLang, 'Dobara koshish', 'दोबारा कोशिश', 'Try again')}</Button>
         </Notice>
       )}
-      {!data && loading && <p className="text-base">{pick(uiLang, 'Hisaab ban raha hai…', 'हिसाब बन रहा है…')}</p>}
+      {!data && loading && <p className="text-base">{pick(uiLang, 'Hisaab ban raha hai…', 'हिसाब बन रहा है…', 'Preparing report…')}</p>}
 
       {data && (
         <div className={`space-y-4 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
@@ -154,7 +154,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
               <Empty
                 action={
                   <Button tone="primary" data-sarthi-id="hisaab.first_bill" onClick={() => onOpen({ screen: 'bill' })}>
-                    {pick(uiLang, 'Naya bill banao', 'नया बिल बनाओ')}
+                    {pick(uiLang, 'Naya bill banao', 'नया बिल बनाओ', 'New Bill')}
                   </Button>
                 }
               >
@@ -162,9 +162,10 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                   ? pick(
                       uiLang,
                       `Pichhle ${data.by_day.length} din mein koi bill nahi hai. Bill banate hi yahan hisaab dikhega.`,
-                      `पिछले ${data.by_day.length} दिन में कोई बिल नहीं है। बिल बनाते ही यहाँ हिसाब दिखेगा।`
+                      `पिछले ${data.by_day.length} दिन में कोई बिल नहीं है। बिल बनाते ही यहाँ हिसाब दिखेगा।`,
+                      `No bills in the last ${data.by_day.length} days. Reports will appear after your first bill.`
                     )
-                  : pick(uiLang, 'Is dauraan jo bika, sab wapas aa gaya.', 'इस दौरान जो बिका, सब वापस आ गया।')}
+                  : pick(uiLang, 'Is dauraan jo bika, sab wapas aa gaya.', 'इस दौरान जो बिका, सब वापस आ गया।', 'Everything sold in this period was returned.')}
               </Empty>
             </Card>
           ) : (
@@ -174,7 +175,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                 title={salesTitle(uiLang, data)}
                 action={
                   <Button data-sarthi-id="hisaab.sales.action" onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
-                    {pick(uiLang, 'Aage ke liye maal dekho', 'आगे के लिए माल देखो')}
+                    {pick(uiLang, 'Aage ke liye maal dekho', 'आगे के लिए माल देखो', 'Check stock ahead')}
                   </Button>
                 }
               >
@@ -188,7 +189,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                 title={hourTitle(uiLang, data.by_hour, data.bills)}
                 action={
                   <Button data-sarthi-id="hisaab.hours.action" onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
-                    {pick(uiLang, 'Khaali samay mein maal gino', 'खाली समय में माल गिनो')}
+                    {pick(uiLang, 'Khaali samay mein maal gino', 'खाली समय में माल गिनो', 'Count stock during quiet hours')}
                   </Button>
                 }
               >
@@ -202,7 +203,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                     title={productTitle(uiLang, data.top_products, data.total)}
                     action={
                       <Button data-sarthi-id="hisaab.products.action" onClick={() => void openTopStock()}>
-                        {pick(uiLang, 'Inka stock dekho', 'इनका स्टॉक देखो')}
+                        {pick(uiLang, 'Inka stock dekho', 'इनका स्टॉक देखो', 'View their stock')}
                       </Button>
                     }
                   >
@@ -219,7 +220,7 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
                           data-sarthi-id="hisaab.categories.action"
                           onClick={() => onOpen({ screen: 'maal', maal: { tab: 'purchase' } })}
                         >
-                          {pick(uiLang, 'Maal mangao', 'माल मँगाओ')}
+                          {pick(uiLang, 'Maal mangao', 'माल मँगाओ', 'Order stock')}
                         </Button>
                       ) : undefined
                     }
@@ -245,33 +246,34 @@ function Totals({ data, owner, uiLang, onAddCost }: { data: Hisaab; owner: boole
     <Card>
       <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
         <div>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, `Pichhle ${n} din ki bikri`, `पिछले ${n} दिन की बिक्री`)}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, `Pichhle ${n} din ki bikri`, `पिछले ${n} दिन की बिक्री`, `Sales (last ${n} days)`)}</p>
           <p className="text-5xl font-bold" data-testid="hisaab-total">
             {rupees(data.total)}
           </p>
         </div>
         <div>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Bill', 'बिल')}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Bill', 'बिल', 'Bills')}</p>
           <p className="text-xl font-semibold">{data.bills.toLocaleString('en-IN')}</p>
         </div>
         {owner && data.bills > 0 && (
           <div data-testid="hisaab-profit">
-            <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Munafa', 'मुनाफ़ा')}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Munafa', 'मुनाफ़ा', 'Profit')}</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-xl font-semibold">{rupees(data.profit)}</p>
               {covered < 100 && (
                 <>
                   <p className="text-base text-slate-700 dark:text-slate-300">
                     {data.profit == null
-                      ? pick(uiLang, 'Kharid ka daam likha nahi hai, isliye pata nahi.', 'ख़रीद का दाम लिखा नहीं है, इसलिए पता नहीं।')
+                      ? pick(uiLang, 'Kharid ka daam likha nahi hai, isliye pata nahi.', 'ख़रीद का दाम लिखा नहीं है, इसलिए पता नहीं।', 'Unknown because purchase costs are missing.')
                       : pick(
                           uiLang,
                           `Sirf ${Math.floor(covered)}% bikri ka; baaki maal ka kharid daam likha nahi hai.`,
-                          `सिर्फ़ ${Math.floor(covered)}% बिक्री का; बाकी माल का ख़रीद दाम लिखा नहीं है।`
+                          `सिर्फ़ ${Math.floor(covered)}% बिक्री का; बाकी माल का ख़रीद दाम लिखा नहीं है।`,
+                          `Covers only ${Math.floor(covered)}% of sales; purchase costs are missing for the rest.`
                         )}
                   </p>
                   <Button data-sarthi-id="hisaab.add_cost" onClick={onAddCost}>
-                    {pick(uiLang, 'Kharid daam likho', 'ख़रीद दाम लिखो')}
+                    {pick(uiLang, 'Kharid daam likho', 'ख़रीद दाम लिखो', 'Add purchase cost')}
                   </Button>
                 </>
               )}
@@ -297,7 +299,7 @@ function ForecastNote({
   if (failed) {
     return (
       <p className="mt-2 text-base" data-testid="forecast-missing">
-        {pick(uiLang, 'Aage ka andaza abhi nahi mil paaya. Baaki hisaab sahi hai.', 'आगे का अंदाज़ा अभी नहीं मिल पाया। बाकी हिसाब सही है।')}
+        {pick(uiLang, 'Aage ka andaza abhi nahi mil paaya. Baaki hisaab sahi hai.', 'आगे का अंदाज़ा अभी नहीं मिल पाया। बाकी हिसाब सही है।', 'Sales forecast is unavailable right now. The rest of your report is up to date.')}
       </p>
     );
   }
@@ -309,28 +311,29 @@ function ForecastNote({
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="w-6 border-t-2 border-brand-600 dark:border-brand-500" />
-            {pick(uiLang, 'Asli bikri', 'असली बिक्री')}
+            {pick(uiLang, 'Asli bikri', 'असली बिक्री', 'Actual sales')}
           </span>
           {forecast.days[0]?.business_date === today && (
             <span className="inline-flex items-center gap-2">
               <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-brand-600 dark:bg-brand-500" />
-              {pick(uiLang, 'Aaj ab tak', 'आज अब तक')}
+              {pick(uiLang, 'Aaj ab tak', 'आज अब तक', 'Today so far')}
             </span>
           )}
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="w-6 border-t-2 border-dashed border-brand-600 dark:border-brand-500" />
-            {pick(uiLang, 'Andaza', 'अंदाज़ा')}
+            {pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')}
           </span>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="h-4 w-6 bg-brand-600/20 dark:bg-brand-500/25" />
-            {pick(uiLang, 'Itne ke beech reh sakti hai', 'इतने के बीच रह सकती है')}
+            {pick(uiLang, 'Itne ke beech reh sakti hai', 'इतने के बीच रह सकती है', 'Expected range')}
           </span>
           {forecast.low_confidence && (
             <span>
               {pick(
                 uiLang,
                 `Sirf ${forecast.basis_days} din ke bill hain, isliye andaza kaccha hai.`,
-                `सिर्फ़ ${forecast.basis_days} दिन के बिल हैं, इसलिए अंदाज़ा कच्चा है।`
+                `सिर्फ़ ${forecast.basis_days} दिन के बिल हैं, इसलिए अंदाज़ा कच्चा है।`,
+                `Only ${forecast.basis_days} days of bills so far, so this forecast is rough.`
               )}
             </span>
           )}
@@ -345,11 +348,11 @@ function DayNumbers({ data, forecast, uiLang }: { data: Hisaab; forecast: SalesF
     ...daysSinceOpening(data).map((d) => ({ date: d.business_date, text: rupees(d.total) })),
     ...(forecast?.days ?? []).map((d) => ({
       date: d.business_date,
-      text: `${pick(uiLang, 'Andaza', 'अंदाज़ा')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
+      text: `${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
     })),
   ].reverse();
   return (
-    <div className="mt-3 max-h-64 overflow-y-auto" tabIndex={0} role="region" aria-label={pick(uiLang, 'Har din ki bikri', 'हर दिन की बिक्री')}>
+    <div className="mt-3 max-h-64 overflow-y-auto" tabIndex={0} role="region" aria-label={pick(uiLang, 'Har din ki bikri', 'हर दिन की बिक्री', 'Daily sales table')}>
       <table className="w-full text-base">
         <tbody>
           {rows.map((r) => (
@@ -389,7 +392,7 @@ function Bars({ rows, uiLang }: { rows: Array<{ name: string; total: number }>; 
       ))}
       {rest.length > 0 && (
         <li className="flex justify-between gap-3 text-base text-slate-600 dark:text-slate-400">
-          <span>{pick(uiLang, `Baaki ${rest.length}`, `बाकी ${rest.length}`)}</span>
+          <span>{pick(uiLang, `Baaki ${rest.length}`, `बाकी ${rest.length}`, `Other (${rest.length})`)}</span>
           <span className="tabular-nums">{rupees(Math.round(100 * rest.reduce((sum, r) => sum + r.total, 0)) / 100)}</span>
         </li>
       )}
@@ -406,11 +409,11 @@ function PaymentMix({
   const hasUdhaar = data.by_payment.some((p) => p.name === 'udhaar');
   const action: ReactNode = hasUdhaar ? (
     <Button data-sarthi-id="hisaab.payments.action" onClick={() => onOpen({ screen: 'khata' })}>
-      {pick(uiLang, 'Udhaar wapas maango', 'उधार वापस माँगो')}
+      {pick(uiLang, 'Udhaar wapas maango', 'उधार वापस माँगो', 'Follow up on dues')}
     </Button>
   ) : (
     <Button data-sarthi-id="hisaab.payments.action" onClick={onOpenDaybook}>
-      {pick(uiLang, 'Aaj ka galla dekho', 'आज का गल्ला देखो')}
+      {pick(uiLang, 'Aaj ka galla dekho', 'आज का गल्ला देखो', 'Open daybook')}
     </Button>
   );
   return (

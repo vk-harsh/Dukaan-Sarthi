@@ -25,7 +25,7 @@ export function StockRow({ item, uiLang, roughAdvice, selected, onSelect, onOpen
   const details = (
     <span className="block text-sm text-slate-600 dark:text-slate-400">
       {item.category && `${item.category} · `}
-      {item.unit_price > 0 ? rupees(item.unit_price) : pick(uiLang, 'Daam nahi likha', 'दाम नहीं लिखा')}
+      {item.unit_price > 0 ? rupees(item.unit_price) : pick(uiLang, 'Daam nahi likha', 'दाम नहीं लिखा', 'Price not set')}
     </span>
   );
 
@@ -37,7 +37,7 @@ export function StockRow({ item, uiLang, roughAdvice, selected, onSelect, onOpen
             <input
               type="checkbox"
               data-sarthi-id="maal.stock.select"
-              aria-label={pick(uiLang, `${item.product_name} order list mein`, `${item.product_name} ऑर्डर लिस्ट में`)}
+              aria-label={pick(uiLang, `${item.product_name} order list mein`, `${item.product_name} ऑर्डर लिस्ट में`, `Select ${item.product_name} for order list`)}
               checked={selected}
               onChange={() => onSelect(item.id)}
               className="h-6 w-6"

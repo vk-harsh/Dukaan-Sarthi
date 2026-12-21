@@ -7,17 +7,17 @@ import { Dialog } from './Dialog';
 export function PrintDialog({ html, uiLang, onClose }: { html: string; uiLang: UILanguage; onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   return (
-    <div data-sarthi-id="btn.print_bill"><Dialog wide title={pick(uiLang, 'Bill print karein', 'बिल प्रिंट करें')} onClose={onClose}>
+    <div data-sarthi-id="btn.print_bill"><Dialog wide title={pick(uiLang, 'Bill print karein', 'बिल प्रिंट करें', 'Print bill')} onClose={onClose}>
       <div className="mb-3 flex flex-wrap gap-2">
         <Button
           tone="primary"
           data-sarthi-id="billing.print_now"
           onClick={() => frame.current?.contentWindow?.print()}
         >
-          <FiPrinter aria-hidden /> {pick(uiLang, 'Print karein', 'प्रिंट करें')}
+          <FiPrinter aria-hidden /> {pick(uiLang, 'Print karein', 'प्रिंट करें', 'Print')}
         </Button>
         <Button data-sarthi-id="billing.print_close" onClick={onClose}>
-          {pick(uiLang, 'Close', 'बंद करें')}
+          {pick(uiLang, 'Close', 'बंद करें', 'Close')}
         </Button>
       </div>
       <iframe

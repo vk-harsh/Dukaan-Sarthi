@@ -42,8 +42,8 @@ export function localeFor(lang: UILanguage): string {
 }
 
 /** Pick one UI language at a time. Never show two languages together. */
-export const pick = (lang: UILanguage, hinglish: string, hi: string, en?: string): string =>
-  lang === 'hi' ? hi : lang === 'en' ? (en ?? hinglish) : hinglish;
+export const pick = (lang: UILanguage, hinglish: string, hi: string, en: string): string =>
+  lang === 'hi' ? hi : lang === 'en' ? en : hinglish;
 
 interface UIMessages {
   tourSteps: { title: string; body: string }[];

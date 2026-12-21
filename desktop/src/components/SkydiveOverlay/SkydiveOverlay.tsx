@@ -25,7 +25,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
   onCancel,
   onGuide,
 }) => {
-  const t=(a:string,b:string)=>pick(uiLang,a,b);
+  const t = (a: string, b: string, c: string) => pick(uiLang, a, b, c);
   useEffect(() => {
     if (!approvalRequest) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -121,7 +121,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
                 onClick={() => onDismissSpotlight(s.id)}
                 className="text-base text-surface-400 hover:text-surface-200"
               >
-                {t('Hatayein','हटाएँ')}
+                {t('Hatayein','हटाएँ','Dismiss')}
               </button>
             </div>
             <p className="mt-1 text-base text-surface-200">{s.instruction}</p>
@@ -132,7 +132,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
       {/* Takeover Kill-Switch Toast */}
       {takeoverEvent && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-red-500/60 bg-red-950/90 px-5 py-2 text-base font-semibold text-red-200 shadow-2xl">
-          {t('Sarthi ruk gaya','सारथी रुक गया')}
+          {t('Sarthi ruk gaya','सारथी रुक गया','Sarthi stopped')}
         </div>
       )}
 
@@ -142,7 +142,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="badge-warning uppercase">{approvalRequest.riskLevel} risk</span>
-              <span className="text-sm font-semibold text-surface-100">{t('Manzoori chahiye','मंज़ूरी चाहिए')}</span>
+              <span className="text-sm font-semibold text-surface-100">{t('Manzoori chahiye','मंज़ूरी चाहिए','Approval required')}</span>
             </div>
             <p className="mt-1 text-base text-surface-300">{approvalRequest.actionSummary}</p>
           </div>
@@ -154,7 +154,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
               onClick={onApprove}
               className="btn-primary py-2 px-4 text-base"
             >
-              {t('Haan (Enter)','हाँ (Enter)')}
+              {t('Haan (Enter)','हाँ (Enter)','Approve (Enter)')}
             </button>
             <button
               type="button" style={{minHeight:44}}
@@ -162,7 +162,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
               onClick={onCancel}
               className="btn-danger py-2 px-4 text-base"
             >
-              {t('Rokein','रोकें')}
+              {t('Rokein','रोकें','Cancel')}
             </button>
             <button
               type="button" style={{minHeight:44}}
@@ -170,7 +170,7 @@ export const SkydiveOverlay: React.FC<SkydiveOverlayProps> = ({
               onClick={onGuide}
               className="btn-secondary py-2 px-4 text-base"
             >
-              {t('Sirf dikhayein (Esc)','सिर्फ़ दिखाएँ (Esc)')}
+              {t('Sirf dikhayein (Esc)','सिर्फ़ दिखाएँ (Esc)','Guide only (Esc)')}
             </button>
           </div>
         </div>

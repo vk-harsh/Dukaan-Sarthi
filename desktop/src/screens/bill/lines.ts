@@ -98,10 +98,10 @@ function imeiLooksWrong(serial: string): boolean {
 
 /** Why this line cannot be saved yet, or null. */
 export function lineProblem(line: CartLine, lines: CartLine[], gstInclusive: boolean, lang: UILanguage): string | null {
-  if (num(line.quantity) <= 0) return pick(lang, 'Kitna dena hai, likhein.', 'कितना देना है, लिखें।');
-  if (num(line.rate) <= 0) return pick(lang, 'Rate bharein.', 'रेट भरें।');
+  if (num(line.quantity) <= 0) return pick(lang, 'Kitna dena hai, likhein.', 'कितना देना है, लिखें।', 'Enter a quantity.');
+  if (num(line.rate) <= 0) return pick(lang, 'Rate bharein.', 'रेट भरें।', 'Enter a price.');
   if (line.mrp !== null && num(line.rate) > line.mrp) {
-    return pick(lang, `Rate MRP ${rupees(line.mrp)} se zyada hai.`, `रेट MRP ${rupees(line.mrp)} से ज़्यादा है।`);
+    return pick(lang, `Rate MRP ${rupees(line.mrp)} se zyada hai.`, `रेट MRP ${rupees(line.mrp)} से ज़्यादा है।`, `Price exceeds MRP ${rupees(line.mrp)}.`);
   }
   // MRP includes all taxes. The server refuses the same thing.
   const withGst = num(line.rate) * (1 - num(line.discount) / 100) * (1 + line.gst_rate / 100);
@@ -109,13 +109,14 @@ export function lineProblem(line: CartLine, lines: CartLine[], gstInclusive: boo
     return pick(
       lang,
       `GST jodkar ${rupees(withGst)} hota hai, MRP ${rupees(line.mrp)} se zyada.`,
-      `GST जोड़कर ${rupees(withGst)} होता है, MRP ${rupees(line.mrp)} से ज़्यादा।`
+      `GST जोड़कर ${rupees(withGst)} होता है, MRP ${rupees(line.mrp)} से ज़्यादा।`,
+      `With GST this is ${rupees(withGst)}, above MRP ${rupees(line.mrp)}.`
     );
   }
-  if (num(line.discount) > 100) return pick(lang, 'Chhoot 100% se zyada hai.', 'छूट 100% से ज़्यादा है।');
+  if (num(line.discount) > 100) return pick(lang, 'Chhoot 100% se zyada hai.', 'छूट 100% से ज़्यादा है।', 'Discount cannot exceed 100%.');
   const serial = serialOf(line);
   if (serial && lines.some((l) => l.id !== line.id && serialOf(l) === serial)) {
-    return pick(lang, 'Yeh IMEI isi bill mein do baar hai.', 'यह IMEI इसी बिल में दो बार है।');
+    return pick(lang, 'Yeh IMEI isi bill mein do baar hai.', 'यह IMEI इसी बिल में दो बार है।', 'This IMEI appears twice on this bill.');
   }
   return null;
 }
@@ -125,19 +126,20 @@ export function lineWarnings(line: CartLine, lang: UILanguage): string[] {
   const out: string[] = [];
   const serial = serialOf(line);
   if (imeiLooksWrong(serial)) {
-    out.push(pick(lang, 'IMEI sahi nahi lag raha. Ek baar milaayein.', 'IMEI सही नहीं लग रहा। एक बार मिलाएँ।'));
+    out.push(pick(lang, 'IMEI sahi nahi lag raha. Ek baar milaayein.', 'IMEI सही नहीं लग रहा। एक बार मिलाएँ।', 'IMEI looks invalid. Please double-check.'));
   }
   if (serial && num(line.quantity) > 1) {
     out.push(
       pick(
         lang,
         'Ek IMEI ek hi piece ka hota hai. Doosra piece alag se jodein.',
-        'एक IMEI एक ही पीस का होता है। दूसरा पीस अलग से जोड़ें।'
+        'एक IMEI एक ही पीस का होता है। दूसरा पीस अलग से जोड़ें।',
+        'One IMEI belongs to one unit. Add the second unit separately.'
       )
     );
   }
   if (line.stock !== null && num(line.quantity) > line.stock) {
-    out.push(pick(lang, `Stock mein ${line.stock} hi likha hai.`, `स्टॉक में ${line.stock} ही लिखा है।`));
+    out.push(pick(lang, `Stock mein ${line.stock} hi likha hai.`, `स्टॉक में ${line.stock} ही लिखा है।`, `Only ${line.stock} recorded in stock.`));
   }
   return out;
 }

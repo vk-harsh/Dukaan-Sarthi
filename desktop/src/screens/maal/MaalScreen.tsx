@@ -7,9 +7,9 @@ import { StockTab } from './StockTab';
 import { SuppliersTab } from './SuppliersTab';
 
 const TABS = [
-  { id: 'stock', hinglish: 'Stock', hi: 'स्टॉक' },
-  { id: 'purchase', hinglish: 'Maal aaya', hi: 'माल आया' },
-  { id: 'suppliers', hinglish: 'Supplier', hi: 'सप्लायर' },
+  { id: 'stock', hinglish: 'Stock', hi: 'स्टॉक', en: 'Stock' },
+  { id: 'purchase', hinglish: 'Maal aaya', hi: 'माल आया', en: 'Record Purchase' },
+  { id: 'suppliers', hinglish: 'Supplier', hi: 'सप्लायर', en: 'Suppliers' },
 ] as const;
 
 /** Products, stock, purchases and suppliers. `focus` opens a tab with some products already chosen. */
@@ -29,7 +29,7 @@ export function MaalScreen({ role, uiLang, focus }: { role: 'owner' | 'staff'; u
   const focusKey = open.product_ids?.join() ?? '';
   return (
     <div data-sarthi-id="maal.screen" className="space-y-4">
-      <nav aria-label={pick(uiLang, 'Maal ke hisse', 'माल के हिस्से')} className="flex gap-2">
+      <nav aria-label={pick(uiLang, 'Maal ke hisse', 'माल के हिस्से', 'Inventory sections')} className="flex flex-wrap gap-2">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -43,7 +43,7 @@ export function MaalScreen({ role, uiLang, focus }: { role: 'owner' | 'staff'; u
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'
             }`}
           >
-            {pick(uiLang, item.hinglish, item.hi)}
+            {pick(uiLang, item.hinglish, item.hi, item.en)}
           </button>
         ))}
       </nav>

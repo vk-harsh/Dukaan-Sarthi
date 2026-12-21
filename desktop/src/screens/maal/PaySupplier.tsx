@@ -14,7 +14,7 @@ interface Props {
 
 /** Records money already given to a supplier. It does not transfer anything. */
 export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const [key] = useState(() => newKey('pay'));
   const [amount, setAmount] = useState(supplier.balance_due > 0 ? String(supplier.balance_due) : '');
@@ -28,7 +28,7 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isPositive(value)) return setError(t('Kitna diya, likhiye.', 'कितना दिया, लिखिए।'));
+    if (!isPositive(value)) return setError(t('Kitna diya, likhiye.', 'कितना दिया, लिखिए।', 'Enter the amount paid.'));
     setSaving(true);
     setError('');
     try {
@@ -39,7 +39,7 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
         confirmed: true,
         idempotency_key: key,
       });
-      onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`));
+      onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`, `Recorded ${rupees(value)} paid to ${supplier.name}.`));
     } catch (err) {
       setError(errorText(err, uiLang));
       setSaving(false);
@@ -50,7 +50,7 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
     <form onSubmit={save} noValidate className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
       <div className="flex flex-wrap items-end gap-3">
         <Input
-          label={t('Kitna diya (₹)', 'कितना दिया (₹)')}
+          label={t('Kitna diya (₹)', 'कितना दिया (₹)', 'Amount paid (₹)')}
           className="w-40"
           autoFocus
           inputMode="decimal"
@@ -60,7 +60,7 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
           onChange={(e) => setAmount(e.target.value)}
         />
         <Select
-          label={t('Kaise diya', 'कैसे दिया')}
+          label={t('Kaise diya', 'कैसे दिया', 'Payment method')}
           className="w-32"
           data-sarthi-id="maal.supplier.pay_mode"
           value={mode}
@@ -71,21 +71,21 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
           <option value="bank">Bank</option>
         </Select>
         <Input
-          label={t('Note (agar hai)', 'नोट (अगर है)')}
+          label={t('Note (agar hai)', 'नोट (अगर है)', 'Note (optional)')}
           className="min-w-[10rem] flex-1"
           data-sarthi-id="maal.supplier.pay_note"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
-      {extra > 0 && <p>{t(`${rupees(extra)} advance ban jayega.`, `${rupees(extra)} एडवांस बन जाएगा।`)}</p>}
+      {extra > 0 && <p>{t(`${rupees(extra)} advance ban jayega.`, `${rupees(extra)} एडवांस बन जाएगा।`, `${rupees(extra)} will be saved as an advance.`)}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" tone="primary" disabled={saving} data-sarthi-id="maal.supplier.pay_save">
-          {t('Paisa diya, likh lein', 'पैसा दिया, लिख लें')}
+          {t('Paisa diya, likh lein', 'पैसा दिया, लिख लें', 'Save payment')}
         </Button>
         <Button data-sarthi-id="maal.supplier.pay_close" onClick={onClose}>
-          {t('Rehne dein', 'रहने दें')}
+          {t('Rehne dein', 'रहने दें', 'Cancel')}
         </Button>
       </div>
     </form>

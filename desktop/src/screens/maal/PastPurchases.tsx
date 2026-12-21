@@ -11,17 +11,17 @@ const PAGE = 20;
 const MOST = 500; // the server's limit
 
 export function PastPurchases({ uiLang, onCancelled }: { uiLang: UILanguage; onCancelled: () => void }) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const [limit, setLimit] = useState(PAGE);
   const { data, error, reload } = useLoad<{ purchases: Purchase[] }>(`/api/purchases?limit=${limit}`);
   const [openId, setOpenId] = useState<number | null>(null);
   const openRow = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <Card title={t('Purani kharid', 'पुरानी खरीद')} data-sarthi-id="maal.past">
+    <Card title={t('Purani kharid', 'पुरानी खरीद', 'Past purchases')} data-sarthi-id="maal.past">
       {(!data || Boolean(error)) && <LoadState error={error} retry={reload} uiLang={uiLang} />}
       {data?.purchases.length === 0 && (
-        <Empty>{t('Abhi koi kharid save nahi hui. Upar bill likhkar shuru karein.', 'अभी कोई खरीद सेव नहीं हुई। ऊपर बिल लिखकर शुरू करें।')}</Empty>
+        <Empty>{t('Abhi koi kharid save nahi hui. Upar bill likhkar shuru karein.', 'अभी कोई खरीद सेव नहीं हुई। ऊपर बिल लिखकर शुरू करें।', 'No purchases recorded yet. Enter a bill above to get started.')}</Empty>
       )}
       <ul>
         {data?.purchases.map((p) => (
@@ -39,10 +39,10 @@ export function PastPurchases({ uiLang, onCancelled }: { uiLang: UILanguage; onC
               <span className="min-w-[10rem] flex-1">
                 <span className="block font-semibold">{p.supplier_name}</span>
                 <span className="text-sm text-slate-600 dark:text-slate-400">
-                  {[dateOnly(p.business_date, uiLang), p.bill_no && `${t('Bill', 'बिल')} ${p.bill_no}`].filter(Boolean).join(' · ')}
+                  {[dateOnly(p.business_date, uiLang), p.bill_no && `${t('Bill', 'बिल', 'Bill')} ${p.bill_no}`].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              {p.is_cancelled && <span>{t('Cancel ho chuki', 'कैंसिल हो चुकी')}</span>}
+              {p.is_cancelled && <span>{t('Cancel ho chuki', 'कैंसिल हो चुकी', 'Cancelled')}</span>}
               <span className={`font-semibold tabular-nums ${p.is_cancelled ? 'line-through' : ''}`}>{rupees(p.total)}</span>
               <span aria-hidden="true">{openId === p.id ? '▴' : '▾'}</span>
             </button>
@@ -62,7 +62,7 @@ export function PastPurchases({ uiLang, onCancelled }: { uiLang: UILanguage; onC
       </ul>
       {data?.purchases.length === limit && limit < MOST && (
         <Button className="mt-3 w-full" data-sarthi-id="maal.past.more" onClick={() => setLimit(Math.min(MOST, limit * 2))}>
-          {t('Aur purani dikhayein', 'और पुरानी दिखाएँ')}
+          {t('Aur purani dikhayein', 'और पुरानी दिखाएँ', 'Show older purchases')}
         </Button>
       )}
     </Card>
@@ -70,7 +70,7 @@ export function PastPurchases({ uiLang, onCancelled }: { uiLang: UILanguage; onC
 }
 
 function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase; uiLang: UILanguage; onCancelled: () => void }) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const { data, error: loadError, reload } = useLoad<{ purchase: Purchase }>(`/api/purchases/${purchase.id}`);
   const [asking, setAsking] = useState(false);
@@ -81,7 +81,7 @@ function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase;
   if (!data) return <LoadState error={loadError} retry={reload} uiLang={uiLang} />;
 
   const cancel = async () => {
-    if (!reason.trim()) return setError(t('Wajah likhiye.', 'वजह लिखिए।'));
+    if (!reason.trim()) return setError(t('Wajah likhiye.', 'वजह लिखिए।', 'Enter a reason.'));
     setBusy(true);
     setError('');
     try {
@@ -99,6 +99,7 @@ function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase;
       ? t(
           ` Diye hue ${rupees(purchase.paid)} supplier ke paas advance rahenge.`,
           ` दिए हुए ${rupees(purchase.paid)} सप्लायर के पास एडवांस रहेंगे।`,
+          ` The ${rupees(purchase.paid)} paid will remain as a supplier advance.`
         )
       : '';
 
@@ -116,17 +117,17 @@ function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase;
         ))}
       </ul>
       <p>
-        {t('Bill ke samay diya', 'बिल के समय दिया')}: {rupees(purchase.paid)}
+        {t('Bill ke samay diya', 'बिल के समय दिया', 'Paid at purchase')}: {rupees(purchase.paid)}
         {purchase.gst > 0 && ` · GST: ${rupees(purchase.gst)}`}
       </p>
       {purchase.is_cancelled && (
         <p>
-          {t('Cancel ki wajah', 'कैंसिल की वजह')}: {purchase.cancel_reason}
+          {t('Cancel ki wajah', 'कैंसिल की वजह', 'Cancellation reason')}: {purchase.cancel_reason}
         </p>
       )}
       {!purchase.is_cancelled && !asking && (
         <Button tone="danger" data-sarthi-id="maal.past.cancel" onClick={() => setAsking(true)}>
-          {t('Yeh kharid cancel karein', 'यह खरीद कैंसिल करें')}
+          {t('Yeh kharid cancel karein', 'यह खरीद कैंसिल करें', 'Cancel this purchase')}
         </Button>
       )}
       {!purchase.is_cancelled && asking && (
@@ -135,11 +136,12 @@ function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase;
             {t(
               `Yeh maal stock se ghat jayega aur supplier ke hisaab se ${rupees(purchase.total)} hat jayenge.`,
               `यह माल स्टॉक से घट जाएगा और सप्लायर के हिसाब से ${rupees(purchase.total)} हट जाएँगे।`,
+              `These items will be removed from stock and ${rupees(purchase.total)} will be removed from the supplier balance.`
             )}
             {paidNote}
           </Notice>
           <Input
-            label={t('Wajah (zaroori)', 'वजह (ज़रूरी)')}
+            label={t('Wajah (zaroori)', 'वजह (ज़रूरी)', 'Reason (required)')}
             autoFocus
             data-sarthi-id="maal.past.cancel_reason"
             value={reason}
@@ -147,10 +149,10 @@ function PurchaseDetail({ purchase, uiLang, onCancelled }: { purchase: Purchase;
           />
           <div className="flex flex-wrap gap-2">
             <Button tone="danger" disabled={busy} data-sarthi-id="maal.past.cancel_yes" onClick={cancel}>
-              {t('Haan, cancel karein', 'हाँ, कैंसिल करें')}
+              {t('Haan, cancel karein', 'हाँ, कैंसिल करें', 'Yes, cancel purchase')}
             </Button>
             <Button data-sarthi-id="maal.past.cancel_no" onClick={() => setAsking(false)}>
-              {t('Nahi, rehne dein', 'नहीं, रहने दें')}
+              {t('Nahi, rehne dein', 'नहीं, रहने दें', 'Keep purchase')}
             </Button>
           </div>
           {error && <Notice kind="error">{error}</Notice>}

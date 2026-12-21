@@ -24,7 +24,7 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!reason.trim()) {
-      setError(pick(uiLang, 'Cancel karne ki wajah likhein.', 'कैंसिल करने की वजह लिखें।'));
+      setError(pick(uiLang, 'Cancel karne ki wajah likhein.', 'कैंसिल करने की वजह लिखें।', 'Enter a reason for cancelling.'));
       return;
     }
     setBusy(true);
@@ -39,24 +39,26 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
 
   return (
     <Dialog
-      title={pick(uiLang, `Bill ${bill.invoice_no} cancel karein?`, `बिल ${bill.invoice_no} कैंसिल करें?`)}
+      title={pick(uiLang, `Bill ${bill.invoice_no} cancel karein?`, `बिल ${bill.invoice_no} कैंसिल करें?`, `Cancel bill ${bill.invoice_no}?`)}
       onClose={onClose}
     >
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <ul className="list-disc space-y-1 pl-5">
-          <li>{pick(uiLang, 'Is bill ka maal wapas stock mein jud jayega.', 'इस बिल का माल वापस स्टॉक में जुड़ जाएगा।')}</li>
+          <li>{pick(uiLang, 'Is bill ka maal wapas stock mein jud jayega.', 'इस बिल का माल वापस स्टॉक में जुड़ जाएगा।', 'Items on this bill will be added back to stock.')}</li>
           {bill.amount_paid > 0 && (
             <li>
               {online
                 ? pick(
                     uiLang,
                     `Hisaab mein ${paid} wapas diya likha jayega. UPI/bank se aap khud wapas bhejein.`,
-                    `हिसाब में ${paid} वापस दिया लिखा जाएगा। UPI/बैंक से आप खुद वापस भेजें।`
+                    `हिसाब में ${paid} वापस दिया लिखा जाएगा। UPI/बैंक से आप खुद वापस भेजें।`,
+                    `${paid} will be marked refunded. Send the UPI/bank refund yourself.`
                   )
                 : pick(
                     uiLang,
                     `Galle se ${paid} kam ho jayega. Grahak ko wapas dein.`,
-                    `गल्ले से ${paid} कम हो जाएगा। ग्राहक को वापस दें।`
+                    `गल्ले से ${paid} कम हो जाएगा। ग्राहक को वापस दें।`,
+                    `${paid} will be deducted from the drawer. Return it to the customer.`
                   )}
             </li>
           )}
@@ -65,7 +67,8 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
               {pick(
                 uiLang,
                 `${bill.customer_name} ke khate se ${rupees(due)} udhaar hat jayega.`,
-                `${bill.customer_name} के खाते से ${rupees(due)} उधार हट जाएगा।`
+                `${bill.customer_name} के खाते से ${rupees(due)} उधार हट जाएगा।`,
+                `${rupees(due)} will be removed from ${bill.customer_name}'s credit balance.`
               )}
             </li>
           )}
@@ -73,12 +76,13 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
             {pick(
               uiLang,
               'Cancel kiya bill wapas chalu nahi hota. Galti ho to naya bill banayein.',
-              'कैंसिल किया बिल वापस चालू नहीं होता। गलती हो तो नया बिल बनाएँ।'
+              'कैंसिल किया बिल वापस चालू नहीं होता। गलती हो तो नया बिल बनाएँ।',
+              'A cancelled bill cannot be restored. Create a new bill if needed.'
             )}
           </li>
         </ul>
         <Input
-          label={pick(uiLang, 'Cancel karne ki wajah', 'कैंसिल करने की वजह')}
+          label={pick(uiLang, 'Cancel karne ki wajah', 'कैंसिल करने की वजह', 'Reason for cancellation')}
           data-sarthi-id="billing.cancel_reason"
           autoFocus
           value={reason}
@@ -87,10 +91,10 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" tone="danger" disabled={busy} data-sarthi-id="billing.cancel_confirm">
-            {pick(uiLang, 'Haan, bill cancel karein', 'हाँ, बिल कैंसिल करें')}
+            {pick(uiLang, 'Haan, bill cancel karein', 'हाँ, बिल कैंसिल करें', 'Yes, cancel bill')}
           </Button>
           <Button data-sarthi-id="billing.cancel_keep" onClick={onClose}>
-            {pick(uiLang, 'Nahi, rehne dein', 'नहीं, रहने दें')}
+            {pick(uiLang, 'Nahi, rehne dein', 'नहीं, रहने दें', 'Keep bill')}
           </Button>
         </div>
       </form>

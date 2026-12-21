@@ -29,16 +29,16 @@ interface Props {
   onSaved: () => void;
 }
 
-const WRONG: Record<Cell, [string, string]> = {
-  name: ['Maal ka naam likhiye.', 'माल का नाम लिखिए।'],
-  quantity: ['Kitna aaya, likhiye.', 'कितना आया, लिखिए।'],
-  cost: ['Ek ka kharid daam likhiye.', 'एक का खरीद दाम लिखिए।'],
-  gst: ['GST 0 se 100 ke beech likhiye.', 'GST 0 से 100 के बीच लिखिए।'],
-  price: ['Naye maal ka bechne ka daam likhiye.', 'नए माल का बेचने का दाम लिखिए।'],
+const WRONG: Record<Cell, [string, string, string]> = {
+  name: ['Maal ka naam likhiye.', 'माल का नाम लिखिए।', 'Enter the item name.'],
+  quantity: ['Kitna aaya, likhiye.', 'कितना आया, लिखिए।', 'Enter the quantity received.'],
+  cost: ['Ek ka kharid daam likhiye.', 'एक का खरीद दाम लिखिए।', 'Enter the purchase cost per unit.'],
+  gst: ['GST 0 se 100 ke beech likhiye.', 'GST 0 से 100 के बीच लिखिए।', 'Enter GST between 0 and 100.'],
+  price: ['Naye maal ka bechne ka daam likhiye.', 'नए माल का बेचने का दाम लिखिए।', 'Enter the selling price for the new item.'],
 };
 
 export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }: Props) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
   const [unfinished] = useState(loadPurchase);
   const [draft, setDraft] = useState(
@@ -47,7 +47,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
   const [cursor, setCursor] = useState({ cell: 'supplier' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState(unfinished ? t('Aapka adhoora bill wapas khula hai.', 'आपका अधूरा बिल वापस खुला है।') : '');
+  const [message, setMessage] = useState(unfinished ? t('Aapka adhoora bill wapas khula hai.', 'आपका अधूरा बिल वापस खुला है।', 'Restored your unfinished purchase.') : '');
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => storePurchase(draft), [draft]);
@@ -107,12 +107,12 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
       go(cell);
     };
     const filled = lines.filter((l) => !isBlank(l.line));
-    if (!draft.supplier.trim()) return stop(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।'), 'supplier');
-    if (!filled.length) return stop(t('Kam se kam ek maal likhiye.', 'कम से कम एक माल लिखिए।'), `${draft.lines[0].id}.name`);
+    if (!draft.supplier.trim()) return stop(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।', 'Enter the supplier name.'), 'supplier');
+    if (!filled.length) return stop(t('Kam se kam ek maal likhiye.', 'कम से कम एक माल लिखिए।', 'Add at least one item.'), `${draft.lines[0].id}.name`);
     const bad = filled.find((l) => l.wrong);
-    if (bad?.wrong) return stop(`${bad.line.name.trim() || t('Khali line', 'खाली लाइन')}: ${t(...WRONG[bad.wrong])}`, `${bad.line.id}.${bad.wrong}`);
+    if (bad?.wrong) return stop(`${bad.line.name.trim() || t('Khali line', 'खाली लाइन', 'Empty line')}: ${t(...WRONG[bad.wrong])}`, `${bad.line.id}.${bad.wrong}`);
     if (draft.pay === 'part' && !(part !== null && part >= 0 && part <= total)) {
-      return stop(t(`Diya hua paisa 0 se ${rupees(total)} ke beech likhiye.`, `दिया हुआ पैसा 0 से ${rupees(total)} के बीच लिखिए।`), 'paid');
+      return stop(t(`Diya hua paisa 0 se ${rupees(total)} ke beech likhiye.`, `दिया हुआ पैसा 0 से ${rupees(total)} के बीच लिखिए।`, `Enter an amount paid between 0 and ${rupees(total)}.`), 'paid');
     }
     setSaving(true);
     setError('');
@@ -133,10 +133,12 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
           ? t(
               `Yeh bill pehle hi save ho chuka tha: ${purchase.supplier_name}, ${rupees(purchase.total)}. Dobara nahi juda.`,
               `यह बिल पहले ही सेव हो चुका था: ${purchase.supplier_name}, ${rupees(purchase.total)}। दोबारा नहीं जुड़ा।`,
+              `This purchase was already saved: ${purchase.supplier_name}, ${rupees(purchase.total)}. Not added again.`
             )
           : t(
               `Maal stock mein jud gaya. ${purchase.supplier_name} ka bill ${rupees(purchase.total)}, baaki ${due}.`,
               `माल स्टॉक में जुड़ गया। ${purchase.supplier_name} का बिल ${rupees(purchase.total)}, बाकी ${due}।`,
+              `Stock updated. Purchase from ${purchase.supplier_name}: ${rupees(purchase.total)}, due ${due}.`
             ),
       );
       startOver();
@@ -150,11 +152,11 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
 
   return (
     <Card
-      title={t('Maal aaya', 'माल आया')}
+      title={t('Maal aaya', 'माल आया', 'Record Purchase')}
       action={
         !isUntouched(draft) && (
           <Button data-sarthi-id="maal.purchase.clear" onClick={startOver}>
-            {t('Form khali karein', 'फ़ॉर्म खाली करें')}
+            {t('Form khali karein', 'फ़ॉर्म खाली करें', 'Clear form')}
           </Button>
         )
       }
@@ -163,21 +165,21 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
         {message && <Notice kind="good">{message}</Notice>}
         <div className="grid grid-cols-2 gap-4">
           <Combo
-            label={t('Supplier (kisse aaya)', 'सप्लायर (किससे आया)')}
-            hint={draft.supplier.trim() && !supplier ? t('Naya supplier jud jayega', 'नया सप्लायर जुड़ जाएगा') : undefined}
+            label={t('Supplier (kisse aaya)', 'सप्लायर (किससे आया)', 'Supplier')}
+            hint={draft.supplier.trim() && !supplier ? t('Naya supplier jud jayega', 'नया सप्लायर जुड़ जाएगा', 'New supplier will be added') : undefined}
             value={draft.supplier}
             choices={suppliers
               .filter((s) => typedSupplier && nameKey(s.name).includes(typedSupplier))
               .slice(0, 6)
-              .map((s) => ({ label: s.name, hint: s.balance_due > 0 ? t(`baaki ${rupees(s.balance_due)}`, `बाकी ${rupees(s.balance_due)}`) : undefined }))}
-            newLabel={typedSupplier && !supplier ? t(`+ "${draft.supplier.trim()}" naya supplier`, `+ "${draft.supplier.trim()}" नया सप्लायर`) : undefined}
+              .map((s) => ({ label: s.name, hint: s.balance_due > 0 ? t(`baaki ${rupees(s.balance_due)}`, `बाकी ${rupees(s.balance_due)}`, `due ${rupees(s.balance_due)}`) : undefined }))}
+            newLabel={typedSupplier && !supplier ? t(`+ "${draft.supplier.trim()}" naya supplier`, `+ "${draft.supplier.trim()}" नया सप्लायर`, `+ Add "${draft.supplier.trim()}"`) : undefined}
             sarthiId="maal.purchase.supplier"
             cell="supplier"
             onChange={(text) => set({ supplier: text })}
             onEnter={(text) => text.trim() && go('bill_no')}
           />
           <Input
-            label={t('Bill number (agar hai)', 'बिल नंबर (अगर है)')}
+            label={t('Bill number (agar hai)', 'बिल नंबर (अगर है)', 'Bill number (optional)')}
             data-sarthi-id="maal.purchase.bill_no"
             data-cell="bill_no"
             value={draft.billNo}
@@ -188,12 +190,12 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
 
         <div>
           <div aria-hidden="true" className={`${LINE} mb-1 text-sm font-medium text-slate-700 dark:text-slate-300`}>
-            <span className={NAME}>{t('Maal (naam ya barcode)', 'माल (नाम या बारकोड)')}</span>
+            <span className={NAME}>{t('Maal (naam ya barcode)', 'माल (नाम या बारकोड)', 'Item (name or barcode)')}</span>
             <div className={NUMBERS}>
-              <span className="text-right">{t('Kitna', 'कितना')}</span>
-              <span className="text-right">{t('Ek ka daam', 'एक का दाम')}</span>
+              <span className="text-right">{t('Kitna', 'कितना', 'Qty')}</span>
+              <span className="text-right">{t('Ek ka daam', 'एक का दाम', 'Unit cost')}</span>
               <span className="text-right">GST %</span>
-              <span className="text-right">{t('Total', 'टोटल')}</span>
+              <span className="text-right">{t('Total', 'टोटल', 'Total')}</span>
               </div>
           </div>
           <ul>
@@ -212,7 +214,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
           </ul>
           <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Button data-sarthi-id="maal.purchase.add_line" onClick={() => nextLine(draft.lines.length - 1)}>
-              {t('+ Aur maal', '+ और माल')}
+              {t('+ Aur maal', '+ और माल', '+ Add item')}
             </Button>
             <label className="flex min-h-[44px] items-center gap-3">
               <input
@@ -222,7 +224,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
                 checked={draft.gstIncluded}
                 onChange={(e) => set({ gstIncluded: e.target.checked })}
               />
-              {t('GST daam mein shamil hai', 'GST दाम में शामिल है')}
+              {t('GST daam mein shamil hai', 'GST दाम में शामिल है', 'GST included in cost')}
             </label>
           </div>
         </div>
@@ -231,20 +233,20 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
           {error && <Notice kind="error">{error}</Notice>}
           <div className="flex flex-wrap items-end gap-4">
             <Select
-              label={t('Abhi kitna diya', 'अभी कितना दिया')}
+              label={t('Abhi kitna diya', 'अभी कितना दिया', 'Paid now')}
               className="w-52"
               data-sarthi-id="maal.purchase.pay"
               data-cell="pay"
               value={draft.pay}
               onChange={(e) => set({ pay: e.target.value as PurchaseDraft['pay'] })}
             >
-              <option value="none">{t('Abhi kuch nahi', 'अभी कुछ नहीं')}</option>
-              <option value="part">{t('Thoda diya', 'थोड़ा दिया')}</option>
-              <option value="full">{t('Poora diya', 'पूरा दिया')}</option>
+              <option value="none">{t('Abhi kuch nahi', 'अभी कुछ नहीं', 'Nothing paid')}</option>
+              <option value="part">{t('Thoda diya', 'थोड़ा दिया', 'Partially paid')}</option>
+              <option value="full">{t('Poora diya', 'पूरा दिया', 'Paid in full')}</option>
             </Select>
             {draft.pay === 'part' && (
               <Input
-                label={t('Diya (₹)', 'दिया (₹)')}
+                label={t('Diya (₹)', 'दिया (₹)', 'Amount paid (₹)')}
                 className="w-32"
                 inputMode="decimal"
                 data-sarthi-id="maal.purchase.paid"
@@ -255,7 +257,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
             )}
             {draft.pay !== 'none' && (
               <Select
-                label={t('Kaise diya', 'कैसे दिया')}
+                label={t('Kaise diya', 'कैसे दिया', 'Payment method')}
                 className="w-32"
                 data-sarthi-id="maal.purchase.mode"
                 value={draft.mode}
@@ -268,14 +270,14 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
             )}
             <div className="ml-auto text-right" aria-live="polite">
               <p>
-                {t('Bill ka total', 'बिल का टोटल')} <span className="ml-2 text-3xl font-bold tabular-nums">{rupees(total)}</span>
+                {t('Bill ka total', 'बिल का टोटल', 'Bill total')} <span className="ml-2 text-3xl font-bold tabular-nums">{rupees(total)}</span>
               </p>
               <p>
-                {t('Baaki rahega', 'बाकी रहेगा')} <strong className="ml-1 tabular-nums">{rupees(Math.max(0, Math.round((total - paid) * 100) / 100))}</strong>
+                {t('Baaki rahega', 'बाकी रहेगा', 'Balance due')} <strong className="ml-1 tabular-nums">{rupees(Math.max(0, Math.round((total - paid) * 100) / 100))}</strong>
               </p>
             </div>
             <Button tone="primary" disabled={saving} data-sarthi-id="maal.purchase.save" onClick={save}>
-              {saving ? t('Save ho raha hai...', 'सेव हो रहा है...') : t('Maal save karein', 'माल सेव करें')}
+              {saving ? t('Save ho raha hai...', 'सेव हो रहा है...', 'Saving…') : t('Maal save karein', 'माल सेव करें', 'Save purchase')}
             </Button>
           </div>
         </div>

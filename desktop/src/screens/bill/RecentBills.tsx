@@ -9,15 +9,15 @@ const FEW = 8;
 
 /** One line on where the money of a return went. */
 function describeReturn(saved: SavedReturn, customer: string, uiLang: UILanguage): string {
-  const parts = [pick(uiLang, `Maal wapas ho gaya (${saved.invoice_no}).`, `माल वापस हो गया (${saved.invoice_no})।`)];
+  const parts = [pick(uiLang, `Maal wapas ho gaya (${saved.invoice_no}).`, `माल वापस हो गया (${saved.invoice_no})।`, `Return recorded (${saved.invoice_no}).`)];
   if (saved.money_back > 0) {
-    const how = { cash: pick(uiLang, 'cash', 'कैश'), upi: 'UPI', bank: pick(uiLang, 'bank', 'बैंक'), khata: '' }[saved.refund_mode];
+    const how = { cash: pick(uiLang, 'cash', 'कैश', 'cash'), upi: 'UPI', bank: pick(uiLang, 'bank', 'बैंक', 'bank'), khata: '' }[saved.refund_mode];
     const money = rupees(saved.money_back);
-    parts.push(pick(uiLang, `Grahak ko ${money} ${how} se wapas.`, `ग्राहक को ${money} ${how} से वापस।`));
+    parts.push(pick(uiLang, `Grahak ko ${money} ${how} se wapas.`, `ग्राहक को ${money} ${how} से वापस।`, `Refunded ${money} via ${how}.`));
   }
   if (saved.khata_reduced > 0) {
     const off = rupees(saved.khata_reduced);
-    parts.push(pick(uiLang, `${customer} ke khate se ${off} kam hua.`, `${customer} के खाते से ${off} कम हुआ।`));
+    parts.push(pick(uiLang, `${customer} ke khate se ${off} kam hua.`, `${customer} के खाते से ${off} कम हुआ।`, `Reduced ${customer}'s credit balance by ${off}.`));
   }
   return parts.join(' ');
 }
@@ -36,15 +36,15 @@ export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Prop
   const [cancelling, setCancelling] = useState<Bill | null>(null);
   const [returning, setReturning] = useState<Bill | null>(null);
   const modes = {
-    cash: pick(uiLang, 'Cash', 'कैश'),
+    cash: pick(uiLang, 'Cash', 'कैश', 'Cash'),
     upi: 'UPI',
-    bank: pick(uiLang, 'Bank', 'बैंक'),
-    udhaar: pick(uiLang, 'Udhaar', 'उधार'),
+    bank: pick(uiLang, 'Bank', 'बैंक', 'Bank'),
+    udhaar: pick(uiLang, 'Udhaar', 'उधार', 'Credit'),
   };
 
   return (
-    <Card title={pick(uiLang, 'Pichhle bill', 'पिछले बिल')} data-sarthi-id="billing.recent">
-      {bills.length === 0 && <Empty>{pick(uiLang, 'Abhi koi bill nahi bana.', 'अभी कोई बिल नहीं बना।')}</Empty>}
+    <Card title={pick(uiLang, 'Pichhle bill', 'पिछले बिल', 'Recent bills')} data-sarthi-id="billing.recent">
+      {bills.length === 0 && <Empty>{pick(uiLang, 'Abhi koi bill nahi bana.', 'अभी कोई बिल नहीं बना।', 'No bills yet.')}</Empty>}
       <ul className="divide-y divide-slate-200 dark:divide-slate-700">
         {bills.slice(0, showAll ? bills.length : FEW).map((b) => (
           <li key={b.invoice_no} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
@@ -60,39 +60,39 @@ export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Prop
                   hour: 'numeric',
                   minute: '2-digit',
                 })}
-                {b.is_cancelled && ` · ${pick(uiLang, 'Cancel ho gaya', 'कैंसिल हो गया')}: ${b.cancel_reason}`}
+                {b.is_cancelled && ` · ${pick(uiLang, 'Cancel ho gaya', 'कैंसिल हो गया', 'Cancelled')}: ${b.cancel_reason}`}
               </p>
               {b.returned > 0 && (
                 <p className="font-medium">
-                  {pick(uiLang, 'Maal wapas', 'माल वापस')}: {rupees(b.returned)}
+                  {pick(uiLang, 'Maal wapas', 'माल वापस', 'Returned')}: {rupees(b.returned)}
                 </p>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 data-sarthi-id="billing.reprint"
-                aria-label={pick(uiLang, `${b.invoice_no} phir print karein`, `${b.invoice_no} फिर प्रिंट करें`)}
+                aria-label={pick(uiLang, `${b.invoice_no} phir print karein`, `${b.invoice_no} फिर प्रिंट करें`, `Reprint ${b.invoice_no}`)}
                 onClick={() => onPrint(b.invoice_no)}
               >
-                {pick(uiLang, 'Print', 'प्रिंट')}
+                {pick(uiLang, 'Print', 'प्रिंट', 'Print')}
               </Button>
               {isOwner && !b.is_cancelled && b.returned < b.total && (
                 <Button
                   data-sarthi-id="billing.return"
-                  aria-label={pick(uiLang, `${b.invoice_no} ka maal wapas`, `${b.invoice_no} का माल वापस`)}
+                  aria-label={pick(uiLang, `${b.invoice_no} ka maal wapas`, `${b.invoice_no} का माल वापस`, `Return items from ${b.invoice_no}`)}
                   onClick={() => setReturning(b)}
                 >
-                  {pick(uiLang, 'Maal wapas', 'माल वापस')}
+                  {pick(uiLang, 'Maal wapas', 'माल वापस', 'Return')}
                 </Button>
               )}
               {/* The server refuses to cancel a bill that already has returns. */}
               {isOwner && !b.is_cancelled && b.returned === 0 && (
                 <Button
                   data-sarthi-id="btn.cancel_bill"
-                  aria-label={pick(uiLang, `${b.invoice_no} cancel karein`, `${b.invoice_no} कैंसिल करें`)}
+                  aria-label={pick(uiLang, `${b.invoice_no} cancel karein`, `${b.invoice_no} कैंसिल करें`, `Cancel ${b.invoice_no}`)}
                   onClick={() => setCancelling(b)}
                 >
-                  {pick(uiLang, 'Cancel', 'कैंसिल')}
+                  {pick(uiLang, 'Cancel', 'कैंसिल', 'Cancel')}
                 </Button>
               )}
             </div>
@@ -101,7 +101,7 @@ export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Prop
       </ul>
       {!showAll && bills.length > FEW && (
         <Button className="mt-2" data-sarthi-id="billing.recent_more" onClick={() => setShowAll(true)}>
-          {pick(uiLang, 'Aur bill dikhayein', 'और बिल दिखाएँ')}
+          {pick(uiLang, 'Aur bill dikhayein', 'और बिल दिखाएँ', 'Show more bills')}
         </Button>
       )}
       {cancelling && (
@@ -112,7 +112,7 @@ export function RecentBills({ bills, isOwner, uiLang, onPrint, onChanged }: Prop
           onCancelled={() => {
             setCancelling(null);
             const no = cancelling.invoice_no;
-            onChanged(pick(uiLang, `Bill ${no} cancel ho gaya.`, `बिल ${no} कैंसिल हो गया।`));
+            onChanged(pick(uiLang, `Bill ${no} cancel ho gaya.`, `बिल ${no} कैंसिल हो गया।`, `Bill ${no} cancelled.`));
           }}
         />
       )}

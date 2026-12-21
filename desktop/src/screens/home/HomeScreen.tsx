@@ -91,11 +91,11 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
     <div className="space-y-4 min-w-0" data-sarthi-id="section.dashboard_kpis">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="min-w-0 text-xl font-bold text-slate-900 dark:text-slate-100">
-          {pick(uiLang, 'Aaj ki dukaan', 'आज की दुकान')}
+          {pick(uiLang, 'Aaj ki dukaan', 'आज की दुकान', "Today's Shop")}
         </h1>
         <div
           role="group"
-          aria-label={pick(uiLang, 'Home dikhane ka tareeka', 'होम दिखाने का तरीका')}
+          aria-label={pick(uiLang, 'Home dikhane ka tareeka', 'होम दिखाने का तरीका', 'Home view style')}
           className="inline-flex rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"
         >
           <ViewModeButton
@@ -103,22 +103,22 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
             active={viewMode === 'simple'}
             onClick={() => changeViewMode('simple')}
           >
-            {pick(uiLang, 'Seedha', 'सरल')}
+            {pick(uiLang, 'Seedha', 'सरल', 'Simple')}
           </ViewModeButton>
           <ViewModeButton
             id="home.mode.pro"
             active={viewMode === 'pro'}
             onClick={() => changeViewMode('pro')}
           >
-            {pick(uiLang, 'Vistaar', 'विस्तार')}
+            {pick(uiLang, 'Vistaar', 'विस्तार', 'Detailed')}
           </ViewModeButton>
         </div>
       </div>
 
       {error && (
         <Notice kind="error">
-          <span className="mr-3">{pick(uiLang, 'Aaj ka hisaab nahi khul paaya.', 'आज का हिसाब नहीं खुल पाया।')} {error}</span>
-          <Button onClick={() => setAttempt(attempt + 1)}>{pick(uiLang, 'Dobara koshish', 'दोबारा कोशिश')}</Button>
+          <span className="mr-3">{pick(uiLang, 'Aaj ka hisaab nahi khul paaya.', 'आज का हिसाब नहीं खुल पाया।', "Could not load today's summary.")} {error}</span>
+          <Button onClick={() => setAttempt(attempt + 1)}>{pick(uiLang, 'Dobara koshish', 'दोबारा कोशिश', 'Try again')}</Button>
         </Notice>
       )}
 
@@ -130,22 +130,22 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
         )}
         <div className="grid grid-cols-2 gap-3 min-w-0">
           <BigButton id="home.new_bill" icon={<FiShoppingBag />} primary={!newShop} onClick={() => onOpen({ screen: 'bill' })}>
-            {pick(uiLang, 'Naya bill', 'नया बिल')}
+            {pick(uiLang, 'Naya bill', 'नया बिल', 'New Bill')}
           </BigButton>
           <BigButton id="home.add_udhaar" icon={<FiBookOpen />} onClick={() => onOpen({ screen: 'khata' })}>
-            {pick(uiLang, 'Udhaar likho', 'उधार लिखो')}
+            {pick(uiLang, 'Udhaar likho', 'उधार लिखो', 'Record Credit')}
           </BigButton>
           {role === 'owner' ? (
             <BigButton id="home.stock_in" icon={<FiPackage />} onClick={() => onOpen({ screen: 'maal', maal: { tab: 'purchase' } })}>
-              {pick(uiLang, 'Maal aaya', 'माल आया')}
+              {pick(uiLang, 'Maal aaya', 'माल आया', 'Record Purchase')}
             </BigButton>
           ) : (
             <BigButton id="home.stock" icon={<FiPackage />} onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
-              {pick(uiLang, 'Maal dekho', 'माल देखो')}
+              {pick(uiLang, 'Maal dekho', 'माल देखो', 'View Inventory')}
             </BigButton>
           )}
           <BigButton id="home.speak" icon={<FiMic />} onClick={onSpeak}>
-            {pick(uiLang, 'Bolkar karo', 'बोलकर करो')}
+            {pick(uiLang, 'Bolkar karo', 'बोलकर करो', 'Use Voice')}
           </BigButton>
         </div>
       </div>
@@ -156,20 +156,25 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
             <div className="grid gap-3 sm:grid-cols-3">
               <Fact
                 id="home.cash"
-                label={pick(uiLang, 'Galle mein aaj ka cash', 'गल्ले में आज का नकद')}
+                label={pick(uiLang, 'Galle mein aaj ka cash', 'गल्ले में आज का नकद', 'Cash in drawer')}
                 value={rupees(home.cash_in_drawer)}
                 onClick={onOpenDaybook}
               />
               <Fact
                 id="home.khata"
-                label={pick(uiLang, 'Udhaar lena baaki', 'उधार लेना बाकी')}
+                label={pick(uiLang, 'Udhaar lena baaki', 'उधार लेना बाकी', 'Outstanding dues')}
                 value={rupees(home.khata_due)}
                 onClick={() => onOpen({ screen: 'khata' })}
               />
               <Fact
                 id="home.low_stock"
-                label={pick(uiLang, 'Maal khatam ya kam', 'माल ख़त्म या कम')}
-                value={pick(uiLang, `${home.low_stock_count} cheez`, `${home.low_stock_count} चीज़`)}
+                label={pick(uiLang, 'Maal khatam ya kam', 'माल ख़त्म या कम', 'Low or out of stock')}
+                value={pick(
+                  uiLang,
+                  `${home.low_stock_count} cheez`,
+                  `${home.low_stock_count} चीज़`,
+                  `${home.low_stock_count} ${home.low_stock_count === 1 ? 'item' : 'items'}`
+                )}
                 onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}
               />
             </div>
@@ -217,10 +222,10 @@ function TodaySales({ home, uiLang, pro }: { home: HomeSummary | null; uiLang: U
   return (
     <Card className="min-w-0 flex flex-col justify-center">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-base text-slate-600 dark:text-slate-400">{pick(uiLang, 'Aaj ki bikri', 'आज की बिक्री')}</p>
+        <p className="text-base text-slate-600 dark:text-slate-400">{pick(uiLang, 'Aaj ki bikri', 'आज की बिक्री', "Today's Sales")}</p>
         {home && pro && (
           <span className="text-sm text-slate-600 dark:text-slate-400">
-            {pick(uiLang, 'Wapsi ghatakar', 'वापसी घटाकर')}
+            {pick(uiLang, 'Wapsi ghatakar', 'वापसी घटाकर', 'Net of returns')}
           </span>
         )}
       </div>
@@ -230,7 +235,12 @@ function TodaySales({ home, uiLang, pro }: { home: HomeSummary | null; uiLang: U
       {home && (
         <>
           <p className="mt-2 text-base tabular-nums text-slate-600 dark:text-slate-400">
-            {pick(uiLang, `${home.bills} bill, ${until} tak`, `${home.bills} बिल, ${until} तक`)}
+            {pick(
+              uiLang,
+              `${home.bills} bill, ${until} tak`,
+              `${home.bills} बिल, ${until} तक`,
+              `${home.bills} ${home.bills === 1 ? 'bill' : 'bills'}, as of ${until}`
+            )}
           </p>
           <p className="mt-2 text-base text-slate-700 dark:text-slate-300" data-testid="home-comparison">
             {comparison(home, uiLang, pro)}
@@ -238,14 +248,14 @@ function TodaySales({ home, uiLang, pro }: { home: HomeSummary | null; uiLang: U
           {pro && (
             <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
               <div className="min-w-0">
-                <dt className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Ausat bill', 'औसत बिल')}</dt>
+                <dt className="text-sm text-slate-600 dark:text-slate-400">{pick(uiLang, 'Ausat bill', 'औसत बिल', 'Average bill')}</dt>
                 <dd className="text-lg font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-avg-bill">
                   {rupees(avgBillAmount(home.sales, home.bills))}
                 </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-sm text-slate-600 dark:text-slate-400">
-                  {pick(uiLang, `Pichhle ${lastWeekLabel}`, `पिछले ${lastWeekLabel}`)}
+                  {pick(uiLang, `Pichhle ${lastWeekLabel}`, `पिछले ${lastWeekLabel}`, `Last ${lastWeekLabel}`)}
                 </dt>
                 <dd className="text-lg font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-last-week">
                   {home.last_week_sales === null ? '—' : rupees(home.last_week_sales)}
@@ -265,16 +275,21 @@ function comparison(home: HomeSummary, uiLang: UILanguage, includeDate: boolean)
   const result = compareToLastWeek(home.sales, home.last_week_sales);
   if (result.kind === 'missing') {
     return includeDate
-      ? pick(uiLang, `Pichhle ${when} se milan uplabdh nahi hai.`, `पिछले ${when} से मिलान उपलब्ध नहीं है।`)
-      : pick(uiLang, `Pichhle ${day} koi bill nahi tha.`, `पिछले ${day} कोई बिल नहीं था।`);
+      ? pick(uiLang, `Pichhle ${when} se milan uplabdh nahi hai.`, `पिछले ${when} से मिलान उपलब्ध नहीं है।`, `No comparison available for ${when}.`)
+      : pick(uiLang, `Pichhle ${day} koi bill nahi tha.`, `पिछले ${day} कोई बिल नहीं था।`, `No bills last ${day}.`);
   }
   if (result.kind === 'same') {
-    return pick(uiLang, `Pichhle ${when} isi samay tak bhi itni hi bikri thi.`, `पिछले ${when} इसी समय तक भी इतनी ही बिक्री थी।`);
+    return pick(
+      uiLang,
+      `Pichhle ${when} isi samay tak bhi itni hi bikri thi.`,
+      `पिछले ${when} इसी समय तक भी इतनी ही बिक्री थी।`,
+      `Same sales as ${when} by this time.`
+    );
   }
   const amount = rupees(result.amount);
   return result.kind === 'up'
-    ? pick(uiLang, `▲ Pichhle ${when} ke isi samay se ${amount} zyada`, `▲ पिछले ${when} के इसी समय से ${amount} ज़्यादा`)
-    : pick(uiLang, `▼ Pichhle ${when} ke isi samay se ${amount} kam`, `▼ पिछले ${when} के इसी समय से ${amount} कम`);
+    ? pick(uiLang, `▲ Pichhle ${when} ke isi samay se ${amount} zyada`, `▲ पिछले ${when} के इसी समय से ${amount} ज़्यादा`, `▲ ${amount} more than ${when} by this time`)
+    : pick(uiLang, `▼ Pichhle ${when} ke isi samay se ${amount} kam`, `▼ पिछले ${when} के इसी समय से ${amount} कम`, `▼ ${amount} less than ${when} by this time`);
 }
 
 function FirstSteps({
@@ -285,23 +300,23 @@ function FirstSteps({
 }: { hasProducts: boolean } & Pick<HomeScreenProps, 'role' | 'uiLang' | 'onOpen'>) {
   const addFirst = !hasProducts && role === 'owner';
   return (
-    <Card data-testid="first-steps" title={pick(uiLang, 'Namaste! Yahan se shuru karein', 'नमस्ते! यहाँ से शुरू करें')}>
+    <Card data-testid="first-steps" title={pick(uiLang, 'Namaste! Yahan se shuru karein', 'नमस्ते! यहाँ से शुरू करें', 'Welcome! Start here')}>
       <ol className="space-y-4 text-base">
         {addFirst && (
           <li className="space-y-2">
-            <p>{pick(uiLang, '1. Apni 5-10 sabse zyada bikne wali cheezein likhein.', '1. अपनी 5-10 सबसे ज़्यादा बिकने वाली चीज़ें लिखें।')}</p>
+            <p>{pick(uiLang, '1. Apni 5-10 sabse zyada bikne wali cheezein likhein.', '1. अपनी 5-10 सबसे ज़्यादा बिकने वाली चीज़ें लिखें।', '1. Add your 5–10 best-selling items.')}</p>
             <Button tone="primary" data-sarthi-id="home.first.maal" onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
-              {pick(uiLang, 'Maal jodo', 'माल जोड़ो')}
+              {pick(uiLang, 'Maal jodo', 'माल जोड़ो', 'Add Inventory')}
             </Button>
           </li>
         )}
         <li className="space-y-2">
           <p>
             {addFirst ? '2. ' : ''}
-            {pick(uiLang, 'Pehla bill banaiye. Bikri yahin dikhne lagegi.', 'पहला बिल बनाइए। बिक्री यहीं दिखने लगेगी।')}
+            {pick(uiLang, 'Pehla bill banaiye. Bikri yahin dikhne lagegi.', 'पहला बिल बनाइए। बिक्री यहीं दिखने लगेगी।', 'Create your first bill. Sales will appear here.')}
           </p>
           <Button tone={addFirst ? 'secondary' : 'primary'} data-sarthi-id="home.first.bill" onClick={() => onOpen({ screen: 'bill' })}>
-            {pick(uiLang, 'Pehla bill banao', 'पहला बिल बनाओ')}
+            {pick(uiLang, 'Pehla bill banao', 'पहला बिल बनाओ', 'Create First Bill')}
           </Button>
         </li>
       </ol>
@@ -351,18 +366,28 @@ function Jobs({
   const count = jobs?.jobs.length ?? 0;
   const title =
     count > 0 && !failed
-      ? pick(uiLang, `Aaj ${count === 1 ? 'ka' : 'ke'} ${count} kaam`, `आज ${count === 1 ? 'का' : 'के'} ${count} काम`)
-      : pick(uiLang, 'Aaj ke kaam', 'आज के काम');
+      ? pick(
+          uiLang,
+          `Aaj ${count === 1 ? 'ka' : 'ke'} ${count} kaam`,
+          `आज ${count === 1 ? 'का' : 'के'} ${count} काम`,
+          `${count} ${count === 1 ? 'task' : 'tasks'} for today`
+        )
+      : pick(uiLang, 'Aaj ke kaam', 'आज के काम', "Today's Tasks");
   return (
     <Card title={title} data-testid="home-jobs">
       {failed ? (
         <p data-testid="jobs-missing">
-          {pick(uiLang, 'Aaj ke kaam ki list abhi nahi mil paayi. Baaki sab chalu hai.', 'आज के काम की सूची अभी नहीं मिल पाई। बाकी सब चालू है।')}
+          {pick(
+            uiLang,
+            'Aaj ke kaam ki list abhi nahi mil paayi. Baaki sab chalu hai.',
+            'आज के काम की सूची अभी नहीं मिल पाई। बाकी सब चालू है।',
+            "Today's task list is unavailable right now. Everything else still works."
+          )}
         </p>
       ) : !jobs ? (
-        <p>{pick(uiLang, 'Dekh rahe hain…', 'देख रहे हैं…')}</p>
+        <p>{pick(uiLang, 'Dekh rahe hain…', 'देख रहे हैं…', 'Checking…')}</p>
       ) : count === 0 ? (
-        <p>{pick(uiLang, 'Aaj koi zaroori kaam baaki nahi hai.', 'आज कोई ज़रूरी काम बाकी नहीं है।')}</p>
+        <p>{pick(uiLang, 'Aaj koi zaroori kaam baaki nahi hai.', 'आज कोई ज़रूरी काम बाकी नहीं है।', 'No urgent tasks left today.')}</p>
       ) : (
         <>
           <ol className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -371,12 +396,12 @@ function Jobs({
                 <div className="min-w-0 flex-1 basis-64">
                   <p className="text-base font-semibold">
                     {job.urgent && (
-                      <span className="mr-2 rounded bg-red-700 px-2 py-0.5 text-sm text-white">{pick(uiLang, 'Aaj hi', 'आज ही')}</span>
+                      <span className="mr-2 rounded bg-red-700 px-2 py-0.5 text-sm text-white">{pick(uiLang, 'Aaj hi', 'आज ही', 'Today')}</span>
                     )}
                     {job.title}
                   </p>
                   <p className="text-base text-slate-600 dark:text-slate-400">
-                    {pick(uiLang, 'Kyun?', 'क्यों?')} {job.reason}
+                    {pick(uiLang, 'Kyun?', 'क्यों?', 'Why?')} {job.reason}
                   </p>
                 </div>
                 <Button data-sarthi-id={`home.job.${job.kind}`} onClick={() => onAction(job.action)}>
@@ -390,7 +415,8 @@ function Jobs({
               {pick(
                 uiLang,
                 `Abhi sirf ${jobs.basis_days} din ke bill hain, isliye yeh kaccha andaza hai.`,
-                `अभी सिर्फ़ ${jobs.basis_days} दिन के बिल हैं, इसलिए यह कच्चा अंदाज़ा है।`
+                `अभी सिर्फ़ ${jobs.basis_days} दिन के बिल हैं, इसलिए यह कच्चा अंदाज़ा है।`,
+                `Only ${jobs.basis_days} ${jobs.basis_days === 1 ? 'day' : 'days'} of bills so far, so this is a rough estimate.`
               )}
             </p>
           )}
@@ -414,15 +440,15 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
   const weekTotal = sumDaysRupees(home.last_7_days);
   return (
     <Card
-      title={`${pick(uiLang, '7 din:', '7 दिन:')} ${bestDayTitle(uiLang, home.last_7_days)}`}
+      title={`${pick(uiLang, '7 din:', '7 दिन:', '7 days:')} ${bestDayTitle(uiLang, home.last_7_days)}`}
       data-testid="home-week"
       action={
         <Button data-sarthi-id="home.open_hisaab" onClick={onOpen}>
-          {pick(uiLang, 'Poora hisaab dekho', 'पूरा हिसाब देखो')}
+          {pick(uiLang, 'Poora hisaab dekho', 'पूरा हिसाब देखो', 'View Reports')}
         </Button>
       }
     >
-      <ol className="grid grid-cols-7 gap-2 text-center text-xs sm:text-sm" aria-label={pick(uiLang, 'Pichhle 7 din ki bikri', 'पिछले 7 दिन की बिक्री')}>
+      <ol className="grid grid-cols-7 gap-2 text-center text-xs sm:text-sm" aria-label={pick(uiLang, 'Pichhle 7 din ki bikri', 'पिछले 7 दिन की बिक्री', 'Sales over the last 7 days')}>
         {home.last_7_days.map((d) => {
           const isToday = d.business_date === home.business_date;
           const height = barHeightPct(d.total, maxPositive);
@@ -430,7 +456,7 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
             <li
               key={d.business_date}
               className="flex min-w-0 flex-col"
-              title={`${dateLabel(uiLang, d.business_date)}${isToday ? ` (${pick(uiLang, 'abhi tak', 'अभी तक')})` : ''}: ${rupees(d.total)}`}
+              title={`${dateLabel(uiLang, d.business_date)}${isToday ? ` (${pick(uiLang, 'abhi tak', 'अभी तक', 'so far')})` : ''}: ${rupees(d.total)}`}
             >
               <div className="flex h-14 items-end justify-center" aria-hidden="true">
                 <div
@@ -442,7 +468,7 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
                 {formatINRCompact(Math.round(d.total))}
               </span>
               <span className="text-slate-600 dark:text-slate-400">
-                {isToday ? pick(uiLang, 'Aaj', 'आज') : weekdayName(uiLang, weekdayOf(d.business_date), true)}
+                {isToday ? pick(uiLang, 'Aaj', 'आज', 'Today') : weekdayName(uiLang, weekdayOf(d.business_date), true)}
               </span>
             </li>
           );
@@ -452,10 +478,10 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
         <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="font-semibold text-slate-700 dark:text-slate-300">
-              {pick(uiLang, 'Har din ka kul (aaj ka din abhi poora nahi)', 'हर दिन का कुल (आज का दिन अभी पूरा नहीं)')}
+              {pick(uiLang, 'Har din ka kul (aaj ka din abhi poora nahi)', 'हर दिन का कुल (आज का दिन अभी पूरा नहीं)', 'Daily totals (today is still in progress)')}
             </span>
             <span className="font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-week-total">
-              {pick(uiLang, `7 din kul: ${rupees(weekTotal)}`, `7 दिन कुल: ${rupees(weekTotal)}`)}
+              {pick(uiLang, `7 din kul: ${rupees(weekTotal)}`, `7 दिन कुल: ${rupees(weekTotal)}`, `7-day total: ${rupees(weekTotal)}`)}
             </span>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2" data-testid="home-week-list">
@@ -468,7 +494,7 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
                 >
                   <span className="min-w-0 text-slate-600 dark:text-slate-400">
                     {weekdayName(uiLang, weekdayOf(d.business_date), true)}, {dateLabel(uiLang, d.business_date)}
-                    {isToday ? pick(uiLang, ' (abhi tak)', ' (अभी तक)') : ''}
+                    {isToday ? pick(uiLang, ' (abhi tak)', ' (अभी तक)', ' (so far)') : ''}
                   </span>
                   <span className="font-semibold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100">
                     {rupees(d.total)}

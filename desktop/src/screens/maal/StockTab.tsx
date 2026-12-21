@@ -17,7 +17,7 @@ const CHIPS: StockState[] = ['out', 'low', 'slow', 'ok', 'untracked'];
 type View = { name: 'list' } | { name: 'product'; id: number } | { name: 'add'; typed: string } | { name: 'import' } | { name: 'order' };
 
 export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLang: UILanguage; focusIds?: number[] }) {
-  const t = (hinglish: string, hi: string) => pick(uiLang, hinglish, hi);
+  const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { data, error, reload } = useLoad<StockStatus>('/api/stock/status');
   const [view, setView] = useState<View>({ name: 'list' });
   const [onlyIds, setOnlyIds] = useState(focusIds?.length ? focusIds : null);
@@ -100,12 +100,12 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
   const orderable = visible.filter(needsOrder);
   const addButton = (
     <Button tone="primary" data-sarthi-id="maal.stock.add" onClick={() => openView({ name: 'add', typed: '' })}>
-      {t('Naya maal jodein', 'नया माल जोड़ें')}
+      {t('Naya maal jodein', 'नया माल जोड़ें', 'Add item')}
     </Button>
   );
   const importButton = (
     <Button data-sarthi-id="maal.stock.import" onClick={() => openView({ name: 'import' })}>
-      {t('File se laayein', 'फ़ाइल से लाएँ')}
+      {t('File se laayein', 'फ़ाइल से लाएँ', 'Import file')}
     </Button>
   );
 
@@ -127,10 +127,12 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
             ? t(
                 'Abhi koi maal nahi hai. Pehla maal jodiye, phir bill aur stock apne aap chalega.',
                 'अभी कोई माल नहीं है। पहला माल जोड़िए, फिर बिल और स्टॉक अपने आप चलेगा।',
+                'No inventory items yet. Add your first item to track billing and stock automatically.'
               )
             : t(
                 'Abhi koi maal nahi hai. Malik maal jodenge to yahan dikhega.',
                 'अभी कोई माल नहीं है। मालिक माल जोड़ेंगे तो यहाँ दिखेगा।',
+                'No inventory items yet. Items added by the owner will appear here.'
               )}
         </Empty>
       </Card>
@@ -145,7 +147,9 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>
             <span className="mr-2 text-3xl font-bold">{orderCount}</span>
-            {orderCount ? t('maal mangwana hai', 'माल मँगवाना है') : t('maal kam hai. Sab theek chal raha hai.', 'माल कम है। सब ठीक चल रहा है।')}
+            {orderCount
+              ? t('maal mangwana hai', 'माल मँगवाना है', orderCount === 1 ? 'item needs reordering' : 'items need reordering')
+              : t('maal kam hai. Sab theek chal raha hai.', 'माल कम है। सब ठीक चल रहा है।', 'items low. Everything looks good.')}
           </p>
           {isOwner && (
             <div className="flex flex-wrap gap-2">
@@ -160,10 +164,12 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
               ? t(
                   'Abhi koi bill nahi bana. Bill banne lagenge to pata chalega maal kitne din chalega.',
                   'अभी कोई बिल नहीं बना। बिल बनने लगेंगे तो पता चलेगा माल कितने दिन चलेगा।',
+                  'No bills yet. Once billing starts, you will see how many days each item will last.'
                 )
               : t(
                   `Abhi sirf ${data.basis_days} din ke bill hain, isliye din ka andaza kachcha hai. 14 din ke bill hone par pakka hoga.`,
                   `अभी सिर्फ़ ${data.basis_days} दिन के बिल हैं, इसलिए दिन का अंदाज़ा कच्चा है। 14 दिन के बिल होने पर पक्का होगा।`,
+                  `Only ${data.basis_days} days of bills so far, so days-left estimates are rough. Estimates improve after 14 days.`
                 )}
           </p>
         )}
@@ -173,7 +179,7 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
           ref={searchRef}
           type="search"
           data-sarthi-id="maal.stock.search"
-          label={t('Maal dhundein: naam, SKU ya barcode scan', 'माल ढूँढें: नाम, SKU या बारकोड स्कैन')}
+          label={t('Maal dhundein: naam, SKU ya barcode scan', 'माल ढूँढें: नाम, SKU या बारकोड स्कैन', 'Search inventory: name, SKU, or barcode')}
           value={query}
           onChange={(e) => narrow(() => setQuery(e.target.value))}
           onKeyDown={(e) => {
@@ -182,9 +188,9 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
             openSearched();
           }}
         />
-        <div role="group" aria-label={t('Stock ki haalat', 'स्टॉक की हालत')} className="mt-3 flex flex-wrap gap-2">
+        <div role="group" aria-label={t('Stock ki haalat', 'स्टॉक की हालत', 'Stock status filter')} className="mt-3 flex flex-wrap gap-2">
           <Chip id="all" on={!chip} onClick={() => narrow(() => setChip(null))}>
-            {t('Sab', 'सब')} ({data.items.length})
+            {t('Sab', 'सब', 'All')} ({data.items.length})
           </Chip>
           {CHIPS.filter((s) => data.counts[s] > 0).map((s) => (
             <Chip key={s} id={s} on={chip === s} onClick={() => narrow(() => setChip(chip === s ? null : s))}>
@@ -194,19 +200,19 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
         </div>
         {onlyIds && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span>{t(`Sirf chune hue ${onlyIds.length} maal dikh rahe hain.`, `सिर्फ़ चुने हुए ${onlyIds.length} माल दिख रहे हैं।`)}</span>
+            <span>{t(`Sirf chune hue ${onlyIds.length} maal dikh rahe hain.`, `सिर्फ़ चुने हुए ${onlyIds.length} माल दिख रहे हैं।`, `Showing only ${onlyIds.length} selected items.`)}</span>
             <Button data-sarthi-id="maal.stock.show_all" onClick={() => narrow(() => setOnlyIds(null))}>
-              {t('Sab dikhayein', 'सब दिखाएँ')}
+              {t('Sab dikhayein', 'सब दिखाएँ', 'Show all')}
             </Button>
           </div>
         )}
         {isOwner && orderable.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             <Button data-sarthi-id="maal.stock.select_low" onClick={() => setPicked(new Set(selected.size ? [] : orderable.map((i) => i.id)))}>
-              {selected.size ? t('Nishaan hatayein', 'निशान हटाएँ') : t('Sab kam maal chunein', 'सब कम माल चुनें')}
+              {selected.size ? t('Nishaan hatayein', 'निशान हटाएँ', 'Clear selection') : t('Sab kam maal chunein', 'सब कम माल चुनें', 'Select all low stock')}
             </Button>
             <Button data-sarthi-id="maal.stock.order_list" disabled={!selected.size} onClick={() => openView({ name: 'order' })}>
-              {t('Order list', 'ऑर्डर लिस्ट')} ({selected.size})
+              {t('Order list', 'ऑर्डर लिस्ट', 'Order list')} ({selected.size})
             </Button>
           </div>
         )}
@@ -216,12 +222,12 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
               isOwner &&
               query.trim() && (
                 <Button data-sarthi-id="maal.stock.add_searched" onClick={() => openView({ name: 'add', typed: query.trim() })}>
-                  {t(`"${query.trim()}" naya maal jodein`, `"${query.trim()}" नया माल जोड़ें`)}
+                  {t(`"${query.trim()}" naya maal jodein`, `"${query.trim()}" नया माल जोड़ें`, `Add "${query.trim()}"`)}
                 </Button>
               )
             }
           >
-            {t('Aisa koi maal nahi mila.', 'ऐसा कोई माल नहीं मिला।')}
+            {t('Aisa koi maal nahi mila.', 'ऐसा कोई माल नहीं मिला।', 'No matching items found.')}
           </Empty>
         ) : (
           <ul className="mt-3" data-sarthi-id="maal.stock.list">
@@ -240,7 +246,7 @@ export function StockTab({ isOwner, uiLang, focusIds }: { isOwner: boolean; uiLa
         )}
         {visible.length > shown && (
           <Button data-sarthi-id="maal.stock.more" className="mt-3 w-full" onClick={() => setShown(shown + PAGE)}>
-            {t(`Aur dikhayein (${visible.length - shown} baaki)`, `और दिखाएँ (${visible.length - shown} बाकी)`)}
+            {t(`Aur dikhayein (${visible.length - shown} baaki)`, `और दिखाएँ (${visible.length - shown} बाकी)`, `Show more (${visible.length - shown} left)`)}
           </Button>
         )}
       </Card>

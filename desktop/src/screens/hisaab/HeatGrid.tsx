@@ -30,7 +30,7 @@ export function HeatGrid({ cells, numbers, uiLang }: { cells: HourTotal[]; numbe
         <thead>
           <tr className="text-slate-600 dark:text-slate-400">
             <th scope="col" className="w-16">
-              <span className="sr-only">{pick(uiLang, 'Din', 'दिन')}</span>
+              <span className="sr-only">{pick(uiLang, 'Din', 'दिन', 'Day')}</span>
             </th>
             {span.map((h) => (
               <th key={h} scope="col" className="font-normal">
@@ -64,13 +64,13 @@ export function HeatGrid({ cells, numbers, uiLang }: { cells: HourTotal[]; numbe
         </tbody>
       </table>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-        <span>{pick(uiLang, 'Kam bikri', 'कम बिक्री')}</span>
+        <span>{pick(uiLang, 'Kam bikri', 'कम बिक्री', 'Lower sales')}</span>
         {STEPS.map((s) => (
           <span key={s} aria-hidden="true" className={`h-4 w-6 rounded ${s}`} />
         ))}
-        <span>{pick(uiLang, 'Zyada bikri', 'ज़्यादा बिक्री')}</span>
+        <span>{pick(uiLang, 'Zyada bikri', 'ज़्यादा बिक्री', 'Higher sales')}</span>
         <span className="ml-auto">
-          {pick(uiLang, 'Har khaana us din, us ghante ki ausat bikri hai', 'हर खाना उस दिन, उस घंटे की औसत बिक्री है')}
+          {pick(uiLang, 'Har khaana us din, us ghante ki ausat bikri hai', 'हर खाना उस दिन, उस घंटे की औसत बिक्री है', 'Each cell shows average sales for that day and hour')}
         </span>
       </div>
     </div>
