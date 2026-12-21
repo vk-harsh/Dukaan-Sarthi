@@ -368,7 +368,7 @@ EXACT_OR_SUBSTRING_CONTROLS: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = [
         "payload": {"role": "owner"},
     }),
     # Language toggles
-    (("hindi mein dikhao", "hindi dikhao", "hindi ui", "devanagari karo", "hindi karo"), {
+    (("hindi mein dikhao", "hindi dikhao", "hindi ui", "devanagari karo", "hindi karo", "switch to hindi", "change language to hindi", "hindi language"), {
         "sub_intent": "set_ui_lang",
         "target_id": "lang.hi",
         "risk": "safe_read_nav",
@@ -377,7 +377,7 @@ EXACT_OR_SUBSTRING_CONTROLS: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = [
         "hinglish_label": "UI Hindi (Devanagari) mein karein",
         "payload": {"lang": "hi"},
     }),
-    (("english karo", "english mein dikhao", "english ui", "switch to english"), {
+    (("english karo", "english mein dikhao", "english ui", "switch to english", "change language to english", "english language"), {
         "sub_intent": "set_ui_lang",
         "target_id": "lang.en",
         "risk": "safe_read_nav",
@@ -386,7 +386,7 @@ EXACT_OR_SUBSTRING_CONTROLS: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = [
         "hinglish_label": "UI English mein karein",
         "payload": {"lang": "en"},
     }),
-    (("hinglish karo", "hinglish mein dikhao", "hinglish ui"), {
+    (("hinglish karo", "hinglish mein dikhao", "hinglish ui", "switch to hinglish", "change language to hinglish", "hinglish language"), {
         "sub_intent": "set_ui_lang",
         "target_id": "lang.hinglish",
         "risk": "safe_read_nav",
@@ -534,6 +534,45 @@ KIRANA_COMMAND_CATEGORIES: List[Dict[str, Any]] = [
             "hindi mein dikhao",
             "english karo",
             "confirm kar do",
+        ],
+    },
+]
+
+# English voice command examples — every phrase here is verified against route_utterance() in backend tests.
+ENGLISH_COMMAND_CATEGORIES: List[Dict[str, Any]] = [
+    {
+        "category": "Navigation",
+        "commands": [
+            "dashboard kholo",
+            "billing kholo",
+            "khata dikhao",
+            "maal kholo",
+            "hisaab kholo",
+            "help dikhao",
+            "go back",
+        ],
+    },
+    {
+        "category": "Billing & Credit",
+        "commands": [
+            "clear bill",
+            "save bill",
+            "Sharma ji ke 500 udhaar likh do",
+            "Gupta ji ne 1000 jama kar diye",
+            "close daybook",
+        ],
+    },
+    {
+        "category": "Language & Controls",
+        "commands": [
+            "switch to english",
+            "switch to hindi",
+            "switch to hinglish",
+            "change language to english",
+            "guide mode",
+            "approve mode",
+            "staff mode",
+            "owner mode",
         ],
     },
 ]

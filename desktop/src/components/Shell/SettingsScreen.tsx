@@ -3,7 +3,7 @@ import { useApi, useAsistent } from '../../hooks/useApi';
 import type { useObsidianSync } from '../../hooks/useObsidianSync';
 import { localeFor, sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { PackPicker } from '../../screens/packs/PackPicker';
-import { Button, Card, Input, Notice, pick } from '../../ui/kit';
+import { Button, Card, Input, Notice, PageHeader, pick } from '../../ui/kit';
 import { type CapabilitiesSnapshot, SetupAssistant } from '../SetupAssistant';
 
 interface SettingsScreenProps {
@@ -30,68 +30,98 @@ export function SettingsScreen({
   onAiConfigUpdated,
 }: SettingsScreenProps) {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ShopName uiLang={uiLang} />
-        <Backup uiLang={uiLang} />
-      </div>
-      {obsidian.available && <Obsidian uiLang={uiLang} sync={obsidian} />}
-      <PackPicker uiLang={uiLang} />
-      <Card title={pick(uiLang, 'Maalik ka PIN', 'मालिक का PIN', 'Owner PIN')}>
-        <p className="mb-3">
-          {pick(
-            uiLang,
-            'Is PIN ke bina staff munafa, kharid daam aur settings nahi khol sakta.',
-            'इस PIN के बिना स्टाफ़ मुनाफ़ा, खरीद दाम और सेटिंग नहीं खोल सकता।',
-            'Without this PIN, staff cannot view profit, purchase costs, or settings.'
-          )}
-        </p>
-        <Button data-sarthi-id="settings.pin" onClick={onChangePin}>
-          {pick(uiLang, 'PIN banayein ya badlein', 'PIN बनाएँ या बदलें', 'Set or change PIN')}
-        </Button>
-      </Card>
-      <SetupAssistant
-        uiLang={uiLang}
-        submissionMode={submissionMode}
-        onCapabilitiesUpdated={onCapabilitiesUpdated}
-        onLanguageChange={onLang}
-        onAiConfigUpdated={onAiConfigUpdated}
+    <div className="space-y-6">
+      <PageHeader
+        title={pick(uiLang, 'Settings', 'सेटिंग्स', 'Settings')}
+        subtitle={pick(
+          uiLang,
+          'Dukaan ki jaankari, bhasha, suraksha aur backup ek jagah.',
+          'दुकान की जानकारी, भाषा, सुरक्षा और बैकअप एक जगह।',
+          'Manage shop details, language, access controls, privacy, and backups.'
+        )}
       />
-      <Card
-        title={pick(uiLang, 'Aapka data isi computer par hai', 'आपका डेटा इसी कंप्यूटर पर है', 'Your data stays on this computer')}
-        action={
-          !submissionMode && (
-            <Button
-              data-agent-id="settings-local-mode"
-              data-sarthi-id="settings.local_mode"
-              aria-pressed={localMode}
-              tone={localMode ? 'primary' : 'secondary'}
-              onClick={() => onLocalMode(!localMode)}
-            >
-              {localMode
-                ? pick(uiLang, 'Internet band hai', 'इंटरनेट बंद है', 'Offline mode on')
-                : pick(uiLang, 'Internet chalu hai', 'इंटरनेट चालू है', 'Online mode on')}
-            </Button>
-          )
-        }
-      >
-        <p>
-          {submissionMode || localMode
-            ? pick(
+
+      <section className="space-y-3" aria-label={pick(uiLang, 'Dukaan', 'दुकान', 'Shop')}>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          {pick(uiLang, 'Dukaan aur bill', 'दुकान और बिल', 'Shop & business type')}
+        </h2>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ShopName uiLang={uiLang} />
+          <Backup uiLang={uiLang} />
+        </div>
+        <PackPicker uiLang={uiLang} />
+      </section>
+
+      <section className="space-y-3" aria-label={pick(uiLang, 'Bhasha aur Sarthi', 'भाषा और सारथी', 'Language, appearance & assistant')}>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          {pick(uiLang, 'Bhasha, awaaz aur assistant', 'भाषा, आवाज़ और असिस्टेंट', 'Language, voice & assistant')}
+        </h2>
+        <SetupAssistant
+          uiLang={uiLang}
+          submissionMode={submissionMode}
+          onCapabilitiesUpdated={onCapabilitiesUpdated}
+          onLanguageChange={onLang}
+          onAiConfigUpdated={onAiConfigUpdated}
+        />
+      </section>
+
+      <section className="space-y-3" aria-label={pick(uiLang, 'Suraksha aur privacy', 'सुरक्षा और प्राइवेसी', 'Security & privacy')}>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          {pick(uiLang, 'Suraksha, staff aur privacy', 'सुरक्षा, स्टाफ़ और प्राइवेसी', 'Access controls & privacy')}
+        </h2>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title={pick(uiLang, 'Maalik ka PIN', 'मालिक का PIN', 'Owner PIN')}>
+            <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+              {pick(
                 uiLang,
-                'Bill, khata aur awaaz, sab bina internet ke chalta hai. Kuch bhi bahar nahi jaata.',
-                'बिल, खाता और आवाज़, सब बिना इंटरनेट के चलता है। कुछ भी बाहर नहीं जाता।',
-                'Billing, Customer Credit, and voice all work offline. Nothing leaves this computer.'
-              )
-            : pick(
-                uiLang,
-                'Internet chalu hai, isliye Sarthi ke sawaal bahar ki seva tak ja sakte hain.',
-                'इंटरनेट चालू है, इसलिए सारथी के सवाल बाहर की सेवा तक जा सकते हैं।',
-                'Online mode is on, so Sarthi questions may be sent to an external service.'
+                'Is PIN ke bina staff munafa, kharid daam aur settings nahi khol sakta.',
+                'इस PIN के बिना स्टाफ़ मुनाफ़ा, खरीद दाम और सेटिंग नहीं खोल सकता।',
+                'Without this PIN, staff cannot view profit, purchase costs, or settings.'
               )}
-        </p>
-        <Skills uiLang={uiLang} />
-      </Card>
+            </p>
+            <Button data-sarthi-id="settings.pin" onClick={onChangePin}>
+              {pick(uiLang, 'PIN banayein ya badlein', 'PIN बनाएँ या बदलें', 'Set or change PIN')}
+            </Button>
+          </Card>
+
+          <Card
+            title={pick(uiLang, 'Aapka data isi computer par hai', 'आपका डेटा इसी कंप्यूटर पर है', 'Privacy & offline mode')}
+            action={
+              !submissionMode && (
+                <Button
+                  data-agent-id="settings-local-mode"
+                  data-sarthi-id="settings.local_mode"
+                  aria-pressed={localMode}
+                  tone={localMode ? 'primary' : 'secondary'}
+                  onClick={() => onLocalMode(!localMode)}
+                >
+                  {localMode
+                    ? pick(uiLang, 'Internet band hai', 'इंटरनेट बंद है', 'Offline mode on')
+                    : pick(uiLang, 'Internet chalu hai', 'इंटरनेट चालू है', 'Online mode on')}
+                </Button>
+              )
+            }
+          >
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {submissionMode || localMode
+                ? pick(
+                    uiLang,
+                    'Abhi offline mode chalu hai. Bill, khata aur awaaz sab isi computer par chalte hain.',
+                    'अभी ऑफ़लाइन मोड चालू है। बिल, खाता और आवाज़ सब इसी कंप्यूटर पर चलते हैं।',
+                    'Offline mode is active. Billing, Customer Credit, and local voice run on this computer.'
+                  )
+                : pick(
+                    uiLang,
+                    'Online mode chalu hai. Agar aapne external AI service chuni hai to Sarthi ke sawaal wahan ja sakte hain.',
+                    'ऑनलाइन मोड चालू है। यदि आपने बाहरी AI सेवा चुनी है तो सारथी के सवाल वहाँ जा सकते हैं।',
+                    'Online mode is enabled. If an external AI service is configured, Sarthi queries may be sent to that service.'
+                  )}
+            </p>
+            <Skills uiLang={uiLang} />
+          </Card>
+        </div>
+        {obsidian.available && <Obsidian uiLang={uiLang} sync={obsidian} />}
+      </section>
     </div>
   );
 }

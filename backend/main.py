@@ -48,7 +48,7 @@ from asistent.uia_driver import UIADriver, UIAResult, create_uia_driver
 from asistent.vision_driver import VisionDriver, VisionResult, create_vision_driver
 from asistent.voice import VoiceCommandSkill, VoiceResult, create_voice_skill
 from bi_engine.backup import backup_duckdb, list_backups, restore_duckdb
-from bi_engine.hinglish_lexicon import KIRANA_COMMAND_CATEGORIES
+from bi_engine.hinglish_lexicon import ENGLISH_COMMAND_CATEGORIES, KIRANA_COMMAND_CATEGORIES
 from bi_engine.ingestion import DataIngestionSkill, IngestionResult, create_ingestion_skill
 from bi_engine.intent_router import route_utterance
 from bi_engine.khata import KhataSkill
@@ -1088,7 +1088,9 @@ async def set_ai_config(http_req: Request, payload: Dict[str, Any] = Body(...)):
 
 
 @app.get("/api/intent/commands")
-async def get_intent_commands():
+async def get_intent_commands(lang: Optional[str] = None):
+    if lang == "en":
+        return {"success": True, "categories": ENGLISH_COMMAND_CATEGORIES}
     return {"success": True, "categories": KIRANA_COMMAND_CATEGORIES}
 
 
@@ -1413,12 +1415,12 @@ async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, An
 
 
 @app.get("/api/bills/{invoice_no}/print")
-async def bills_print(invoice_no: str, layout: Optional[str] = None):
+async def bills_print(invoice_no: str, layout: Optional[str] = None, lang: Optional[str] = None):
     effective_layout = layout or ("a4" if is_submission_mode() else "80mm")
     if is_submission_mode() and effective_layout.lower() in ("58mm", "80mm"):
         raise HTTPException(status_code=404, detail="Thermal 58/80 mm print layouts are disabled in SUBMISSION_MODE.")
     try:
-        html_out = shop_ops.render_bill_print(invoice_no, layout=effective_layout)
+        html_out = shop_ops.render_bill_print(invoice_no, layout=effective_layout, lang=lang)
         return HTMLResponse(content=html_out)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

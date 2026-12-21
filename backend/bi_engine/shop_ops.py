@@ -1167,10 +1167,71 @@ class ShopOperationsService:
             self.op_store.audit("BILL_CANCEL", {"invoice_no": invoice_no, "reason": reason.strip()})
         return {"cancelled": True, "invoice_no": invoice_no, "reason": reason.strip(), "product_ids": product_ids}
 
-    def render_bill_print(self, invoice_no: str, layout: str = "80mm") -> str:
-        """Render 58mm, 80mm, or A4 print-CSS bill (marks reprint as DUPLICATE; bundles Devanagari fonts)."""
+    def render_bill_print(self, invoice_no: str, layout: str = "80mm", lang: Optional[str] = None) -> str:
+        """Render 58mm, 80mm, or A4 print-CSS bill (marks reprint as DUPLICATE; bundles Devanagari fonts).
+        Optional `lang` ('en' | 'hi' | 'hinglish') localizes labels while keeping default output unchanged when omitted."""
         if layout not in ("58mm", "80mm", "a4"):
             raise ValueError("Print layout must be '58mm', '80mm', or 'a4'.")
+        labels_by_lang = {
+            "en": {
+                "inv": "Inv",
+                "customer": "Customer",
+                "mode": "Mode",
+                "item": "Item",
+                "qty": "Qty",
+                "amt": "Amt",
+                "taxable": "Taxable",
+                "gst": "GST",
+                "total": "Total",
+                "paid": "Paid",
+                "due": "Credit due",
+                "returned": "Returned",
+                "due_less": "Credit reduced",
+                "discount": "Discount",
+                "duplicate": "DUPLICATE",
+                "cancelled": "CANCELLED",
+                "assistant": "Assistant",
+            },
+            "hi": {
+                "inv": "बिल सं.",
+                "customer": "ग्राहक",
+                "mode": "भुगतान",
+                "item": "सामान",
+                "qty": "मात्रा",
+                "amt": "रकम",
+                "taxable": "कर-योग्य",
+                "gst": "GST",
+                "total": "कुल",
+                "paid": "प्राप्त",
+                "due": "उधार बाकी",
+                "returned": "वापस",
+                "due_less": "उधार कम",
+                "discount": "छूट",
+                "duplicate": "डुप्लिकेट",
+                "cancelled": "रद्द",
+                "assistant": "सहायक",
+            },
+            "hinglish": {
+                "inv": "Inv",
+                "customer": "Customer",
+                "mode": "Mode",
+                "item": "Item",
+                "qty": "Qty",
+                "amt": "Amt",
+                "taxable": "Taxable",
+                "gst": "GST",
+                "total": "Total",
+                "paid": "Paid",
+                "due": "Udhaar",
+                "returned": "Returned",
+                "due_less": "Udhaar less",
+                "discount": "Discount",
+                "duplicate": "DUPLICATE",
+                "cancelled": "CANCELLED",
+                "assistant": "Assistant",
+            },
+        }
+        lbl = labels_by_lang.get(lang or "hinglish", labels_by_lang["hinglish"])
         with self.op_store._lock:
             self.op_store.conn.execute("BEGIN IMMEDIATE")
             row = self.op_store.conn.execute("SELECT * FROM bills WHERE invoice_no = ?", (invoice_no,)).fetchone()
@@ -1201,7 +1262,7 @@ class ShopOperationsService:
                 for k, v in it.get("attributes", {}).items()
             )
             if it.get("discount_pct"):
-                details += f"<br><small>Discount {float(it['discount_pct']):g}%</small>"
+                details += f"<br><small>{lbl['discount']} {float(it['discount_pct']):g}%</small>"
             item_rows.append(
                 f"<tr><td>{escape_html_text(it['product_name'])}{details}</td>"
                 f"<td>{escape_html_text(it['quantity'])}</td>"
@@ -1209,13 +1270,13 @@ class ShopOperationsService:
             )
 
         due_paise = int(row["total_paise"]) - int(row["paid_paise"] if row["paid_paise"] is not None else row["total_paise"])
-        settled = f"<p>Paid: {money(row['paid_paise'])} | <strong>Udhaar: {money(due_paise)}</strong></p>" if due_paise > 0 else ""
+        settled = f"<p>{lbl['paid']}: {money(row['paid_paise'])} | <strong>{lbl['due']}: {money(due_paise)}</strong></p>" if due_paise > 0 else ""
         for ret in returns:
-            off_khata = f" (Udhaar less {money(ret['khata_paise'])})" if ret["khata_paise"] else ""
-            settled += f"<p>Returned {escape_html_text(ret['return_no'])}: {money(ret['total_paise'])}{off_khata}</p>"
+            off_khata = f" ({lbl['due_less']} {money(ret['khata_paise'])})" if ret["khata_paise"] else ""
+            settled += f"<p>{lbl['returned']} {escape_html_text(ret['return_no'])}: {money(ret['total_paise'])}{off_khata}</p>"
 
-        dup_badge = "<div class='badge'>DUPLICATE</div>" if is_duplicate else ""
-        cancel_badge = f"<div class='badge'>CANCELLED: {escape_html_text(row['cancel_reason'])}</div>" if int(row["is_cancelled"]) else ""
+        dup_badge = f"<div class='badge'>{lbl['duplicate']}</div>" if is_duplicate else ""
+        cancel_badge = f"<div class='badge'>{lbl['cancelled']}: {escape_html_text(row['cancel_reason'])}</div>" if int(row["is_cancelled"]) else ""
         return (
             f"<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"
             f"@page{{size:{width_css} auto;margin:4mm}}"
@@ -1225,15 +1286,15 @@ class ShopOperationsService:
             f"</style></head><body>"
             f"<h3>{escape_html_text(shop.get('shop_name',''))}</h3>"
             f"<div>{escape_html_text(shop.get('address',''))} {escape_html_text(shop.get('gstin',''))}</div>"
-            f"<div><strong>{escape_html_text(row['doc_type'])}</strong> | Inv: {escape_html_text(row['invoice_no'])}</div>"
+            f"<div><strong>{escape_html_text(row['doc_type'])}</strong> | {lbl['inv']}: {escape_html_text(row['invoice_no'])}</div>"
             f"{dup_badge}{cancel_badge}"
-            f"<div>Customer: {escape_html_text(row['customer_name'])} | Mode: {escape_html_text(row['payment_mode'].upper())}</div>"
-            f"<table><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead>"
+            f"<div>{lbl['customer']}: {escape_html_text(row['customer_name'])} | {lbl['mode']}: {escape_html_text(row['payment_mode'].upper())}</div>"
+            f"<table><thead><tr><th>{lbl['item']}</th><th>{lbl['qty']}</th><th>{lbl['amt']}</th></tr></thead>"
             f"<tbody>{''.join(item_rows)}</tbody></table>"
-            f"<p><strong>Taxable:</strong> {escape_html_text(format_inr(paise_to_rupees(row['taxable_paise'])))} | "
-            f"<strong>GST:</strong> {escape_html_text(format_inr(paise_to_rupees(row['gst_paise'])))}</p>"
-            f"<h4>Total: {escape_html_text(format_inr(paise_to_rupees(row['total_paise'])))}</h4>"
+            f"<p><strong>{lbl['taxable']}:</strong> {escape_html_text(format_inr(paise_to_rupees(row['taxable_paise'])))} | "
+            f"<strong>{lbl['gst']}:</strong> {escape_html_text(format_inr(paise_to_rupees(row['gst_paise'])))}</p>"
+            f"<h4>{lbl['total']}: {escape_html_text(format_inr(paise_to_rupees(row['total_paise'])))}</h4>"
             f"{settled}"
-            f"<small>{escape_html_text(shop.get('bill_footer',''))} | Assistant: {escape_html_text(shop.get('assistant_name','Sarthi'))}</small>"
+            f"<small>{escape_html_text(shop.get('bill_footer',''))} | {lbl['assistant']}: {escape_html_text(shop.get('assistant_name','Sarthi'))}</small>"
             f"</body></html>"
         )
