@@ -50,10 +50,10 @@ export function bestDayTitle(lang: UILanguage, days: DayTotal[]): string {
   const sold = days.filter((d) => d.total > 0).sort((a, b) => b.total - a.total);
   if (sold.length === 0) return pick(lang, 'Is dauraan koi bikri nahi hui', 'इस दौरान कोई बिक्री नहीं हुई', 'No sales in this period');
   const day = `${weekdayName(lang, weekdayOf(sold[0].business_date))}, ${dateLabel(lang, sold[0].business_date)}`;
-  if (sold.length === 1) return pick(lang, `Sirf ek din bikri hui: ${day}`, `सिर्फ़ एक दिन बिक्री हुई: ${day}`, `Sales on one day only: ${day}`);
+  if (sold.length === 1) return pick(lang, `Sirf ek din bikri hui: ${day}`, `सिर्फ़ एक दिन बिक्री हुई: ${day}`, `Sales on 1 day only: ${day}`);
   if (sold[0].total === sold[1].total) {
     const total = rupees(sold.reduce((sum, d) => sum + d.total, 0));
-    return pick(lang, `${sold.length} din bikri hui, kul ${total}`, `${sold.length} दिन बिक्री हुई, कुल ${total}`, `${sold.length} days with sales, total ${total}`);
+    return pick(lang, `${sold.length} din bikri hui, kul ${total}`, `${sold.length} दिन बिक्री हुई, कुल ${total}`, `${sold.length} ${sold.length === 1 ? 'day' : 'days'} with sales, total ${total}`);
   }
   return pick(lang, `Sabse zyada bikri ${day} ko hui`, `सबसे ज़्यादा बिक्री ${day} को हुई`, `Highest sales on ${day}`);
 }
@@ -67,6 +67,7 @@ export function daysSinceOpening({ by_day, previous_total }: Hisaab): DayTotal[]
 export function salesTitle(lang: UILanguage, { total, previous_total: before, by_day }: Hisaab): string {
   if (!before || total === 0) return bestDayTitle(lang, by_day);
   const n = by_day.length;
+  if (n === 1) return bestDayTitle(lang, by_day);
   const change = Math.round((100 * (total - before)) / before);
   if (change === 0) return pick(lang, `Bikri usse pehle ke ${n} din jitni hi hai`, `बिक्री उससे पहले के ${n} दिन जितनी ही है`, `Sales match the previous ${n} days`);
   if (change >= 200) {

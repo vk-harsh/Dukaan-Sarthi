@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
 import { localeFor, type UILanguage } from '../../i18n/strings';
-import { Button, Input, Select, Card, Notice, pick, rupees } from '../../ui/kit';
+import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
@@ -33,6 +33,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [error, fail] = useState('');
   const [version, refresh] = useState(0);
   const [largest, sort] = useState(false);
+  const [searchDue, setSearchDue] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
   const form = useRef<HTMLFormElement>(null);
@@ -187,9 +188,10 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     }
   }
   const total = rows.reduce((s, r) => s + Math.max(0, Math.round(r.balance * 100)), 0);
-  const ordered = [...rows].sort(
-    (a, b) => (largest ? b.balance - a.balance : b.oldest_due_days - a.oldest_due_days) || b.balance - a.balance,
-  );
+  const dueQuery = searchDue.trim().toLowerCase();
+  const ordered = [...rows]
+    .filter((r) => !dueQuery || r.customer.toLowerCase().includes(dueQuery) || (r.mobile ?? '').includes(dueQuery))
+    .sort((a, b) => (largest ? b.balance - a.balance : b.oldest_due_days - a.oldest_due_days) || b.balance - a.balance);
   const debit = t('Udhaar likho', 'उधार लिखें', 'Record Credit'),
     payment = t('Paisa mila', 'पैसा मिला', 'Payment Received');
   const money = { required: true, type: 'number', min: '0.01', step: '0.01', label: t('Rakam ₹', 'रकम ₹', 'Amount (₹)') };
@@ -204,24 +206,37 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   };
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <strong className="mr-auto text-xl">
-          {t('Kul udhaar', 'कुल उधार', 'Outstanding dues')} {rupees(total / 100)}
-        </strong>
-        {(Object.keys(tabs) as Tab[]).map((k) => (
-          <Button
-            key={k}
-            tone={tab === k ? 'primary' : 'secondary'}
-            onClick={() => {
-              setTab(k);
-              say('');
-              fail('');
-            }}
-          >
-            {tabs[k]}
-          </Button>
-        ))}
-      </div>
+      <PageHeader
+        title={t('Khata aur udhaar', 'खाता और उधार', 'Customer Credit')}
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>
+              {t('Kul udhaar', 'कुल उधार', 'Outstanding dues')}{' '}
+              <strong className="tabular-nums text-slate-900 dark:text-slate-100">{rupees(total / 100)}</strong>
+            </span>
+            <Badge tone={rows.length > 0 ? 'warning' : 'good'}>
+              {t(`${rows.length} grahak`, `${rows.length} ग्राहक`, plural(rows.length, 'customer'))}
+            </Badge>
+          </span>
+        }
+        actions={
+          <>
+            {(Object.keys(tabs) as Tab[]).map((k) => (
+              <Button
+                key={k}
+                tone={tab === k ? 'primary' : 'secondary'}
+                onClick={() => {
+                  setTab(k);
+                  say('');
+                  fail('');
+                }}
+              >
+                {tabs[k]}
+              </Button>
+            ))}
+          </>
+        }
+      />
       {error && <Notice kind="error">{error}</Notice>}
       {message && <Notice kind="good">{message}</Notice>}
       <form
@@ -235,29 +250,60 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
           {tab === 'khata' ? (
             <div className="grid gap-4 md:grid-cols-[minmax(240px,1fr)_2fr]">
               <Card title={t('Baaki hisaab', 'बाकी हिसाब', 'Open balances')}>
-                <Select
-                  label={t('Pehle dikhayein', 'पहले दिखाएँ', 'Sort by')}
-                  value={String(largest)}
-                  onChange={(e) => sort(e.target.value === 'true')}
-                >
-                  <option value="false">{t('Sabse purana', 'सबसे पुराना', 'Oldest first')}</option>
-                  <option value="true">{t('Sabse bada', 'सबसे बड़ा', 'Largest first')}</option>
-                </Select>
-                <div className="max-h-96 overflow-auto">
-                  {ordered.map((r) => (
-                    <Button key={r.customer} className="mt-2 w-full justify-between" onClick={() => choose(r.customer)}>
-                      <span className="break-all text-left">
-                        {r.customer}
-                        <br />
-                        {r.oldest_due_days} {t('din', 'दिन', r.oldest_due_days === 1 ? 'day' : 'days')}
-                      </span>
-                      {rupees(r.balance)}
-                    </Button>
-                  ))}
+                <div className="space-y-2">
+                  <Input
+                    label={t('Grahak khojein', 'ग्राहक खोजें', 'Search customer')}
+                    placeholder={t('Naam ya mobile', 'नाम या मोबाइल', 'Name or mobile')}
+                    value={searchDue}
+                    onChange={(e) => setSearchDue(e.target.value)}
+                  />
+                  <Select
+                    label={t('Pehle dikhayein', 'पहले दिखाएँ', 'Sort by')}
+                    value={String(largest)}
+                    onChange={(e) => sort(e.target.value === 'true')}
+                  >
+                    <option value="false">{t('Sabse purana', 'सबसे पुराना', 'Oldest first')}</option>
+                    <option value="true">{t('Sabse bada', 'सबसे बड़ा', 'Largest first')}</option>
+                  </Select>
+                </div>
+                <div className="mt-3 max-h-96 overflow-auto">
+                  {rows.length === 0 ? (
+                    <Empty title={t('Sabhi payment chukta hain.', 'सभी भुगतान चुकता हैं।', 'All payments are settled.')}>
+                      {t(
+                        'Abhi kisi grahak par udhaar baaki nahi hai. Nayi udhaar entry yahan se likh sakte hain.',
+                        'अभी किसी ग्राहक पर उधार बाकी नहीं है। नई उधार एंट्री दाईं ओर से लिख सकते हैं।',
+                        'No customers have pending balances right now. Use the form to record credit when needed.'
+                      )}
+                    </Empty>
+                  ) : ordered.length === 0 ? (
+                    <Empty>
+                      {t('Koi matching grahak nahi mila.', 'कोई मिलता ग्राहक नहीं मिला।', 'No matching customer found.')}
+                    </Empty>
+                  ) : (
+                    ordered.map((r) => (
+                      <Button key={r.customer} className="mt-2 w-full justify-between" onClick={() => choose(r.customer)}>
+                        <span className="min-w-0 break-words text-left">
+                          <span className="block font-semibold">{r.customer}</span>
+                          <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
+                            {t(`${r.oldest_due_days} din`, `${r.oldest_due_days} दिन`, plural(r.oldest_due_days, 'day'))}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-amber-800 dark:text-amber-300">{rupees(r.balance)}</span>
+                      </Button>
+                    ))
+                  )}
                 </div>
               </Card>
               <div className="space-y-3">
-                <Card data-sarthi-id="form.khata_add" title={customer || t('Nayi entry', 'नई एंट्री', 'New entry')}>
+                <Card
+                  data-sarthi-id="form.khata_add"
+                  title={customer || t('Nayi entry', 'नई एंट्री', 'New entry')}
+                  action={
+                    <Badge tone={credit ? 'good' : 'warning'}>
+                      {credit ? payment : debit}
+                    </Badge>
+                  }
+                >
                   <div className="grid grid-cols-2 gap-3">
                     <Input
                       label={t('Grahak', 'ग्राहक', 'Customer')}
@@ -304,7 +350,12 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                         <option value="bank">{t('Bank', 'बैंक', 'Bank')}</option>
                       </Select>
                     )}
-                    <Button tone="primary" type="submit" data-testid="khata-submit-btn">
+                    <Button
+                      tone="primary"
+                      type="submit"
+                      data-testid="khata-submit-btn"
+                      className={credit ? 'border-emerald-600 bg-emerald-600 hover:bg-emerald-700' : ''}
+                    >
                       {credit ? payment : debit} {amount && rupees(Number(amount))}
                     </Button>
                   </div>
@@ -335,15 +386,15 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                       .slice()
                       .reverse()
                       .map((e) => (
-                        <div key={e.id} className="flex justify-between gap-2 border-t py-2">
-                          <span>
+                        <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 py-2 text-sm dark:border-slate-800">
+                          <span className="min-w-0">
                             {new Date(e.created_at * 1000).toLocaleDateString(localeFor(uiLang))} · {e.invoice_no || e.item}
                           </span>
-                          <span>
+                          <span className={`font-semibold tabular-nums ${e.action === 'payment_credit' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
                             {e.action === 'payment_credit' ? '−' : '+'}
                             {rupees(e.amount)}
                           </span>
-                          <strong>
+                          <strong className="tabular-nums">
                             {t('Baaki', 'बाकी', 'Balance')} {rupees(e.balance)}
                           </strong>
                         </div>
@@ -391,12 +442,23 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                   {t('Likhein', 'लिखें', 'Save')}
                 </Button>
               </div>
-              {book?.entries.map((e) => (
-                <p key={e.id} className="border-b py-2">
-                  {e.direction === 'in' ? '+' : '−'}
-                  {rupees(e.amount)} · {e.mode} · {e.note || e.category}
-                </p>
-              ))}
+              {book && book.entries.length === 0 ? (
+                <div className="mt-4">
+                  <Empty>{t('Aaj roznamche mein koi entry nahi hai.', 'आज रोज़नामचे में कोई एंट्री नहीं है।', 'No daybook entries recorded today.')}</Empty>
+                </div>
+              ) : (
+                book?.entries.map((e) => (
+                  <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2.5 text-sm dark:border-slate-800">
+                    <span>
+                      <Badge tone={e.direction === 'in' ? 'good' : 'warning'} className="mr-2">
+                        {e.direction === 'in' ? '+' : '−'} {rupees(e.amount)}
+                      </Badge>
+                      {e.note || e.category}
+                    </span>
+                    <Badge tone="neutral">{e.mode.toUpperCase()}</Badge>
+                  </div>
+                ))
+              )}
             </Card>
           )}
         </fieldset>

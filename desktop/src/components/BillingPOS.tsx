@@ -11,7 +11,7 @@ import { PrintDialog } from '../screens/bill/PrintDialog';
 import { ProductSearch } from '../screens/bill/ProductSearch';
 import { RecentBills } from '../screens/bill/RecentBills';
 import { useBillData } from '../screens/bill/useBillData';
-import { Button, Card, Notice, pick, rupees } from '../ui/kit';
+import { Badge, Button, Card, Notice, PageHeader, pick, rupees } from '../ui/kit';
 
 interface BillingPOSProps {
   activeTable: string;
@@ -200,7 +200,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
 
   const openPrint = async (invoiceNo: string) => {
     try {
-      setPrintHtml(await request<string>('get', `/api/bills/${encodeURIComponent(invoiceNo)}/print`));
+      setPrintHtml(await request<string>('get', `/api/bills/${encodeURIComponent(invoiceNo)}/print?lang=${uiLang}`));
     } catch (e) {
       say('error', (e as Error).message);
     }
@@ -294,7 +294,23 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       <span className="sr-only" aria-hidden="true">
         Counter Billing (POS)
       </span>
-      <h1 className="text-xl font-semibold">{pick(uiLang, 'Naya bill', 'नया बिल', 'New Bill')}</h1>
+      <PageHeader
+        title={pick(uiLang, 'Naya bill', 'नया बिल', 'New Bill')}
+        subtitle={pick(
+          uiLang,
+          'Barcode scan karein ya naam khojein. Bill apne aap save hota rehta hai.',
+          'बारकोड स्कैन करें या नाम खोजें। बिल अपने आप ड्राफ़्ट में सेव रहता है।',
+          'Scan a barcode or search items. Unsaved bill drafts are kept safely.'
+        )}
+        badge={
+          <div className="hidden flex-wrap items-center gap-1.5 sm:flex" aria-hidden="true">
+            <Badge tone="neutral">F2 {pick(uiLang, 'Khojein', 'खोजें', 'Search')}</Badge>
+            <Badge tone="neutral">F4 {pick(uiLang, 'Payment', 'भुगतान', 'Payment')}</Badge>
+            <Badge tone="neutral">F8 {pick(uiLang, 'Print', 'प्रिंट', 'Print')}</Badge>
+            <Badge tone="neutral">F9 {pick(uiLang, 'Save', 'सेव', 'Save')}</Badge>
+          </div>
+        }
+      />
 
       {failed.length > 0 && (
         <Notice kind="warning">
@@ -361,7 +377,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         </Card>
       </div>
 
-      <div className="sticky bottom-0 top-0 z-10 space-y-2 rounded-xl border border-slate-300 bg-white p-3 dark:border-slate-600 dark:bg-slate-900">
+      <div className="sticky bottom-0 top-0 z-10 space-y-2 rounded-xl border border-slate-300 bg-white p-3.5 shadow-md dark:border-slate-600 dark:bg-slate-900">
         {messages.map((m) => (
           <Notice key={m.text} kind={m.kind}>
             {m.text}

@@ -1,6 +1,6 @@
 import type { StockItem, StockState } from '../../api/contract';
 import type { UILanguage } from '../../i18n/strings';
-import { pick } from '../../ui/kit';
+import { pick, plural } from '../../ui/kit';
 import { qty } from './format';
 
 export const needsOrder = (item: StockItem): boolean => item.status === 'out' || item.status === 'low';
@@ -38,12 +38,12 @@ export function daysText(item: StockItem, lang: UILanguage): string {
     // Sold lately but all of it came back: there is no rate to count days with.
     return idleDays < 30
       ? pick(lang, 'Din ka andaza nahi', 'दिन का अंदाज़ा नहीं', 'No days estimate')
-      : pick(lang, `${idleDays} din se nahi bika`, `${idleDays} दिन से नहीं बिका`, `No sales for ${idleDays} days`);
+      : pick(lang, `${idleDays} din se nahi bika`, `${idleDays} दिन से नहीं बिका`, `No sales for ${plural(idleDays, 'day')}`);
   }
   if (item.days_left < 1) return pick(lang, '1 din se kam ka maal', '1 दिन से कम का माल', 'Less than 1 day left');
   if (item.days_left > 90) return pick(lang, '3 mahine se zyada ka maal', '3 महीने से ज़्यादा का माल', 'More than 3 months left');
   const days = Math.floor(item.days_left);
-  return pick(lang, `${days} din ka maal`, `${days} दिन का माल`, `${days} days left`);
+  return pick(lang, `${days} din ka maal`, `${days} दिन का माल`, `${plural(days, 'day')} left`);
 }
 
 export const stockCount = (item: { stock: number | null; unit: string }): string =>
