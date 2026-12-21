@@ -1,7 +1,7 @@
 """
 Local DuckDB & Operational SQLite Backup and Restore Utility (Phase 11 C3, C7).
 Includes SHA-256 checksum manifests, row-count verification, corruption rejection,
-optional pen-drive / secondary folder mirror copy, and safe rollback.
+optional pen-drive / secondary folder mirror copy, mutex locking, and safe rollback.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import hashlib
 import json
 import shutil
 import sqlite3
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +18,8 @@ from typing import Any, Dict, List, Optional
 
 from bi_engine.ingestion import DataIngestionSkill
 from bi_engine.op_store import OperationalStore
+
+_BACKUP_LOCK = threading.Lock()
 
 
 def _sha256_file(path: Path) -> str:
@@ -35,6 +38,17 @@ def backup_duckdb(
     extra_folder: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Checkpoint and copy DuckDB (and optional SQLite operational store) with SHA-256 manifest."""
+    with _BACKUP_LOCK:
+        return _backup_duckdb_locked(ingestion, backup_dir, keep_last, op_store, extra_folder)
+
+
+def _backup_duckdb_locked(
+    ingestion: DataIngestionSkill,
+    backup_dir: Path,
+    keep_last: int = 10,
+    op_store: Optional[OperationalStore] = None,
+    extra_folder: Optional[Path] = None,
+) -> Dict[str, Any]:
     backup_dir.mkdir(parents=True, exist_ok=True)
     db_path = Path(ingestion.db_path)
     if ingestion.db_path == ":memory:" or not db_path.exists():
@@ -91,7 +105,9 @@ def backup_duckdb(
         manifest["op_sqlite_sha256"] = _sha256_file(op_dest)
 
     manifest_path = backup_dir / f"{stem}.manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest_tmp = backup_dir / f"{stem}.manifest.json.tmp"
+    manifest_tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest_tmp.replace(manifest_path)
 
     # Optional copy to pen drive / external folder (C3)
     extra_copied = False
@@ -142,6 +158,16 @@ def restore_duckdb(
     op_store: Optional[OperationalStore] = None,
 ) -> Dict[str, Any]:
     """Verify SHA-256 & integrity BEFORE restoring DuckDB (and optional SQLite operational store)."""
+    with _BACKUP_LOCK:
+        return _restore_duckdb_locked(backup_dir, filename, ingestion, op_store)
+
+
+def _restore_duckdb_locked(
+    backup_dir: Path,
+    filename: str,
+    ingestion: DataIngestionSkill,
+    op_store: Optional[OperationalStore] = None,
+) -> Dict[str, Any]:
     src = (backup_dir / Path(filename).name).resolve()
     if not src.exists() or src.parent != backup_dir.resolve():
         raise FileNotFoundError(f"Backup not found: {filename}")
@@ -190,6 +216,11 @@ def restore_duckdb(
 
     db_path = Path(ingestion.db_path)
     rollback_copy = db_path.with_suffix(".duckdb.pre_restore")
+    op_rollback = None
+    if operational is not None and op_store is not None:
+        with op_store._lock:
+            op_rollback = sqlite3.connect(":memory:")
+            op_store.conn.backup(op_rollback)
     ingestion.close()
     try:
         if db_path.exists():
@@ -206,10 +237,18 @@ def restore_duckdb(
             shutil.copy2(rollback_copy, db_path)
         ingestion.conn = duckdb.connect(str(db_path))
         ingestion._apply_security_config()
+        if op_rollback is not None and op_store is not None:
+            try:
+                with op_store._lock:
+                    op_rollback.backup(op_store.conn)
+            except Exception:
+                pass
         raise ValueError(f"Restore aborted safely; rolled back to previous database ({exc}).") from exc
     finally:
         if operational is not None:
             operational.close()
+        if op_rollback is not None:
+            op_rollback.close()
         if rollback_copy.exists():
             rollback_copy.unlink(missing_ok=True)
 

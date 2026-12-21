@@ -81,7 +81,7 @@ hiddenimports = [
     "skills",
 ]
 
-for pkg in ("duckdb", "sqlglot", "fpdf", "openpyxl"):
+for pkg in ("duckdb", "sqlglot", "fpdf", "openpyxl", "faster_whisper"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

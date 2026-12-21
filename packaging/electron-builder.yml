@@ -15,6 +15,16 @@ files:
 extraResources:
   - from: ../packaging/dist/dukaan-backend
     to: backend
+  - from: ../backend/models/whisper/models--Systran--faster-whisper-base
+    to: backend/models/whisper/models--Systran--faster-whisper-base
+    filter:
+      - refs/main
+      - snapshots/*/config.json
+      - snapshots/*/model.bin
+      - snapshots/*/tokenizer.json
+      - snapshots/*/vocabulary.txt
+  - from: ../packaging/NOTICE_WHISPER.txt
+    to: backend/models/whisper/NOTICE_WHISPER.txt
 win:
   target:
     - target: nsis

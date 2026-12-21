@@ -10,11 +10,31 @@ import re
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, List, Optional
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_whisper_root() -> str:
+    """Resolve offline Whisper model root across packaged exe, PyInstaller, env override, and dev tree."""
+    env_dir = os.getenv("DUKAAN_WHISPER_DIR", "").strip()
+    if env_dir:
+        return env_dir
+    import sys
+    candidates = [
+        Path(sys.executable).resolve().parent / "models" / "whisper",
+    ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "models" / "whisper")
+    candidates.append(Path(__file__).resolve().parent.parent / "models" / "whisper")
+    for cand in candidates:
+        if cand.exists():
+            return str(cand)
+    return str(candidates[0])
 
 # E6: Check availability cleanly without importing faster_whisper / ctranslate2 at startup (Lite safe)
 WHISPER_AVAILABLE = importlib.util.find_spec("faster_whisper") is not None
@@ -85,12 +105,12 @@ class VoiceCommandSkill:
         model_size: Optional[str] = None,
         device: str = "auto",
         compute_type: str = "int8",
-        download_root: str = "./models/whisper",
+        download_root: Optional[str] = None,
     ):
         self.model_size = model_size or os.getenv("DUKAAN_WHISPER_MODEL", "small")
         self.device = device
         self.compute_type = compute_type
-        self.download_root = download_root
+        self.download_root = download_root or _resolve_whisper_root()
         self._model = None
         self._load_lock = threading.Lock()
         self._is_listening = False
