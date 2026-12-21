@@ -10,7 +10,7 @@ from bi_engine.backup import list_backups
 from bi_engine.sales_forecast import forecast_sales
 from bi_engine.today import today_jobs
 
-Lang = Literal["hinglish", "hi"]
+Lang = Literal["hinglish", "hi", "en"]
 
 
 def create_today_router(services: Callable[[], Any], current_role: Callable[[Request], str]) -> APIRouter:

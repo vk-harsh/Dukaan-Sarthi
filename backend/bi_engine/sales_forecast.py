@@ -35,6 +35,7 @@ PRIOR_RATIOS = np.linspace(0.3, 1.8, 7)
 WEEKDAYS = {
     "hinglish": ("Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar", "Ravivaar"),
     "hi": ("सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार"),
+    "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
 }
 
 
@@ -89,31 +90,45 @@ def predict_range(sales: np.ndarray, days: int) -> Tuple[np.ndarray, np.ndarray,
 
 def _message(days: list, today: date, basis_days: int, low_confidence: bool, lang: str) -> str:
     hi = lang == "hi"
+    en = lang == "en"
     best = max(days, key=lambda d: d["expected"])
     usual = sorted(d["expected"] for d in days if d["expected"])
     amount, low, high = about(best["expected"]), about(best["low"]), about(best["high"])
     when = date.fromisoformat(best["business_date"])
     if len(days) > 1 and best["expected"] < 1.1 * usual[len(usual) // 2]:
-        text = (
-            f"अगले {len(days)} दिन रोज़ करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
-            if hi
-            else f"Agle {len(days)} din roz karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
-        )
+        if en:
+            text = f"Expected about {amount}/day over the next {len(days)} days ({low} to {high})"
+        elif hi:
+            text = f"अगले {len(days)} दिन रोज़ करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
+        else:
+            text = f"Agle {len(days)} din roz karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
     else:
-        near = {today: ("Aaj", "आज"), today + timedelta(days=1): ("Kal", "कल")}.get(when)
-        day = near[hi] if near else f"{WEEKDAYS[lang][when.weekday()]} {'को' if hi else 'ko'}"
-        most = "" if len(days) == 1 else (" सबसे ज़्यादा," if hi else " sabse zyada,")
-        text = (
-            f"{day}{most} करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
-            if hi
-            else f"{day}{most} karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
-        )
+        near = {
+            today: ("Aaj", "आज", "Today"),
+            today + timedelta(days=1): ("Kal", "कल", "Tomorrow"),
+        }.get(when)
+        if en:
+            day = near[2] if near else f"On {WEEKDAYS['en'][when.weekday()]}"
+            most = "" if len(days) == 1 else " (highest)"
+            text = f"{day}{most}, sales could be about {amount} ({low} to {high})"
+        else:
+            day = near[int(hi)] if near else f"{WEEKDAYS['hi' if hi else 'hinglish'][when.weekday()]} {'को' if hi else 'ko'}"
+            most = "" if len(days) == 1 else (" सबसे ज़्यादा," if hi else " sabse zyada,")
+            text = (
+                f"{day}{most} करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
+                if hi
+                else f"{day}{most} karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
+            )
     if low_confidence:
+        if en:
+            return text + f"; rough estimate with only {basis_days} day{'s' if basis_days != 1 else ''} of bills so far."
         return text + (
             f"; अभी सिर्फ़ {basis_days} दिन के बिल हैं, इसलिए अंदाज़ा कच्चा है।"
             if hi
             else f"; abhi sirf {basis_days} din ke bill hain, isliye andaza kaccha hai."
         )
+    if en:
+        return text + "; this is an estimate, not guaranteed."
     return text + ("; यह अंदाज़ा है, पक्का नहीं।" if hi else "; yeh andaza hai, pakka nahi.")
 
 
@@ -150,11 +165,12 @@ def forecast_sales(
     }
     if not out["enough_data"]:
         more = MIN_SALE_DAYS - basis_days
-        out["message"] = (
-            f"अंदाज़ा लगाने के लिए अभी {more} दिन के बिल और चाहिए।"
-            if lang == "hi"
-            else f"Andaza lagane ke liye abhi {more} din ke bill aur chahiye."
-        )
+        if lang == "en":
+            out["message"] = f"{more} more day{'s' if more != 1 else ''} of bills needed for a sales forecast."
+        elif lang == "hi":
+            out["message"] = f"अंदाज़ा लगाने के लिए अभी {more} दिन के बिल और चाहिए।"
+        else:
+            out["message"] = f"Andaza lagane ke liye abhi {more} din ke bill aur chahiye."
         return out
     for i, (low, expected, high) in enumerate(zip(*predict_range(drop_shutdowns(sales), days))):
         day = start + timedelta(days=i)

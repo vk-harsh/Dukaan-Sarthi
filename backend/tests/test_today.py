@@ -241,7 +241,8 @@ def test_http_shape_roles_and_backup_file(api):  # noqa: F811
 
     pid = _ok(api.post("/api/products", json={"product_name": "Tea", "unit_price": 900, "cost_price": 777, "opening_stock": 2}))["product"]["id"]
     _ok(api.post("/api/bills/commit", json={"customer_name": "X", "confirmed": True, "items": [{"product_id": pid, "product_name": "Tea", "quantity": 2, "unit_price": 900}]}))
-    assert api.get("/api/home/jobs?lang=en").status_code == 422
+    assert api.get("/api/home/jobs?lang=en").status_code == 200
+    assert api.get("/api/home/jobs?lang=fr").status_code == 422
 
     import main as backend_main
 

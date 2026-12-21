@@ -45,6 +45,7 @@ ALLOWED_GEMINI_TARGET_IDS = {
     "role.owner",
     "lang.hi",
     "lang.hinglish",
+    "lang.en",
 }
 
 OWNER_ONLY_TARGETS = {"nav.settings", "btn.cancel_bill", "role.owner"}

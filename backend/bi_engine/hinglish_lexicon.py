@@ -377,13 +377,22 @@ EXACT_OR_SUBSTRING_CONTROLS: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = [
         "hinglish_label": "UI Hindi (Devanagari) mein karein",
         "payload": {"lang": "hi"},
     }),
-    (("english karo", "hinglish karo", "english mein dikhao", "english ui"), {
+    (("english karo", "english mein dikhao", "english ui", "switch to english"), {
+        "sub_intent": "set_ui_lang",
+        "target_id": "lang.en",
+        "risk": "safe_read_nav",
+        "allowed_roles": ["owner", "staff"],
+        "label": "Switch UI to English",
+        "hinglish_label": "UI English mein karein",
+        "payload": {"lang": "en"},
+    }),
+    (("hinglish karo", "hinglish mein dikhao", "hinglish ui"), {
         "sub_intent": "set_ui_lang",
         "target_id": "lang.hinglish",
         "risk": "safe_read_nav",
         "allowed_roles": ["owner", "staff"],
-        "label": "Switch UI to Hinglish / English",
-        "hinglish_label": "UI Hinglish / English mein karein",
+        "label": "Switch UI to Hinglish",
+        "hinglish_label": "UI Hinglish mein karein",
         "payload": {"lang": "hinglish"},
     }),
     # Back / Previous

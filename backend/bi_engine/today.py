@@ -20,7 +20,7 @@ URGENT_SHARE = 0.05  # red only if tomorrow would lose this share of a day's sal
 OLD_UDHAAR_DAYS = 15
 BACKUP_EVERY_DAYS = 7
 
-Pick = Callable[[str, str], str]  # (hinglish, hindi) -> the text in the shop's language
+Pick = Callable[..., str]  # (hinglish, hindi, english?) -> text in the shop's language
 Scored = Tuple[float, Dict[str, Any]]  # rupees lost by leaving the job for a week, job
 
 
@@ -53,31 +53,63 @@ def restock_job(status: Dict[str, Any], owner: bool, t: Pick) -> Optional[Scored
     name, per_day = _short(first["product_name"]), first["avg_daily_sales"]
     if first["stock"] > 0:
         days = max(1, round(first["days_left"]))
-        why = t(f"{name} karib {days} din mein khatam ho jaayega", f"{name} करीब {days} दिन में खत्म हो जाएगा")
+        why = t(
+            f"{name} karib {days} din mein khatam ho jaayega",
+            f"{name} करीब {days} दिन में खत्म हो जाएगा",
+            f"{name} will run out in about {days} day{'s' if days != 1 else ''}",
+        )
     elif per_day * 7 >= 1:
         sold = round(per_day * 7)
-        why = t(f"{name} khatam hai aur hafte mein karib {sold} bikta hai", f"{name} खत्म है और हफ्ते में करीब {sold} बिकता है")
+        why = t(
+            f"{name} khatam hai aur hafte mein karib {sold} bikta hai",
+            f"{name} खत्म है और हफ्ते में करीब {sold} बिकता है",
+            f"{name} is out of stock and sells about {sold} a week",
+        )
     else:
-        why = t(f"{name} khatam hai aur pichle mahine bika hai", f"{name} खत्म है और पिछले महीने बिका है")
+        why = t(
+            f"{name} khatam hai aur pichle mahine bika hai",
+            f"{name} खत्म है और पिछले महीने बिका है",
+            f"{name} is out of stock and sold last month",
+        )
     without = (
-        t(f"in {n} cheezon ke bina hafte mein karib", f"इन {n} चीज़ों के बिना हफ्ते में करीब")
+        t(
+            f"in {n} cheezon ke bina hafte mein karib",
+            f"इन {n} चीज़ों के बिना हफ्ते में करीब",
+            f"without these {n} items you could lose about",
+        )
         if n > 1
-        else t("iske bina hafte mein karib", "इसके बिना हफ्ते में करीब")
+        else t(
+            "iske bina hafte mein karib",
+            "इसके बिना हफ्ते में करीब",
+            "without it you could lose about",
+        )
     )
-    reason = f"{why}; {without} " + t(f"{about(lost)} ki bikri ja sakti hai", f"{about(lost)} की बिक्री जा सकती है")
+    reason = f"{why}; {without} " + t(
+        f"{about(lost)} ki bikri ja sakti hai",
+        f"{about(lost)} की बिक्री जा सकती है",
+        f"{about(lost)} in sales per week",
+    )
     if status["low_confidence"]:
         d = status["basis_days"]
-        reason += t(f" (andaza kaccha hai, abhi sirf {d} din ke bill hain)", f" (अंदाज़ा कच्चा है, अभी सिर्फ़ {d} दिन के बिल हैं)")
-    what = t(f"{n} cheezein", f"{n} चीज़ें") if n > 1 else name
+        reason += t(
+            f" (andaza kaccha hai, abhi sirf {d} din ke bill hain)",
+            f" (अंदाज़ा कच्चा है, अभी सिर्फ़ {d} दिन के बिल हैं)",
+            f" (rough estimate, only {d} day{'s' if d != 1 else ''} of bills so far)",
+        )
+    what = t(f"{n} cheezein", f"{n} चीज़ें", f"{n} items") if n > 1 else name
     day_sales = sum(i["avg_daily_sales"] * i["unit_price"] for i in status["items"])
     lost_tomorrow = sum(max(0.0, i["avg_daily_sales"] - i["stock"]) * i["unit_price"] for i in items)
     return lost, {
         "kind": "restock",
-        "title": t(f"{what} mangwa lo", f"{what} मंगवा लो") if owner else t(f"Maalik ko batao: {what} kam hai", f"मालिक को बताओ: {what} कम है"),
-        "reason": reason + t(".", "।"),
+        "title": (
+            t(f"{what} mangwa lo", f"{what} मंगवा लो", f"Reorder {what}")
+            if owner
+            else t(f"Maalik ko batao: {what} kam hai", f"मालिक को बताओ: {what} कम है", f"Tell owner: {what} is low")
+        ),
+        "reason": reason + t(".", "।", "."),
         "urgent": not status["low_confidence"] and lost_tomorrow >= URGENT_SHARE * day_sales,
         "action": {
-            "label": t("Maal mangwao", "माल मंगवाओ") if owner else t("Maal dekho", "माल देखो"),
+            "label": t("Maal mangwao", "माल मंगवाओ", "Order stock") if owner else t("Maal dekho", "माल देखो", "View inventory"),
             **_maal("purchase" if owner else "stock", items),
         },
     }
@@ -94,13 +126,18 @@ def collect_job(balances: List[Dict[str, Any]], t: Pick) -> Optional[Scored]:
     name, amount, days = _short(b["customer"]), rupees(b["balance"]), b["oldest_due_days"]
     return at_risk(b), {
         "kind": "collect",
-        "title": t(f"{name} se {amount} udhaar lena hai", f"{name} से {amount} उधार लेना है"),
+        "title": t(
+            f"{name} se {amount} udhaar lena hai",
+            f"{name} से {amount} उधार लेना है",
+            f"Collect {amount} from {name}",
+        ),
         "reason": t(
             f"{name} ka sabse purana udhaar {days} din se baaki hai; jitna purana hota hai, utna mushkil se milta hai.",
             f"{name} का सबसे पुराना उधार {days} दिन से बाकी है; जितना पुराना होता है, उतना मुश्किल से मिलता है।",
+            f"{name}'s oldest due is {days} days overdue; older dues are harder to recover.",
         ),
         "urgent": False,
-        "action": {"label": t("Khata dekho", "खाता देखो"), "screen": "khata", "customer": b["customer"]},
+        "action": {"label": t("Khata dekho", "खाता देखो", "Open credit book"), "screen": "khata", "customer": b["customer"]},
     }
 
 
@@ -109,16 +146,17 @@ def count_stock_job(items: List[Dict[str, Any]], t: Pick) -> Optional[Scored]:
     if not wrong:
         return None
     name, stock = _short(wrong[0]["product_name"]), f"{wrong[0]['stock']:g}"
-    what = t(f"{len(wrong)} cheezon", f"{len(wrong)} चीज़ों") if len(wrong) > 1 else name
+    what = t(f"{len(wrong)} cheezon", f"{len(wrong)} चीज़ों", f"{len(wrong)} items") if len(wrong) > 1 else name
     return value, {
         "kind": "count_stock",
-        "title": t(f"{what} ka stock gino", f"{what} का स्टॉक गिनो"),
+        "title": t(f"{what} ka stock gino", f"{what} का स्टॉक गिनो", f"Count stock for {what}"),
         "reason": t(
             f"{name} ka stock {stock} dikh raha hai, yaani likhe hue maal se zyada bik chuka hai.",
             f"{name} का स्टॉक {stock} दिख रहा है, यानी लिखे हुए माल से ज़्यादा बिक चुका है।",
+            f"{name} shows {stock} in stock, meaning more was sold than recorded.",
         ),
         "urgent": False,
-        "action": {"label": t("Stock sahi karo", "स्टॉक सही करो"), **_maal("stock", wrong)},
+        "action": {"label": t("Stock sahi karo", "स्टॉक सही करो", "Fix stock"), **_maal("stock", wrong)},
     }
 
 
@@ -134,16 +172,25 @@ def slow_stock_job(items: List[Dict[str, Any]], t: Pick) -> Optional[Scored]:
         t(
             f"{n} cheezein {d} din se nahi biki, sabse zyada {rupees(tied(slow[0]))} {name} mein atke hain.",
             f"{n} चीज़ें {d} दिन से नहीं बिकीं, सबसे ज़्यादा {rupees(tied(slow[0]))} {name} में अटके हैं।",
+            f"{n} items have not sold in {d} days; most cash ({rupees(tied(slow[0]))}) is tied up in {name}.",
         )
         if n > 1
-        else t(f"{name} {d} din se nahi bika; offer lagakar paisa nikaal sakte ho.", f"{name} {d} दिन से नहीं बिका; ऑफर लगाकर पैसा निकाल सकते हो।")
+        else t(
+            f"{name} {d} din se nahi bika; offer lagakar paisa nikaal sakte ho.",
+            f"{name} {d} दिन से नहीं बिका; ऑफर लगाकर पैसा निकाल सकते हो।",
+            f"{name} has not sold in {d} days; consider a discount to free up cash.",
+        )
     )
     return total * 0.1, {  # clearing old stock usually costs a discount of about this much
         "kind": "slow_stock",
-        "title": t(f"{rupees(total)} ka ruka hua maal nikaalo", f"{rupees(total)} का रुका हुआ माल निकालो"),
+        "title": t(
+            f"{rupees(total)} ka ruka hua maal nikaalo",
+            f"{rupees(total)} का रुका हुआ माल निकालो",
+            f"Clear {rupees(total)} of slow stock",
+        ),
         "reason": reason,
         "urgent": False,
-        "action": {"label": t("Ruka maal dekho", "रुका माल देखो"), **_maal("stock", slow)},
+        "action": {"label": t("Ruka maal dekho", "रुका माल देखो", "View slow stock"), **_maal("stock", slow)},
     }
 
 
@@ -154,16 +201,17 @@ def add_cost_job(items: List[Dict[str, Any]], basis_days: int, t: Pick) -> Optio
     if not unknown:
         return None
     name, n = _short(unknown[0]["product_name"]), len(unknown)
-    what = t(f"{n} cheezon", f"{n} चीज़ों") if n > 1 else name
+    what = t(f"{n} cheezon", f"{n} चीज़ों", f"{n} items") if n > 1 else name
     return sold * 0.05, {
         "kind": "add_cost",
-        "title": t(f"{what} ka kharid daam likho", f"{what} का खरीद दाम लिखो"),
+        "title": t(f"{what} ka kharid daam likho", f"{what} का खरीद दाम लिखो", f"Add purchase cost for {what}"),
         "reason": t(
             f"{name} bik raha hai par kharid daam nahi likha, isliye munafa pata nahi chalta.",
             f"{name} बिक रहा है पर खरीद दाम नहीं लिखा, इसलिए मुनाफा पता नहीं चलता।",
+            f"{name} is selling, but its purchase cost is missing, so profit cannot be calculated.",
         ),
         "urgent": False,
-        "action": {"label": t("Daam likho", "दाम लिखो"), **_maal("stock", unknown)},
+        "action": {"label": t("Daam likho", "दाम लिखो", "Add cost"), **_maal("stock", unknown)},
     }
 
 
@@ -171,16 +219,17 @@ def close_day_job(open_day: Optional[date], cash: float, today: date, t: Pick) -
     if open_day is None:
         return None
     ago = (today - open_day).days
-    day = t("Kal", "कल") if ago == 1 else t(f"{ago} din pehle", f"{ago} दिन पहले")
+    day = t("Kal", "कल", "Yesterday") if ago == 1 else t(f"{ago} din pehle", f"{ago} दिन पहले", f"{ago} days ago")
     return cash * 0.1, {
         "kind": "close_day",
-        "title": t(f"{day} ka hisaab band karo", f"{day} का हिसाब बंद करो"),
+        "title": t(f"{day} ka hisaab band karo", f"{day} का हिसाब बंद करो", f"Close day for {day.lower()}"),
         "reason": t(
             f"{day} ke hisaab se galle mein {rupees(cash)} aane the; der hone par farq pakadna mushkil hota hai.",
             f"{day} के हिसाब से गल्ले में {rupees(cash)} आने थे; देर होने पर फर्क पकड़ना मुश्किल होता है।",
+            f"Expected cash in drawer was {rupees(cash)}; waiting makes differences harder to trace.",
         ),
         "urgent": False,
-        "action": {"label": t("Hisaab band karo", "हिसाब बंद करो"), "screen": "hisaab"},
+        "action": {"label": t("Hisaab band karo", "हिसाब बंद करो", "Close day"), "screen": "hisaab"},
     }
 
 
@@ -188,17 +237,25 @@ def backup_job(days: int, ever: bool, bills: int, month_sales: float, t: Pick) -
     if days < BACKUP_EVERY_DAYS or not bills:
         return None
     last = (
-        t(f"Aakhri backup {days} din pehle hua tha", f"आखिरी बैकअप {days} दिन पहले हुआ था")
+        t(
+            f"Aakhri backup {days} din pehle hua tha",
+            f"आखिरी बैकअप {days} दिन पहले हुआ था",
+            f"Last backup was {days} days ago",
+        )
         if ever
-        else t("Abhi tak ek bhi backup nahi hua", "अभी तक एक भी बैकअप नहीं हुआ")
+        else t("Abhi tak ek bhi backup nahi hua", "अभी तक एक भी बैकअप नहीं हुआ", "No backup has been created yet")
     )
     return month_sales * 0.05, {
         "kind": "backup",
-        "title": t("Dukaan ke data ka backup lo", "दुकान के डेटा का बैकअप लो"),
+        "title": t("Dukaan ke data ka backup lo", "दुकान के डेटा का बैकअप लो", "Back up shop data"),
         "reason": last
-        + t(f"; computer kharab hua to {bills} bill ka hisaab chala jaayega.", f"; कंप्यूटर खराब हुआ तो {bills} बिल का हिसाब चला जाएगा।"),
+        + t(
+            f"; computer kharab hua to {bills} bill ka hisaab chala jaayega.",
+            f"; कंप्यूटर खराब हुआ तो {bills} बिल का हिसाब चला जाएगा।",
+            f"; if this computer fails, {bills} bill{'s' if bills != 1 else ''} could be lost.",
+        ),
         "urgent": False,
-        "action": {"label": t("Backup lo", "बैकअप लो"), "screen": "settings"},
+        "action": {"label": t("Backup lo", "बैकअप लो", "Back up now"), "screen": "settings"},
     }
 
 
@@ -206,24 +263,36 @@ def setup_jobs(has_products: bool, named: bool, has_bills: bool, printed_name: s
     steps = []
     if owner and not has_products:
         steps.append((
-            "products", t("Apna maal jodo", "अपना माल जोड़ो"),
-            t("Maal ki list khaali hai; list banne par stock apne aap ghatta hai aur bill jaldi banta hai.",
-              "माल की लिस्ट खाली है; लिस्ट बनने पर स्टॉक अपने आप घटता है और बिल जल्दी बनता है।"),
-            {"label": t("Maal jodo", "माल जोड़ो"), "screen": "maal", "maal": {"tab": "stock"}},
+            "products",
+            t("Apna maal jodo", "अपना माल जोड़ो", "Add your inventory"),
+            t(
+                "Maal ki list khaali hai; list banne par stock apne aap ghatta hai aur bill jaldi banta hai.",
+                "माल की लिस्ट खाली है; लिस्ट बनने पर स्टॉक अपने आप घटता है और बिल जल्दी बनता है।",
+                "Your inventory is empty; adding items tracks stock automatically and speeds up billing.",
+            ),
+            {"label": t("Maal jodo", "माल जोड़ो", "Add inventory"), "screen": "maal", "maal": {"tab": "stock"}},
         ))
     if owner and not named:
         steps.append((
-            "shop_name", t("Dukaan ka naam likho", "दुकान का नाम लिखो"),
-            t(f"Bill par abhi \"{printed_name}\" chhapta hai; apna naam aur pata daalo.",
-              f"बिल पर अभी \"{printed_name}\" छपता है; अपना नाम और पता डालो।"),
-            {"label": t("Naam likho", "नाम लिखो"), "screen": "settings"},
+            "shop_name",
+            t("Dukaan ka naam likho", "दुकान का नाम लिखो", "Add your shop name"),
+            t(
+                f"Bill par abhi \"{printed_name}\" chhapta hai; apna naam aur pata daalo.",
+                f"बिल पर अभी \"{printed_name}\" छपता है; अपना नाम और पता डालो।",
+                f"Bills currently print \"{printed_name}\"; add your shop name and address.",
+            ),
+            {"label": t("Naam likho", "नाम लिखो", "Add name"), "screen": "settings"},
         ))
     if not has_bills:
         steps.append((
-            "first_bill", t("Pehla bill banao", "पहला बिल बनाओ"),
-            t("Abhi tak ek bhi bill nahi bana; pehle bill se bikri ka hisaab shuru hoga.",
-              "अभी तक एक भी बिल नहीं बना; पहले बिल से बिक्री का हिसाब शुरू होगा।"),
-            {"label": t("Bill banao", "बिल बनाओ"), "screen": "bill"},
+            "first_bill",
+            t("Pehla bill banao", "पहला बिल बनाओ", "Create your first bill"),
+            t(
+                "Abhi tak ek bhi bill nahi bana; pehle bill se bikri ka hisaab shuru hoga.",
+                "अभी तक एक भी बिल नहीं बना; पहले बिल से बिक्री का हिसाब शुरू होगा।",
+                "No bills yet; your first bill starts tracking sales.",
+            ),
+            {"label": t("Bill banao", "बिल बनाओ", "New bill"), "screen": "bill"},
         ))
     return [
         {"kind": "setup", "title": title, "reason": reason, "urgent": False, "action": action, "step": step}
@@ -238,8 +307,12 @@ def today_jobs(
     # Counting days up to tonight keeps the numbers and the order the same from morning to closing time.
     tonight = datetime.combine(today + timedelta(days=1), time.min).timestamp()
 
-    def t(hinglish: str, hi: str) -> str:
-        return hi if lang == "hi" else hinglish
+    def t(hinglish: str, hi: str, en: Optional[str] = None) -> str:
+        if lang == "hi":
+            return hi
+        if lang == "en":
+            return en if en is not None else hinglish
+        return hinglish
 
     status = ops.inventory.stock_status(include_cost=owner, now=tonight)
     items = status["items"]
