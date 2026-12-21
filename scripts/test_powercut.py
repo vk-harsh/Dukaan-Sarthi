@@ -72,7 +72,14 @@ def run_powercut_test(cycles: int = 8) -> dict:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        time.sleep(0.18 + (cyc % 3) * 0.06)
+        # Count from this child's first commit. On a busy computer a fixed wait could end before anything was written,
+        # and then the test would pass without having tested anything.
+        deadline = time.monotonic() + 30
+        while f"c{cyc}_i0\n" not in (ack_file.read_text(encoding="utf-8") if ack_file.exists() else ""):
+            if proc.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError(f"Power-cut worker {cyc} never wrote anything")
+            time.sleep(0.005)
+        time.sleep(0.05 + (cyc % 3) * 0.06)
         proc.kill()  # hard OS TerminateProcess / SIGKILL simulation
         proc.wait(timeout=5)
 

@@ -11,6 +11,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from backup_helpers import restore_as_owner
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
@@ -86,7 +88,7 @@ def test_duckdb_backup_restore_and_staff_pin(tmp_path, monkeypatch):
         assert len(c.get("/api/backups").json()["backups"]) >= 1
 
         # Restore
-        rs = c.post("/api/restore", json={"filename": fname})
+        rs = restore_as_owner(c, fname, pin="4321")
         assert rs.status_code == 200
         assert rs.json()["restored"] is True
         assert t in rs.json()["tables"]
