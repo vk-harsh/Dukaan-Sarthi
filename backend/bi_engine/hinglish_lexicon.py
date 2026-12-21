@@ -186,6 +186,8 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "पहले": "pehle", "पहला": "pehla", "दूसरा": "doosra", "आखिरी": "aakhri", "लिस्ट": "list", "सूची": "list", "बना दो": "bana do",
     "फर्क": "farak", "फ़र्क": "farak", "बदला": "badla", "कम": "kam", "नकद": "cash", "कैश": "cash", "यूपीआई": "upi", "चुकाए": "chukaye", "वापस": "wapas",
     "दिया": "diya", "दिए": "diye", "लिया": "liya", "लिए": "liye", "मिले": "mile",
+    "मिल गए": "mil gaye", "मिल गये": "mil gaye", "मिल गया": "mil gaya", "मिला": "mila", "हटाते": "hatate", "हटाएं": "hataye", "हटाएँ": "hataye",
+    "आइटम": "item", "सामान को": "samaan ko", "तारीख": "tareekh", "तारीख़": "tareekh",
     # Everyday goods
     "धंधा": "dhandha", "धन्धा": "dhandha", "कैसा": "kaisa", "हो": "ho", "कैसी": "kaisi", "रहा": "raha", "रही": "rahi", "रहे": "rahe", "सामान": "samaan", "जल्दी": "jaldi",
     "बनाएं": "banaye", "बनाएँ": "banaye", "बनाना": "banana", "लिखें": "likhe", "करें": "kare", "जोड़ें": "jode", "डालें": "daale", "काटना": "kaatna", "काटो": "kaato",

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.bill_draft import sizes_of, words_of
+from bi_engine.spoken import sounds_same
 from bi_engine.hinglish_lexicon import normalize_devanagari_text
 from asistent.contracts import (
     BoundConfirmation,
@@ -45,6 +46,7 @@ _ORDINAL_MAP = {
     "second": 2, "2nd": 2, "two": 2, "2": 2, "doosra": 2, "dusra": 2, "doosre": 2, "दूसरा": 2, "दूसरे": 2, "दो": 2,
     "third": 3, "3rd": 3, "three": 3, "3": 3, "teesra": 3, "tisra": 3, "तीसरा": 3, "तीन": 3,
     "fourth": 4, "4th": 4, "four": 4, "4": 4, "chautha": 4, "चौथा": 4,
+    "pehli": 1, "pahli": 1, "पहली": 1, "doosri": 2, "dusri": 2, "दूसरी": 2, "teesri": 3, "tisri": 3, "तीसरी": 3, "chauthi": 4, "चौथी": 4,
     "fifth": 5, "5th": 5, "five": 5, "5": 5, "panchwa": 5, "पांचवां": 5,
     "last": -1, "aakhri": -1, "akhiri": -1, "aakhiri": -1, "आखिरी": -1, "अंतिम": -1,
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5,
@@ -86,6 +88,8 @@ def pick_candidate(candidates: List[ClarificationCandidate], reply: str, origina
     for cand in candidates:
         spoken = " ".join([cand.label, *(str(a) for a in cand.payload.get("aliases") or [] if a)]).lower()
         own = set(re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", spoken))
+        # A name on the list said in the other script (शर्मा for Sharma) is that word: one of the choices, never a new name.
+        own |= {w for w in words if any(sounds_same(w, o) for o in own)}
         named = [w for w in words if w in own and w not in allowed]
         if (sizes or named) and sizes <= sizes_of(spoken) and all(w in own or w in allowed for w in words):
             hits.append(cand)

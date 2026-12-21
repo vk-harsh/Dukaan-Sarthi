@@ -390,6 +390,8 @@ def _detect_ambiguous_entity_lookup(ql: str, raw: str, services_ctx: Any) -> Opt
 
 def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     ql_num = normalize_indian_numbers_and_units(ql)
+    # "Theek hai, 1250 kar do": the agreeing words name no item.
+    ql_num = re.sub(r"^(?:theek|thik)\s+hai\W*\s*|^(?:ok|okay|haan|accha|acha|chalo)\W+\s*", "", ql_num)
     line = phrasing.line_change(ql_num)
     if line and ("line" in line or "item" in line or "amount" in line):
         if "amount" in line:
@@ -417,6 +419,9 @@ def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     if m_cust:
         return {"op": "set_customer", "customer": m_cust.group(1).strip().title()}
     m_sw = re.match(r"^([a-z][a-z\s]{1,20})\s+nahi\s+([a-z][a-z\s]{1,20})$", ql_num)
+    side = {w: t for t, words in (("debit", "udhaar udhar baki baaki debit"), ("credit", "jama vasooli payment")) for w in words.split()}
+    if m_sw and {side.get(m_sw.group(1).strip()), side.get(m_sw.group(2).strip())} == {"debit", "credit"}:
+        return {"entry_type": side[m_sw.group(2).strip()]}  # "udhaar nahi, jama": which way the money went, not a name
     if m_sw:
         return {"op": "replace_party", "replace_from": m_sw.group(1).strip().title(), "replace_to": m_sw.group(2).strip().title()}
     someone = phrasing.other_customer(raw if re.match(r"^[\x00-\x7f]+$", raw) else ql)
@@ -935,8 +940,10 @@ class AssistantCommandService(DraftingMixin):
 
         # 12. Existing deterministic router compatibility (wrapped cleanly in unified contract)
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
-        if services_ctx is not None and legacy.get("sub_intent") == "nl2sql":
+        if services_ctx is not None and legacy.get("sub_intent") in ("nl2sql", "write_khata", "write_daybook", "safe_fail", None):
             entry = phrasing.english_ledger_entry(raw_input)
+            if entry is None and phrasing.english_ledger_entry(raw_input, loose=True) and phrasing.amount_problem(raw_input):
+                entry = phrasing.english_ledger_entry(raw_input, loose=True)  # an entry with an amount that needs asking, below
             if entry:
                 legacy = self._blank_write("khata")
                 legacy.update(**entry, entry_type_unclear=False)
@@ -955,6 +962,12 @@ class AssistantCommandService(DraftingMixin):
                 legacy = self._blank_write("khata")
                 legacy.update(customer_hint=payer, amount_hint=amount, entry_type_hint="credit", entry_type_unclear=False)
         if services_ctx is not None and legacy.get("sub_intent") == "write_khata":
+            if phrasing.amount_problem(raw_input) or legacy.get("amount_hint", 0) is None and phrasing.english_ledger_entry(raw_input, loose=True):
+                # Zero, below zero or finer than paise: a guess here would be a wrong amount on someone's account.
+                return self._ask_what(base, _msg(
+                    lk, "Please say the amount again. It must be more than ₹0, with at most two digits after the point.",
+                    "कृपया रकम फिर से बताएँ। रकम ₹0 से ज़्यादा हो और दशमलव के बाद ज़्यादा से ज़्यादा दो अंक हों।",
+                    "Rakam phir se batayein. ₹0 se zyada ho, aur point ke baad zyada se zyada do ank."))
             return self._draft_khata(base, who, legacy, services_ctx)
         if (
             services_ctx is not None and legacy.get("intent_type") in ("UNKNOWN", "READ") and phrasing.adds_to_bill(said, bill_open=getattr(self.context.get_draft(session_id, safe_role, shop_id=safe_shop), "kind", "") == "billing")

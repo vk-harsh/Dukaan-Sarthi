@@ -17,21 +17,39 @@ _NUMBER_WORDS = {
 _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
 
 
-def english_ledger_entry(text: str) -> Optional[Dict[str, Any]]:
-    """Narrow explicit instructions only. Keep digits and punctuation intact."""
+def english_ledger_entry(text: str, loose: bool = False) -> Optional[Dict[str, Any]]:
+    """Narrow explicit instructions only. Keep digits and punctuation intact.
+    `loose`: any amount at all, to tell "Put minus 200 on X's credit account" from a question. Never used to fill a form."""
     money = r"(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2})*,\d{3}|\d+)(\.\d{1,2})?(?:\s+rupees?)?"
+    if loose:
+        money = r"(.+?)()"
     name = r"([a-z]+(?:[ -][a-z]+){0,3})"
     patterns = (
         ("credit", rf"(?:record|log|add) (?:a )?payment of {money} from {name}"),
+        ("credit", rf"(?:got|received|collected) {money} from {name}"),
         ("debit", rf"(?:put|add) {money} (?:on|to) {name}['’]s credit account"),
     )
     for direction, pattern in patterns:
         match = re.fullmatch(pattern + r"\.?", " ".join(text.split()), re.I)
         if match:
             whole, fraction, customer = match.groups()
+            if loose:
+                return dict(customer_hint=customer, amount_hint=None, entry_type_hint=direction)
             amount = float(whole.replace(",", "") + (fraction or ""))
             if 0 < amount <= 10_000_000:
                 return dict(customer_hint=customer, amount_hint=amount, entry_type_hint=direction)
+    return None
+
+
+def amount_problem(text: str) -> Optional[str]:
+    """Why the amount in a money sentence cannot be used as said: 'zero', 'negative' or 'precision'. None if it can."""
+    s = " ".join(str(text or "").lower().split())
+    if re.search(r"\b(?:minus|negative)\b|माइनस|ऋण|(?<![\w\d])-\s*\d", s):
+        return "negative"
+    if re.search(r"\d\.\d{3,}", s):
+        return "precision"
+    if re.search(r"(?<![\d.,])0+(?:\.0+)?(?![\d.,])|\b(?:zero|shunya|sifar)\b|शून्य|सिफ़र|सिफर", s):
+        return "zero"
     return None
 
 
@@ -67,6 +85,10 @@ def is_how_to(text: str) -> bool:
 
 # (words that name the subject, English, Hindi, Hinglish)
 _HELP: Tuple[Tuple[str, str, str, str], ...] = (
+    (r"\b(?:remove|delete|hata\w*|nikaal\w*|nikal\w*)\b.*\b(?:item|line|maal|cheez|product|saman|samaan)\b|\b(?:item|line|maal|cheez|product|saman|samaan)\b.*\b(?:remove|delete|hata\w*|nikaal\w*|nikal\w*)\b",
+     "On the bill, press the bin button next to the item. Or say \"Maggi hata do\" and check the bill. I have not removed anything.",
+     "बिल में उस माल के आगे वाला कूड़ेदान बटन दबाएँ। या बोलें \"Maggi hata do\" और बिल जाँच लें। मैंने कुछ नहीं हटाया।",
+     "Bill mein us maal ke aage wala dustbin button dabayein. Ya bolein \"Maggi hata do\" aur bill check karein. Maine kuch nahi hataya."),
     (r"\b(?:cancel|radd)\b",
      "Open Billing, find the bill under recent bills and choose cancel. The owner has to give a reason. I have not cancelled anything.",
      "बिलिंग खोलें, पिछले बिलों में बिल ढूँढकर कैंसल चुनें। मालिक को कारण लिखना होता है। मैंने कुछ कैंसल नहीं किया।",
@@ -110,6 +132,7 @@ _NEGATION_RE = re.compile(
     r"|(?:did|has|have|was|were)\s*(?:not|n'?t)\s+(?:pay|paid|give|gave|given|take|taken|took|return\w*|buy|bought|borrow\w*|receive\w*))\b",
     flags=re.IGNORECASE,
 )
+_ACTION_STEM = re.compile(r"\b(likh|daal|dal|jod|chadh|bana|bhej|save|add|write|record|put)\w*")
 _NEVER_BY_CLAUSE = re.compile(r"\b(?:cancel|delete|undo|radd|hata\w*|remove|clear|restore|reset|confirm)\b", flags=re.I)
 
 
@@ -125,10 +148,12 @@ def allowed_clause(text: str) -> Optional[Tuple[str, bool]]:
     parts = re.split(r"\s*(,|;|\.\s|\b(?:but|lekin|magar|however|and|aur|just|bas|par(?!\s+(?:jao|chalo|likh\w*)))\b)\s*", text, flags=re.I)
     groups: List[List[str]] = []  # [text, how it was joined to the negated clause before it]
     joiner, open_group, after_negation = "", False, False
+    withdrawn = set()  # "500 udhaar likho, nahi, mat likho": the same action said and then forbidden is not asked for
     for i, part in enumerate(parts):
         if i % 2:
             joiner = part.strip().lower()
         elif is_negated(part):
+            withdrawn |= set(_ACTION_STEM.findall(part.lower()))
             open_group, after_negation = False, True
         elif part.strip():
             if open_group:
@@ -137,6 +162,8 @@ def allowed_clause(text: str) -> Optional[Tuple[str, bool]]:
                 groups.append([part.strip(), joiner if after_negation else ""])
             open_group = True
     for clause, joined in groups:
+        if withdrawn & set(_ACTION_STEM.findall(clause.lower())):
+            continue
         if not _NEVER_BY_CLAUSE.search(clause) and len(words(clause)) > 1:
             return clause, joined in ("and", "aur")
     return None
@@ -301,20 +328,25 @@ def previous_subset(text: str) -> Optional[int]:
 # ── Corrections to the open draft ─────────────────────────────────────
 _NO = r"(?:nahi|nahin|na|no|nope|arre|are|oops|sorry|galat|wrong|(?:i\s+)?mean[t]?|matlab|balki)"
 _MONEY = r"(?:rs\.?|₹|rupaye|rupay|rupees|inr)"
+_OK = r"(?:theek\s+hai|thik\s+hai|ok|okay|haan|han|accha|acha|chalo)"
 _TAIL = r"(?:\s+(?:likho|likh\s+do|karo|kar\s+do|hai|hain|tha|the|hoga|chahiye|please|ji))*"
 
 
 def correction(text: str) -> Optional[Dict[str, float]]:
     """'Nahi, 350' -> {'to': 350}; 'do ki jagah teen' and '2 nahi 3' -> {'from': 2, 'to': 3}."""
-    s = re.sub(r"[,.!?।]+(?=\s|$)", " ", text.lower())
+    s = re.sub(r"(?<=\d),(?=\d\d\d?(?!\d))", "", text.lower())  # 5,000 and 1,25,000
+    s = re.sub(r"[,.!?।]+(?=\s|$)", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
+    m = re.fullmatch(rf"(?:{_OK}\s+)?{_NUM}\s+(?:{_MONEY}\s+)?(?:kar\s+do|kardo|karo|kar\s+dijiye|kar\s+dena|kar\s+lo)", s)
+    if m:  # "theek hai, 1250 kar do": a new value for the open entry
+        return {"to": number(m.group(1))}
     m = re.fullmatch(rf"(?:{_NO}\s+)?{_NUM}\s+(?:ki\s+jagah|ke\s+badle|nahi|nahin|not)\s+(?:{_MONEY}\s*)?{_NUM}(?:\s*{_MONEY})?{_TAIL}", s)
     if m:
         return {"from": number(m.group(1)), "to": number(m.group(2))}
     m = re.fullmatch(rf"(?:{_NUM})\s+instead\s+of\s+(?:{_NUM})", s)
     if m:
         return {"from": number(m.group(2)), "to": number(m.group(1))}
-    m = re.fullmatch(rf"{_NO}(?:\s+{_NO})*\s+(?:make\s+it\s+)?(?:{_MONEY}\s*)?{_NUM}(?:\s*{_MONEY})?{_TAIL}", s)
+    m = re.fullmatch(rf"{_NO}(?:\s+{_NO})*\s+(?:make\s+it\s+|it\s+was\s+|it\s+is\s+|it'?s\s+|should\s+be\s+)?(?:{_MONEY}\s*)?{_NUM}(?:\s*{_MONEY})?{_TAIL}", s)
     return {"to": number(m.group(1))} if m else None
 
 
@@ -378,5 +410,8 @@ _NOT_ADDING = re.compile(r"\b(?:kitn\w*|kaun\w*|kya|kab|kahan|kaise|how|what|whi
 
 def adds_to_bill(text: str, bill_open: bool = False) -> bool:
     """`bill_open`: while a bill is being made, "ek sabun bhi jodo" is about that bill."""
-    says_so = _ADD_TO_BILL.search(text) or (bill_open and re.search(r"\b(?:add|put|jodo|jodiye|daalo|dalo|daaliye|(?:jod|daal|dal)\s+do)\b", text))
+    put = re.search(r"\b(?:add|put|jodo|jodiye|daalo|dalo|daaliye|(?:jod|daal|dal)\s+do)\b", text)
+    # "Do sabun daal do": a count, goods and "put" ask for a bill line even before a bill is open. It is only a draft.
+    counted = re.match(r"^(?:\d+(?:\.\d+)?|ek|do|teen|char|chaar|paanch|aadha|adha|dedh|dhai|paav|one|two|three|four|five)\s+[a-z]", text)
+    says_so = _ADD_TO_BILL.search(text) or (put and (bill_open or (counted and re.search(r"(?:daal|dal|jod)\w*(?:\s+do)?\s*$", text))))
     return bool(says_so) and not _NOT_ADDING.search(text)

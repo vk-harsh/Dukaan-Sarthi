@@ -526,7 +526,7 @@ def route_utterance(
 
     # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "200 chai pani kharcha likho", "bijli ka bill 1500 kharcha daalo")
     is_daybook_out = any(k in ql_num for k in ("kharcha", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
-    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "aaye", "received", "jama hue"))
+    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "mil gaye", "mil gaya", "mila", "aaye", "received", "jama hue"))
     if (is_daybook_out or is_daybook_in) and not (names_khata and khata_party(q)) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0
@@ -558,23 +558,31 @@ def route_utterance(
         }
 
     # WRITE 4: Khata debit/credit & vasooli ("Sharma ji ke 500 udhaar likh do", "Ramesh ka 250 baaki chadha do", "Verma ji se 500 vasooli aayi")
-    party = khata_party(q)
-    if bool(re.search(r"\d", ql_num)) and not re.match(_ASKS_WHETHER, ql_num) and (
+    # A mobile number or a day of the month said with the entry is neither the name nor the amount.
+    phone = r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)"
+    day = (r"\b\d{1,2}\s*(?:tareekh|tarikh|taarikh|तारीख़?)(?:\s+(?:ko|को))?(?=\s|$)|\b(?:on\s+)?(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b"
+           r"|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b")
+    said_day = re.search(day, ql_num)
+    q_np, ql_np = re.sub(day, " ", re.sub(phone, " ", q)), re.sub(day, " ", re.sub(phone, " ", ql_num))
+    party = khata_party(q_np)
+    if bool(re.search(r"\d", ql_np)) and not re.match(_ASKS_WHETHER, ql_num) and (
         (
             any(k in ql_num for k in ("udhaar", "udhar", "baki", "likh do", "likho", "likh lo", "chadha", "jama", "credit", "vasooli"))
             and (party or re.search(r"\b(?:ko|ke|ka|ne|se|add|write|record)\b|lik|chadha|jama|vasooli", ql_num))
         )
         or (party and re.search(r"\bne\b.*\bdiy[ae]\b|\b(?:paid|repaid|gave|received|borrowed|owes|chuka\w*|lauta\w*|wapas)\b", ql_num) and "supplier" not in ql_num)
     ):
-        amt = khata_amount(ql_num) or 0.0
+        amt = khata_amount(ql_np) or 0.0
         customer = party
-        direction = khata_direction(ql_num)
+        direction = khata_direction(ql_np)
         entry_type = direction or "debit"
         item_m = re.search(
             r"(\d+(?:\.\d+)?\s*(?:kilo|kg|gram|gm|packet|pack|litre|ltr|dozen)\s+[a-z\u0900-\u097F]+)",
             ql_num,
         )
         clean_note = item_m.group(1).strip() if item_m else ("Vasooli / Jama" if entry_type == "credit" else "")
+        if said_day:  # the entry is saved today; the day the person named stays visible in the note
+            clean_note = " · ".join(x for x in (clean_note, said_day.group(0).strip()) if x)
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_khata",

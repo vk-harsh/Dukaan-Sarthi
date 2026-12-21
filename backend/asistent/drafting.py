@@ -77,7 +77,10 @@ class DraftingMixin:
                 label=msg(lk, f"New khata: {said}", f"नया खाता: {said}", f"Naya khata: {said}"),
                 payload={"customer_name": said, "aliases": ["new", "naya", "nayi"]},
             ))
-        prompt = msg(lk, f'Which "{said}"?', f'कौन से "{said}"?', f'Kaun se "{said}"?')
+        amount = float((resume.get("legacy") or {}).get("amount_hint") or 0)
+        rs = f"₹{amount:g} " if amount else ""  # the amount stays in the entry while the name is asked
+        prompt = msg(lk, f'{rs}for which "{said}"?' if rs else f'Which "{said}"?', f'{rs}किस "{said}" के लिए?' if rs else f'कौन से "{said}"?',
+                     f'{rs}kis "{said}" ke liye?' if rs else f'Kaun se "{said}"?')
         return self._ask_which(base, who, "customer", prompt, cands, resume, said)
 
     def _ask_quantity(self, base: Base, name: str, ops: Any) -> AssistantCommand:
@@ -282,6 +285,13 @@ class DraftingMixin:
                 if name is None:
                     return self._ask_customer(base, who, patch["customer"], people, or_new, {"kind": "khata_patch"})
                 patch = {"customer": name}
+            elif patch.get("op") == "replace_party":
+                said = {str(active.data.get(k) or "").lower() for k in ("customer", "customer_name", "note")}
+                if not any(str(patch["replace_from"]).lower() in v for v in said if v):
+                    return self._ask_what(base, msg(  # the form would change nothing, so saying "changed" would be false
+                        lk, f'"{patch["replace_from"]}" is not in this entry. Nothing was changed.',
+                        f'"{patch["replace_from"]}" इस एंट्री में नहीं है। कुछ नहीं बदला।',
+                        f'"{patch["replace_from"]}" is entry mein nahi hai. Kuch nahi badla.'))
             elif patch.get("op") == "remove_item":
                 return self._ask_what(base, msg(
                     lk, 'Say "stop" to drop this entry.', 'यह एंट्री छोड़ने के लिए "रुको" बोलें।', 'Yeh entry chhodne ke liye "ruko" bolein.'))
