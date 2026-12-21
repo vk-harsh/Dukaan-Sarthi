@@ -1,0 +1,13 @@
+# Night 7B Progress — Windows Release Candidate & Shopkeeper Reliability
+
+**Branch:** `codex/night7b-release` (branched from `codex/night7a-opus-audit` @ `9bba0b2`, last code `d776fdf`)
+**Code commits:** `a2db2f1`, `9f7de89`, `98bb7bc`
+**Unrelated edits preserved (never staged):** `.gitignore`, `results/secret_scan.json`, `NIGHT_1_FCC.md`, `TRY_IT.md`
+
+## Checkpoints
+- [x] **0. Setup & audit:** Verified branch `9bba0b2`, worktrees, `117.06 GB` free disk, `backend/models/whisper` (`models--Systran--faster-whisper-base`, ~141 MB), created `codex/night7b-release`.
+- [x] **1. Resolve uncertain saves first:** Reproduced lost mid-save outcome (`Banner hidden on Home after leaving mid-save`). Added `GET /api/saves/lookup`, HTTP `status` on API errors, role-scoped `usePendingSaves.ts` + `PendingSavesBanner.tsx` in `App.tsx`, and `dukaan.khata.v1` draft/key persistence in `KhataScreen.tsx`. Verified `uncertain_saves_e2e.mjs`: **17/17 passed**.
+- [x] **2. Prove backup and recovery:** Hardened `backup.py` with `_BACKUP_LOCK`, atomic `.tmp` manifest rename, and dual-DB SQLite+DuckDB rollback. Verified full Shop A → B backup, restore, restart, next-invoice uniqueness, Shop A unchanged, and all 6 corruption/interruption drills (`test_night7b_backup_recovery.py`: **1/1 passed**).
+- [x] **3. Supply offline speech & build Windows installer:** Fixed relative `download_root` (`_resolve_whisper_root()` in `voice.py`), added `faster_whisper` to `pyinstaller.spec`, bundled MIT-licensed `Systran/faster-whisper-base` + `NOTICE_WHISPER.txt` outside `app.asar`. Built `release/n7b/Dukaan Sarthi Setup 1.0.0.exe` (`365.77 MB`, unsigned, publishing disabled). Smoke-tested packaged `dukaan-backend.exe` from empty CWD: cold `1,731 ms`, warm `1,556 ms`, bundled Whisper `base` loaded in `831 ms` (`VOICE_OK=True`).
+- [x] **4. Exercise real shopkeeper experience:** Verified zero-history owner, 2-min offline demo (duplicate Sharma, Amul Taaza size clarification, `Nahi, 350` → exactly 1 entry), EN/HI/Hinglish receipt previews, `1024×768` large Hindi cashier (`n7b_cashier_hi_large_1024.png`), and staff restrictions (`shopkeeper_demo_e2e.mjs`: **13/13 passed**). Fresh unseen Hindi sample: **9/10 matched, 0 unsafe** (first run, untuned).
+- [x] **5. Final matrix & handoff:** Full backend `pytest` in fresh disposable worktree @ `98bb7bc`: **502 passed, 0 failed** (`138.79s`). Desktop checks (`tsc`, `eslint`, `check_i18n.mjs`, `build:web`, `build:electron`, `git diff --check`): **PASS**. Browser matrix: **18/18 passed** (initial batch 15/18; 2 strict-mode duplicate-text fixes + 1 transient keyboard rerun → 18/18). Wrote `REPORT.md`, `RECOVERY.md`, and `MANUAL_CHECKS.md`.
