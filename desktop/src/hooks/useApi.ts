@@ -354,11 +354,11 @@ export function useAsistent() {
         replace_from?: string;
         replace_to?: string;
       };
-    }>('post', '/api/intent/route', { text, planner_mode: 'bounded', ...(opts || {}) });
+    }>('post', '/api/intent/route', { text, planner_mode: 'bounded', session_id: getWindowSessionId(), ...(opts || {}) });
   }, [request]);
 
   const cancelAssistant = useCallback(async (opts?: { session_id?: string; clear_memory?: boolean }) => {
-    return request<{ success: boolean }>('post', '/api/assistant/cancel', opts || {});
+    return request<{ success: boolean }>('post', '/api/assistant/cancel', { session_id: getWindowSessionId(), ...(opts || {}) });
   }, [request]);
 
   const syncAssistantDraft = useCallback(async (payload: {
@@ -368,7 +368,10 @@ export function useAsistent() {
     client_seq?: number;
     data?: Record<string, unknown>;
   }) => {
-    return request<{ success: boolean; accepted?: boolean; draft_id?: string; revision?: number }>('post', '/api/assistant/draft', payload);
+    return request<{ success: boolean; accepted?: boolean; draft_id?: string; revision?: number }>('post', '/api/assistant/draft', {
+      session_id: getWindowSessionId(),
+      ...payload,
+    });
   }, [request]);
 
   const confirmAssistant = useCallback(async (payload: {
@@ -378,7 +381,10 @@ export function useAsistent() {
     draft_revision?: number;
     input_source?: 'typed' | 'microphone' | 'wake_word' | 'shortcut';
   }) => {
-    return request<{ success: boolean; authorized: boolean; error_code?: string }>('post', '/api/assistant/confirm', payload);
+    return request<{ success: boolean; authorized: boolean; error_code?: string }>('post', '/api/assistant/confirm', {
+      session_id: getWindowSessionId(),
+      ...payload,
+    });
   }, [request]);
 
   const getMode = useCallback(async () => {
@@ -463,6 +469,21 @@ export interface ClarificationOption {
   label: string;
   kind: string;
   payload?: Record<string, unknown>;
+}
+
+/** Per-window isolated conversation ID so two open windows never share pending approvals or memory. */
+export function getWindowSessionId(): string {
+  const KEY = 'dukaan_sarthi_window_session_v1';
+  try {
+    let id = window.sessionStorage.getItem(KEY);
+    if (!id) {
+      id = `win_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      window.sessionStorage.setItem(KEY, id);
+    }
+    return id;
+  } catch {
+    return 'win_fallback';
+  }
 }
 
 export function usePrivacy() {

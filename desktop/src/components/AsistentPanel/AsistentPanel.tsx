@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FiMic, FiMicOff, FiSend, FiX } from 'react-icons/fi';
+import { FiMaximize2, FiMic, FiMicOff, FiMinimize2, FiSend, FiSquare, FiX } from 'react-icons/fi';
 import type { UILanguage } from '../../i18n/strings';
 import type { ClarificationOption, PurchaseListDraft } from '../../hooks/useApi';
 import { Button, Notice, pick } from '../../ui/kit';
 
 export type CopilotMode = 'guide' | 'approve' | 'handsfree';
+export type VoiceCaptureState =
+  | 'idle'
+  | 'requesting_permission'
+  | 'listening'
+  | 'transcribing'
+  | 'error';
 
 /** One group of /api/intent/commands. */
 export interface SpokenCommands {
@@ -44,6 +50,10 @@ interface AsistentPanelProps {
   onWakeCommandText: (command: string) => Promise<void>;
   aiProvider: 'local' | 'gemini';
   commandCategories: SpokenCommands[];
+  minimized?: boolean;
+  onMinimize?: () => void;
+  onExpand?: () => void;
+  awaitingReview?: boolean;
   status?: 'idle' | 'working' | 'partial' | 'unavailable';
   lastSource?: 'local' | 'gemini';
   onStop?: () => void;
@@ -153,6 +163,10 @@ export function AsistentPanel({
   onWakeCommandText,
   aiProvider,
   commandCategories,
+  minimized = false,
+  onMinimize,
+  onExpand,
+  awaitingReview = false,
   status = 'idle',
   lastSource = 'local',
   onStop,
@@ -166,6 +180,9 @@ export function AsistentPanel({
   const [input, setInput] = useState('');
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceCaptureState>('idle');
+  const [micLevel, setMicLevel] = useState(0);
+  const captureGenRef = useRef(0);
   const [voiceLang, setVoiceLang] = useState<'auto' | 'en' | 'hi'>('auto');
   const [micError, setMicError] = useState(false);
   const wakeAutoStopRef = useRef<number | null>(null);
@@ -341,34 +358,78 @@ export function AsistentPanel({
     await onSendMessage(trimmed);
   };
 
+  const releaseCapture = () => {
+    captureGenRef.current += 1;
+    if (wakeAutoStopRef.current) {
+      window.clearTimeout(wakeAutoStopRef.current);
+      wakeAutoStopRef.current = null;
+    }
+    if (silenceIntervalRef.current) {
+      window.clearInterval(silenceIntervalRef.current);
+      silenceIntervalRef.current = null;
+    }
+    try { procRef.current?.disconnect(); } catch { /* ignore */ }
+    procRef.current = null;
+    try { streamRef.current?.getTracks().forEach((tr) => tr.stop()); } catch { /* ignore */ }
+    streamRef.current = null;
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    chunksRef.current = [];
+    setMicLevel(0);
+    updateListening(false);
+  };
+
+  const discardVoiceCapture = () => {
+    releaseCapture();
+    setVoiceState('idle');
+    onStop?.();
+  };
+
+  const handleClosePanel = () => {
+    // Closing MUST stop active mic capture and prevent invisible pending approvals.
+    if (listening || voiceState !== 'idle') {
+      releaseCapture();
+      setVoiceState('idle');
+    }
+    if (awaitingReview || status === 'working') {
+      onStop?.();
+    }
+    onClose();
+  };
+
+  useEffect(() => () => { releaseCapture(); }, []);
+
   const toggleVoice = async () => {
     if (listening) {
-      if (wakeAutoStopRef.current) {
-        window.clearTimeout(wakeAutoStopRef.current);
-        wakeAutoStopRef.current = null;
+      const captured = chunksRef.current;
+      releaseCapture();
+      const b64 = encodePcm16Base64(captured);
+      if (b64) {
+        setVoiceState('transcribing');
+        try {
+          await onVoiceTranscriptAudio(b64, voiceLang);
+        } finally {
+          setVoiceState('idle');
+        }
+      } else {
+        setVoiceState('idle');
       }
-      if (silenceIntervalRef.current) {
-        window.clearInterval(silenceIntervalRef.current);
-        silenceIntervalRef.current = null;
-      }
-      updateListening(false);
-      procRef.current?.disconnect();
-      procRef.current = null;
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      await audioCtxRef.current?.close();
-      const b64 = encodePcm16Base64(chunksRef.current);
-      if (b64) await onVoiceTranscriptAudio(b64, voiceLang);
-      chunksRef.current = [];
       return;
     }
 
+    const myGen = ++captureGenRef.current;
     setMicError(false);
+    setVoiceState('requesting_permission');
     try {
-      updateListening(true);
       speechHeardRef.current = false;
       recStartedAtRef.current = performance.now();
       lastSpeechAtRef.current = recStartedAtRef.current;
       chunksRef.current = [];
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Microphone unavailable');
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -377,7 +438,14 @@ export function AsistentPanel({
           channelCount: 1,
         },
       });
+      // Permission race guard: if cancelled/closed while awaiting permission, release tracks immediately!
+      if (myGen !== captureGenRef.current) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
       streamRef.current = stream;
+      updateListening(true);
+      setVoiceState('listening');
       const ctx = new AudioContext({ sampleRate: 16000 });
       audioCtxRef.current = ctx;
       const src = ctx.createMediaStreamSource(stream);
@@ -386,11 +454,13 @@ export function AsistentPanel({
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
       proc.onaudioprocess = (ev) => {
+        if (myGen !== captureGenRef.current) return;
         const ch = new Float32Array(ev.inputBuffer.getChannelData(0));
         chunksRef.current.push(ch);
         let sumSq = 0;
         for (let i = 0; i < ch.length; i++) sumSq += ch[i] * ch[i];
         const rms = Math.sqrt(sumSq / ch.length);
+        setMicLevel(Math.min(100, Math.round(rms * 400)));
         if (rms >= 0.015) {
           speechHeardRef.current = true;
           lastSpeechAtRef.current = performance.now();
@@ -416,6 +486,7 @@ export function AsistentPanel({
       }, 220);
     } catch {
       updateListening(false);
+      setVoiceState('error');
       setMicError(true);
     }
   };
@@ -424,21 +495,17 @@ export function AsistentPanel({
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const current = MODES.find((m) => m.mode === mode)!;
 
-  // Stays mounted while closed, so the wake word keeps working.
-  return (
-    <aside
-      data-testid="assistant-panel"
-      aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
-      className={`fixed inset-y-0 right-0 z-40 w-80 flex-col border-l border-slate-200 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
-        open ? 'flex' : 'hidden'
-      }`}
-    >
-      <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-700">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Sarthi</h2>
-          <span data-testid="ai-provider-pill" className="ml-auto text-xs text-slate-600 dark:text-slate-400">
-            {status === 'working'
-              ? t('Kaam chal raha hai...', 'काम चल रहा है...', 'Working…')
+  const statusText =
+    voiceState === 'requesting_permission'
+      ? t('Mic permission…', 'माइक अनुमति…', 'Mic permission…')
+      : voiceState === 'listening'
+        ? t('Sun raha hoon', 'सुन रहा हूँ', 'Listening')
+        : voiceState === 'transcribing'
+          ? t('Samajh raha hoon…', 'लिख रहा हूँ…', 'Transcribing…')
+          : awaitingReview
+            ? t('Review baaki hai', 'समीक्षा बाकी है', 'Awaiting review')
+            : status === 'working'
+              ? t('Kaam chal raha hai…', 'काम चल रहा है…', 'Working…')
               : status === 'partial'
                 ? t('Aadhura jawab', 'आंशिक परिणाम', 'Partial')
                 : status === 'unavailable'
@@ -447,18 +514,96 @@ export function AsistentPanel({
                     ? t('Gemini-sahit', 'Gemini-सहायित', 'Gemini-assisted')
                     : localMode
                       ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
-                      : t('Local', 'लोकल', 'Local')}
+                      : t('Local', 'लोकल', 'Local');
+
+  const isBusyActive = status === 'working' || voiceState === 'listening' || voiceState === 'transcribing' || voiceState === 'requesting_permission';
+  const latestReply = [...messages].reverse().find((m) => m.sender === 'asistent')?.text || '';
+
+  // Compact docked capsule (minimized state — single React tree, zero duplicate mics, quiet when idle).
+  if (open && minimized) {
+    return (
+      <div
+        data-testid="assistant-compact-capsule"
+        aria-label={t('Sarthi compact view', 'सारथी संक्षिप्त दृश्य', 'Sarthi compact view')}
+        className="fixed bottom-4 right-4 z-40 flex max-w-[min(360px,calc(100vw-24px))] items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 shadow-lg transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900"
+      >
+        <FiMic
+          aria-hidden="true"
+          className={`shrink-0 ${voiceState === 'listening' ? 'text-red-600' : 'text-brand-600 dark:text-brand-400'}`}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+            <span>Sarthi</span>
+            <span className="font-normal text-slate-600 dark:text-slate-400">· {statusText}</span>
+            {wakeWordEnabled && voiceState === 'idle' && (
+              <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                ({t('Wake on', 'वेक चालू', 'Wake on')})
+              </span>
+            )}
+          </div>
+          {latestReply && (
+            <p className="truncate text-xs text-slate-600 dark:text-slate-300">{latestReply}</p>
+          )}
+        </div>
+        {isBusyActive && (
+          <button
+            type="button"
+            data-testid="assistant-compact-stop"
+            aria-label={t('Roko', 'रोको', 'Stop')}
+            onClick={discardVoiceCapture}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+          >
+            <FiSquare aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          data-testid="assistant-expand-btn"
+          aria-label={t('Sarthi bada karo', 'सारथी बड़ा करो', 'Expand Sarthi')}
+          onClick={onExpand}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <FiMaximize2 aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  // Stays mounted while closed, so the wake word keeps working.
+  return (
+    <aside
+      data-testid="assistant-panel"
+      aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
+      className={`fixed inset-y-0 right-0 z-40 w-[380px] max-w-[calc(100vw-24px)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
+        open ? 'flex' : 'hidden'
+      }`}
+    >
+      <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Sarthi</h2>
+          <span data-testid="ai-provider-pill" data-voice-state={voiceState} className="ml-auto text-xs text-slate-600 dark:text-slate-400">
+            {statusText}
           </span>
-          {status === 'working' && onStop && (
-            <Button data-testid="assistant-stop-btn" onClick={onStop} className="min-h-[36px] px-2 text-xs">
+          {isBusyActive && (
+            <Button data-testid="assistant-stop-btn" onClick={discardVoiceCapture} className="min-h-[44px] px-2.5 text-xs">
               {t('Roko', 'रोको', 'Stop')}
             </Button>
           )}
+          {onMinimize && (
+            <Button
+              className="min-h-[44px] px-2.5"
+              data-testid="assistant-minimize-btn"
+              aria-label={t('Chhota karo', 'छोटा करो', 'Minimize Sarthi')}
+              onClick={onMinimize}
+            >
+              <FiMinimize2 aria-hidden="true" />
+            </Button>
+          )}
           <Button
-            className="px-3"
+            className="min-h-[44px] px-2.5"
             data-sarthi-id="assistant.close"
             aria-label={t('Sarthi band karo', 'सारथी बंद करो', 'Close Sarthi')}
-            onClick={onClose}
+            onClick={handleClosePanel}
           >
             <FiX aria-hidden="true" />
           </Button>
@@ -563,13 +708,32 @@ export function AsistentPanel({
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
         {messages.length === 0 && (
-          <p>
-            {t(
-              'Namaste! Boliye ya likhiye, jaise "billing kholo" ya "sabse zyada kya bika".',
-              'नमस्ते! बोलिए या लिखिए, जैसे "billing kholo" या "sabse zyada kya bika"।',
-              'Hello! Speak or type a command, such as "open billing" or "what sold the most".'
-            )}
-          </p>
+          <div className="space-y-2.5">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+              {t(
+                'Namaste! Boliye ya likhiye, ya neeche se shuru karein:',
+                'नमस्ते! बोलिए या लिखिए, या नीचे से शुरू करें:',
+                'Hello! Speak or type a command, or start with:'
+              )}
+            </p>
+            <div className="flex flex-wrap gap-1.5" data-testid="assistant-empty-actions">
+              {[
+                { label: t('Aaj ki bikri', 'आज की बिक्री', "Today's sales"), cmd: "How much did I sell today?" },
+                { label: t('Kam stock', 'कम स्टॉक', 'Low stock'), cmd: 'Which products are low in stock?' },
+                { label: t('Kal ka andaza', 'कल का अनुमान', "Tomorrow's forecast"), cmd: "What are tomorrow's expected sales?" },
+              ].map((qa) => (
+                <button
+                  key={qa.cmd}
+                  type="button"
+                  data-testid="assistant-quick-action"
+                  onClick={() => void onSendMessage(qa.cmd)}
+                  className="min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                >
+                  {qa.label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         {messages.map((msg) => (
           <p
@@ -660,6 +824,21 @@ export function AsistentPanel({
       </div>
 
       <div className="space-y-2 border-t border-slate-200 p-3 dark:border-slate-700">
+        {voiceState === 'listening' && (
+          <div className="flex items-center gap-2 rounded-lg bg-red-50 px-2.5 py-1.5 dark:bg-red-950/30" data-testid="mic-level-bar">
+            <span className="text-xs font-medium text-red-700 dark:text-red-300">{t('Sun raha hoon', 'सुन रहा हूँ', 'Listening')}</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-red-200 dark:bg-red-900">
+              <div className="h-full bg-red-600 transition-all duration-75 motion-reduce:transition-none" style={{ width: `${micLevel}%` }} />
+            </div>
+            <button
+              type="button"
+              onClick={discardVoiceCapture}
+              className="text-xs font-medium text-red-700 underline dark:text-red-300"
+            >
+              {t('Roko', 'रोको', 'Discard')}
+            </button>
+          </div>
+        )}
         <form onSubmit={(e) => void handleSubmit(e)} className="flex gap-2">
           <input
             type="text"

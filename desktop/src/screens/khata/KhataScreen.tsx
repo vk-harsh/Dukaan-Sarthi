@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
 import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
-import { useApi } from '../../hooks/useApi';
+import { getWindowSessionId, useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
 type Tab = 'khata' | 'customers' | 'daybook';
@@ -38,6 +38,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     if (!customer.trim() && !amount.trim()) return;
     const seq = ++khataDraftSeq.current;
     void request('post', '/api/assistant/draft', {
+      session_id: getWindowSessionId(),
       kind: 'khata',
       client_seq: seq,
       data: {
@@ -158,26 +159,35 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       const base = { confirmed: true, idempotency_key: key.current };
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
+        const savedAmt = Number(amount);
+        let ref = '';
         if (credit) {
-          await request('post', '/api/daybook/entry', {
+          const res = await request<{ entry?: { id?: number } }>('post', '/api/daybook/entry', {
             ...base,
             party_name: customer.trim(),
             category: 'udhaar_received',
             direction: 'in',
-            amount: Number(amount),
+            amount: savedAmt,
             mode,
             note,
           });
-        } else
-          await request('post', '/api/khata/commit', {
+          ref = res?.entry?.id ? `DB-${res.entry.id}` : '';
+        } else {
+          const res = await request<{ entry_id?: number; id?: number }>('post', '/api/khata/commit', {
             ...base,
             customer: customer.trim(),
             item: note.trim() || 'Udhaar',
             action: 'udhaar_debit',
-            amount: Number(amount),
+            amount: savedAmt,
             quantity: 1,
             unit: 'unit',
           });
+          const id = res?.entry_id ?? res?.id;
+          ref = id ? `KH-${id}` : '';
+        }
+        window.dispatchEvent(new CustomEvent('sarthi:save-result', {
+          detail: { ok: true, kind: 'khata', reference: ref, amount: savedAmt, customer: customer.trim() },
+        }));
         sum('');
         describe('');
         say(t('Khata likh diya', 'खाता लिख दिया', 'Credit entry saved'));
@@ -202,6 +212,11 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       key.current = crypto.randomUUID();
       refresh((v) => v + 1);
     } catch (e) {
+      if (tab === 'khata') {
+        window.dispatchEvent(new CustomEvent('sarthi:save-result', {
+          detail: { ok: false, kind: 'khata', error: (e as Error)?.message || 'Save failed' },
+        }));
+      }
       showError(e);
     } finally {
       setBusy(false);

@@ -113,6 +113,7 @@ function Shop() {
   const [advanced, setAdvanced] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelMinimized, setPanelMinimized] = useState(false);
 
   const [homeReady, setHomeReady] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
@@ -169,11 +170,15 @@ function Shop() {
   const reveal = (targetId: string) => {
     const home = homeOfControl(targetId);
     if (home === 'more') setMoreOpen(true);
-    else if (home === 'assistant') setPanelOpen(true);
+    else if (home === 'assistant') {
+      setPanelMinimized(false);
+      setPanelOpen(true);
+    }
     else if (home === 'analysis') openQuestions();
   };
 
   const listen = () => {
+    setPanelMinimized(false);
     setPanelOpen(true);
     setWakeSignal((n) => n + 1);
   };
@@ -456,7 +461,14 @@ function Shop() {
 
       <AsistentPanel
         open={panelOpen}
-        onClose={() => setPanelOpen(false)}
+        minimized={panelMinimized}
+        onMinimize={() => setPanelMinimized(true)}
+        onExpand={() => setPanelMinimized(false)}
+        awaitingReview={sarthi.cursor.phase === 'waiting_approval'}
+        onClose={() => {
+          setPanelMinimized(false);
+          setPanelOpen(false);
+        }}
         uiLang={uiLang}
         mode={mode}
         onModeChange={changeMode}

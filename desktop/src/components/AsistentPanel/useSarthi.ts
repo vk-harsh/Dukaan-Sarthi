@@ -258,18 +258,53 @@ export function useSarthi({
       return;
     }
     confirmingRef.current = true;
-    try {
-      const el = findSarthiElement(step.target_id);
-      if (el) {
-        SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
-        reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
-      }
-      continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
-    } finally {
-      window.setTimeout(() => {
-        confirmingRef.current = false;
-      }, 250);
+    const myCancel = cancelSeq.current;
+    const isDurableSave = step.target_id === 'form.khata_add' || step.target_id === 'billing.pos' || step.target_id === 'billing.save';
+    const el = findSarthiElement(step.target_id);
+    if (!el) {
+      confirmingRef.current = false;
+      resetCursor();
+      return;
     }
+    if (!isDurableSave) {
+      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+      reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
+      continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
+      window.setTimeout(() => { confirmingRef.current = false; }, 250);
+      return;
+    }
+
+    // Correlated save verification: never report "Saved" until the actual DB commit emits sarthi:save-result!
+    let settled = false;
+    const finishTimer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('sarthi:save-result', onSaveResult);
+      confirmingRef.current = false;
+      if (myCancel === cancelSeq.current) {
+        reply(t('Save ki sthiti spasht nahi hui. Dobara koshish se pehle haal ke record check karein.', 'सेव की स्थिति स्पष्ट नहीं हुई। दोबारा कोशिश से पहले हाल के रिकॉर्ड जाँचें।', 'Save outcome is uncertain. Please check recent records before retrying.'));
+      }
+    }, 6000);
+
+    const onSaveResult = (ev: Event) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(finishTimer);
+      window.removeEventListener('sarthi:save-result', onSaveResult);
+      confirmingRef.current = false;
+      const d = (ev as CustomEvent<{ ok?: boolean; reference?: string; error?: string }>).detail || {};
+      if (d.ok) {
+        const refTag = d.reference ? ` (${d.reference})` : '';
+        reply(t(`Save ho gaya${refTag}: ${step.hinglish_label}`, `सेव हो गया${refTag}: ${step.hinglish_label}`, `Saved${refTag}: ${stepText(step)}`));
+      } else {
+        const errTxt = d.error ? `: ${d.error}` : '';
+        reply(t(`Save nahi hua${errTxt}. Draft safe hai.`, `सेव नहीं हुआ${errTxt}। ड्राफ़्ट सुरक्षित है।`, `Could not save${errTxt}. Draft kept intact.`));
+      }
+    };
+
+    window.addEventListener('sarthi:save-result', onSaveResult);
+    SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+    continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
   };
 
   const continueAfter = (

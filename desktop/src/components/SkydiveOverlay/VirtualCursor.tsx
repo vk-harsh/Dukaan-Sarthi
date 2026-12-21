@@ -117,6 +117,19 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
       }
 
       const activeEl = document.activeElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+      const isReviewApproveBtn = Boolean(
+        activeEl && activeEl.getAttribute && activeEl.getAttribute('data-testid') === 'sarthi-confirm-btn'
+      );
+      const isWriteConfirm = cursor.step?.risk === 'write_confirm';
+      // Night 5C safety invariant: financial writes require clicking Approve or pressing Enter
+      // WHILE the Approve button itself has focus. Chat Enter, scanner Enter, and unfocused Enter NEVER authorize.
+      // Never swallow Enter on unrelated navigation buttons (e.g. "Talk to Sarthi").
+      if (e.key === 'Enter' && cursor.phase === 'waiting_approval' && isWriteConfirm) {
+        if (!isReviewApproveBtn) {
+          return;
+        }
+        return;
+      }
       const activeTag = (activeEl?.tagName || '').toLowerCase();
       const hasPendingInput =
         (activeTag === 'input' || activeTag === 'textarea') && Boolean(activeEl && 'value' in activeEl && activeEl.value.trim().length > 0);
@@ -239,23 +252,42 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
         )}
 
         {cursor.phase === 'waiting_approval' && (
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button" style={{ minHeight: 44 }}
-              data-testid="sarthi-confirm-btn"
-              onClick={onConfirmApproval}
-              className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-400"
-            >
-              {t('Haan [Enter]','हाँ [Enter]','Approve [Enter]')}
-            </button>
-            <button
-              type="button" style={{ minHeight: 44 }}
-              data-testid="sarthi-cancel-btn"
-              onClick={onCancelApproval}
-              className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {t('Rokein [Esc]','रोकें [Esc]','Cancel [Esc]')}
-            </button>
+          <div className="mt-2 space-y-2" data-testid="sarthi-review-box">
+            {cursor.step?.risk === 'write_confirm' && cursor.step.payload && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                {Boolean(cursor.step.payload.customer) && (
+                  <div><strong>{t('Grahak', 'ग्राहक', 'Customer')}:</strong> {String(cursor.step.payload.customer)}</div>
+                )}
+                {cursor.step.payload.amount != null && Number(cursor.step.payload.amount) > 0 && (
+                  <div><strong>{t('Raashi', 'राशि', 'Amount')}:</strong> ₹{Number(cursor.step.payload.amount).toLocaleString('en-IN')}</div>
+                )}
+                {Boolean(cursor.step.payload.entry_type) && (
+                  <div><strong>{t('Prakaar', 'प्रकार', 'Entry')}:</strong> {cursor.step.payload.entry_type === 'credit' ? t('Jama (payment)', 'जमा (भुगतान)', 'Payment received') : t('Udhaar (credit)', 'उधार (क्रेडिट)', 'Credit given')}</div>
+                )}
+                {Boolean(cursor.step.payload.payment_mode) && (
+                  <div><strong>{t('Mode', 'माध्यम', 'Payment')}:</strong> {String(cursor.step.payload.payment_mode).toUpperCase()}</div>
+                )}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button" style={{ minHeight: 44 }}
+                autoFocus={cursor.step?.risk === 'write_confirm'}
+                data-testid="sarthi-confirm-btn"
+                onClick={onConfirmApproval}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                {t('Haan, Save karein', 'हाँ, सेव करें', 'Approve & Save')}
+              </button>
+              <button
+                type="button" style={{ minHeight: 44 }}
+                data-testid="sarthi-cancel-btn"
+                onClick={onCancelApproval}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {t('Rokein [Esc]', 'रोकें [Esc]', 'Cancel [Esc]')}
+              </button>
+            </div>
           </div>
         )}
       </div>

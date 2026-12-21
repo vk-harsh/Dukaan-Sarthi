@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillSaved, CatalogItem } from '../api/contract';
-import { useApi, useBilling } from '../hooks/useApi';
+import { getWindowSessionId, useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
 import { addLoose, addProduct, CartLine, lineProblem, linesFromDraft, LooseLine, num, toMoneyLine } from '../screens/bill/lines';
@@ -74,6 +74,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     if (lines.length === 0 && !payment.customer) return;
     const seq = ++billDraftSeq.current;
     void request('post', '/api/assistant/draft', {
+      session_id: getWindowSessionId(),
       kind: 'billing',
       draft_id: billKey.current,
       client_seq: seq,
@@ -207,8 +208,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       clear();
       setMessages(describeSaved(bill));
       setLastInvoice(bill.invoice_no);
+      window.dispatchEvent(new CustomEvent('sarthi:save-result', {
+        detail: { ok: true, kind: 'billing', reference: bill.invoice_no, total: bill.total },
+      }));
       void refresh();
     } catch (e) {
+      window.dispatchEvent(new CustomEvent('sarthi:save-result', {
+        detail: { ok: false, kind: 'billing', error: (e as Error).message },
+      }));
       say('error', (e as Error).message);
     } finally {
       savingNow.current = false;
