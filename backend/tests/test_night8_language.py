@@ -109,6 +109,22 @@ def test_money_given_back_is_a_question(talk):
     assert not did and out["execution_status"] == "needs_clarification"
 
 
+@pytest.mark.parametrize("text, name, amount, direction", [
+    ("Record a payment of ₹1,200 from Meena", "Meena", 1200, "credit"),
+    ("Put 45.75 on Farooq's credit account", "Farooq", 45.75, "debit"),
+])
+def test_explicit_english_entries_only_draft(talk, text, name, amount, direction):
+    _, did, form = talk(text, "en")
+    assert did == "khata"
+    assert (form.khata["customer"], form.khata["amount"], form.khata["entry_type"]) == (name, amount, direction)
+
+
+def test_vague_amount_requires_digits(talk):
+    out, _, form = talk("Record three fifty rupees credit for Lakshmi", "en")
+    assert not form.khata and out["execution_status"] == "needs_clarification"
+    assert "digits" in out["message"]
+
+
 def test_money_from_a_known_customer_pays_their_khata(talk):
     _, did, form = talk("Anil Kumar se saadhe nau sau mile")
     assert did == "khata" and form.khata["customer"] == "Anil Kumar" and form.khata["amount"] == 950 and form.khata["entry_type"] == "credit"

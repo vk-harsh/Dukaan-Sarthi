@@ -1,11 +1,12 @@
 """
-Leakage-free daily historical data preparation for sales forecasting, product demand,
+Daily historical data preparation for sales forecasting, product demand,
 and inventory recommendations.
 
 Rules enforced here:
 - SQLite is the single source of truth; monetary totals stay in integer paise until final output.
 - Cancelled bills are excluded from sales and demand.
-- Partial and full returns are subtracted from the original bill's business_date.
+- Daily sales recognize returns on the return business date, so a later refund cannot
+  change an earlier forecast training prefix. Product demand remains a separate metric.
 - Genuine negative net sales (e.g. heavy returns) are preserved, never clamped to zero.
 - Missing calendar dates inside an open stretch are represented as explicit zero-sales days.
 - Long zero stretches (>= 14 consecutive days) are flagged `in_shutdown=True` so models can
@@ -80,8 +81,16 @@ def prepare_daily_sales(
         cutoff_date = today if (today_closed or include_partial_today) else (today - timedelta(days=1))
         rows_db = conn.execute(
             """
+            WITH events AS (
+                SELECT business_date, payment_mode, total_paise, 0 AS returned_paise, 1 AS issued
+                FROM bills WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ?
+                UNION ALL
+                SELECT r.business_date, b.payment_mode, 0, r.total_paise, 0
+                FROM bill_returns r JOIN bills b ON b.invoice_no = r.invoice_no
+                WHERE b.is_cancelled = 0 AND r.business_date BETWEEN ? AND ?
+            )
             SELECT business_date,
-                   COUNT(*) AS bills,
+                   SUM(issued) AS bills,
                    SUM(total_paise) AS gross_paise,
                    SUM(returned_paise) AS returned_paise,
                    SUM(total_paise - returned_paise) AS net_paise,
@@ -89,13 +98,11 @@ def prepare_daily_sales(
                    SUM(CASE WHEN payment_mode = 'upi' THEN total_paise - returned_paise ELSE 0 END) AS upi_paise,
                    SUM(CASE WHEN payment_mode = 'bank' THEN total_paise - returned_paise ELSE 0 END) AS bank_paise,
                    SUM(CASE WHEN payment_mode = 'udhaar' THEN total_paise - returned_paise ELSE 0 END) AS udhaar_paise
-            FROM bills
-            WHERE is_cancelled = 0
-              AND business_date BETWEEN ? AND ?
+            FROM events
             GROUP BY business_date
             ORDER BY business_date
             """,
-            (earliest_allowed.isoformat(), cutoff_date.isoformat()),
+            (earliest_allowed.isoformat(), cutoff_date.isoformat()) * 2,
         ).fetchall()
 
         closed_dates = {

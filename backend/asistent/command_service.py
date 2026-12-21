@@ -924,8 +924,22 @@ class AssistantCommandService(DraftingMixin):
                 )
             return _make_nav_cmd(req_id, op_id, src, lk, ctx_ver, screen, tid, roles, len_, lhl, lhi, tab=tab)
 
+        # A bare pair like "three fifty" can mean ₹350 or ₹3.50. Never keep only the tail.
+        if (re.search(r"\b(?:one|two|three|four|five|six|seven|eight|nine)\s+"
+                      r"(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b", raw_input, re.I)
+                and re.search(r"\b(?:rupees?|rs|credit|payment|udhaar|khata)\b", raw_input, re.I)):
+            return self._ask_what(base, _msg(
+                lk, "Please repeat the full request with the amount in digits.",
+                "कृपया पूरी बात फिर से लिखें और रकम अंकों में दें।",
+                "Puri baat phir likhein aur rakam ankon mein dein."))
+
         # 12. Existing deterministic router compatibility (wrapped cleanly in unified contract)
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
+        if services_ctx is not None and legacy.get("sub_intent") == "nl2sql":
+            entry = phrasing.english_ledger_entry(raw_input)
+            if entry:
+                legacy = self._blank_write("khata")
+                legacy.update(**entry, entry_type_unclear=False)
         if legacy.get("sub_intent") == "update_khata_draft":
             active = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
             if active is None or active.kind != "khata":  # nothing open to change, and a bill has no jama or udhaar entry

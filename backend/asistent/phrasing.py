@@ -17,6 +17,24 @@ _NUMBER_WORDS = {
 _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
 
 
+def english_ledger_entry(text: str) -> Optional[Dict[str, Any]]:
+    """Narrow explicit instructions only. Keep digits and punctuation intact."""
+    money = r"(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2})*,\d{3}|\d+)(\.\d{1,2})?(?:\s+rupees?)?"
+    name = r"([a-z]+(?:[ -][a-z]+){0,3})"
+    patterns = (
+        ("credit", rf"(?:record|log|add) (?:a )?payment of {money} from {name}"),
+        ("debit", rf"(?:put|add) {money} (?:on|to) {name}['’]s credit account"),
+    )
+    for direction, pattern in patterns:
+        match = re.fullmatch(pattern + r"\.?", " ".join(text.split()), re.I)
+        if match:
+            whole, fraction, customer = match.groups()
+            amount = float(whole.replace(",", "") + (fraction or ""))
+            if 0 < amount <= 10_000_000:
+                return dict(customer_hint=customer, amount_hint=amount, entry_type_hint=direction)
+    return None
+
+
 def number(word: str) -> float:
     return float(_NUMBER_WORDS.get(word, 0) or word)
 
