@@ -1,0 +1,625 @@
+"""
+Pure-NumPy sales forecasting suite, chronological rolling-origin backtesting,
+unbiased model selection, residual prediction intervals, and safe JSON metadata cache.
+
+Zero external ML frameworks, zero GPU, zero network calls, zero pickle/exec.
+All models are strictly causal: predictions at origin t only ever see sales[:t].
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from bi_engine.forecast_data import compute_data_fingerprint, prepare_daily_sales
+from bi_engine.op_store import OperationalStore
+from bi_engine.sales_forecast import drop_shutdowns, predict as existing_level_weekday
+
+WEEK = 7
+TAIL = 0.09  # nominal ~80% interval when calibrated on out-of-sample residuals
+MIN_SALE_DAYS = 7
+LOW_CONFIDENCE_DAYS = 14
+CHALLENGER_MIN_GAIN = 0.02  # challenger must beat best simple baseline MAE by >= 2%
+
+ModelFn = Callable[[np.ndarray, int], np.ndarray]
+
+BASELINE_MODELS = ("last_value", "historical_mean", "ma_7", "seasonal_naive_7", "level_weekday_existing")
+ALL_MODEL_NAMES = (
+    "last_value",
+    "historical_mean",
+    "ma_7",
+    "seasonal_naive_7",
+    "level_weekday_existing",
+    "wma_7",
+    "ses",
+    "holt_damped",
+    "ridge_lags",
+)
+
+MODEL_DISPLAY_NAMES = {
+    "last_value": "Last day value (baseline)",
+    "historical_mean": "Historical average (baseline)",
+    "ma_7": "7-day moving average (baseline)",
+    "seasonal_naive_7": "Same weekday last week (baseline)",
+    "level_weekday_existing": "Weighted weekday × level (v1)",
+    "wma_7": "Weighted 7-day average",
+    "ses": "Simple exponential smoothing",
+    "holt_damped": "Holt damped trend smoothing",
+    "ridge_lags": "Ridge lag regression",
+}
+
+
+# ----------------------------------------------------------------------
+# Candidate Models (all strictly causal: use only `sales` history!)
+# ----------------------------------------------------------------------
+
+def _clip_nonneg(arr: np.ndarray) -> np.ndarray:
+    return np.maximum(0.0, np.asarray(arr, dtype=float))
+
+
+def model_last_value(sales: np.ndarray, horizon: int) -> np.ndarray:
+    val = float(sales[-1]) if len(sales) else 0.0
+    return _clip_nonneg(np.full(horizon, val, dtype=float))
+
+
+def model_historical_mean(sales: np.ndarray, horizon: int) -> np.ndarray:
+    val = float(np.mean(sales)) if len(sales) else 0.0
+    return _clip_nonneg(np.full(horizon, val, dtype=float))
+
+
+def model_ma_7(sales: np.ndarray, horizon: int) -> np.ndarray:
+    window = sales[-7:] if len(sales) >= 7 else sales
+    val = float(np.mean(window)) if len(window) else 0.0
+    return _clip_nonneg(np.full(horizon, val, dtype=float))
+
+
+def model_seasonal_naive_7(sales: np.ndarray, horizon: int) -> np.ndarray:
+    if len(sales) == 0:
+        return np.zeros(horizon, dtype=float)
+    if len(sales) < WEEK:
+        return model_historical_mean(sales, horizon)
+    last_week = sales[-WEEK:]
+    return _clip_nonneg(np.resize(last_week, horizon))
+
+
+def model_existing(sales: np.ndarray, horizon: int) -> np.ndarray:
+    if len(sales) == 0 or not np.any(sales > 0):
+        return np.zeros(horizon, dtype=float)
+    cleaned = drop_shutdowns(sales)
+    if len(cleaned) == 0 or not np.any(cleaned > 0):
+        return np.zeros(horizon, dtype=float)
+    return _clip_nonneg(existing_level_weekday(cleaned, horizon))
+
+
+def model_wma_7(sales: np.ndarray, horizon: int) -> np.ndarray:
+    window = sales[-7:] if len(sales) >= 7 else sales
+    if len(window) == 0:
+        return np.zeros(horizon, dtype=float)
+    weights = np.arange(1, len(window) + 1, dtype=float)
+    val = float(np.dot(window, weights) / np.sum(weights))
+    return _clip_nonneg(np.full(horizon, val, dtype=float))
+
+
+def _ses_sse(sales: np.ndarray, alpha: float) -> Tuple[float, float]:
+    level = float(sales[0])
+    sse = 0.0
+    for y in sales[1:]:
+        err = float(y) - level
+        sse += err * err
+        level = alpha * float(y) + (1.0 - alpha) * level
+    return sse, level
+
+
+def model_ses(sales: np.ndarray, horizon: int) -> np.ndarray:
+    if len(sales) < 3:
+        return model_ma_7(sales, horizon)
+    best_level = float(sales[-1])
+    best_sse = float("inf")
+    for alpha in (0.15, 0.25, 0.35, 0.5, 0.7):
+        sse, level = _ses_sse(sales, alpha)
+        if sse < best_sse:
+            best_sse = sse
+            best_level = level
+    return _clip_nonneg(np.full(horizon, best_level, dtype=float))
+
+
+def model_holt_damped(sales: np.ndarray, horizon: int) -> np.ndarray:
+    if len(sales) < 10:
+        return model_ses(sales, horizon)
+    best_sse = float("inf")
+    best_state = (float(sales[-1]), 0.0, 0.85)
+    for alpha in (0.2, 0.35, 0.5):
+        for beta in (0.05, 0.15):
+            for phi in (0.8, 0.9):
+                level = float(sales[0])
+                trend = float(np.mean(sales[1:min(4, len(sales))]) - sales[0]) if len(sales) >= 4 else 0.0
+                sse = 0.0
+                for y in sales[1:]:
+                    yhat = level + phi * trend
+                    err = float(y) - yhat
+                    sse += err * err
+                    new_level = alpha * float(y) + (1.0 - alpha) * (level + phi * trend)
+                    trend = beta * (new_level - level) + (1.0 - beta) * phi * trend
+                    level = new_level
+                if sse < best_sse:
+                    best_sse = sse
+                    best_state = (level, trend, phi)
+    level, trend, phi = best_state
+    preds = []
+    damp_sum = 0.0
+    for h in range(1, horizon + 1):
+        damp_sum += phi ** h
+        preds.append(level + damp_sum * trend)
+    return _clip_nonneg(np.array(preds, dtype=float))
+
+
+def _ridge_features(history: List[float], idx: int, day_offset_from_end: int) -> List[float]:
+    """Strictly causal feature row for position `idx` using only `history[:idx]`."""
+    lag1 = history[idx - 1]
+    lag7 = history[idx - 7] if idx >= 7 else lag1
+    lag14 = history[idx - 14] if idx >= 14 else lag7
+    w7 = history[max(0, idx - 7):idx]
+    mean7 = float(np.mean(w7))
+    med7 = float(np.median(w7))
+    std7 = float(np.std(w7)) if len(w7) > 1 else 0.0
+    dow = (idx % WEEK)
+    angle = 2.0 * math.pi * dow / WEEK
+    is_weekend = 1.0 if ((day_offset_from_end % 7) in (5, 6)) else 0.0
+    return [lag1, lag7, lag14, mean7, med7, std7, math.sin(angle), math.cos(angle), is_weekend]
+
+
+def model_ridge_lags(sales: np.ndarray, horizon: int) -> np.ndarray:
+    """
+    Closed-form L2-regularized Ridge regression with recursive multi-step rollout.
+    Uses only strictly lagged features and training-only standardization (zero leakage).
+    """
+    n = len(sales)
+    if n < 28:
+        return model_existing(sales, horizon)
+    start = 14
+    hist = sales.astype(float).tolist()
+    X_rows = [_ridge_features(hist, t, t) for t in range(start, n)]
+    y_vec = np.array(hist[start:n], dtype=float)
+    X = np.array(X_rows, dtype=float)
+
+    # Standardize strictly using training prefix statistics only
+    mu = np.mean(X, axis=0)
+    sigma = np.std(X, axis=0)
+    sigma[sigma < 1e-8] = 1.0
+    Xs = (X - mu) / sigma
+    Xb = np.hstack([np.ones((Xs.shape[0], 1)), Xs])
+
+    lam = 10.0
+    reg = np.eye(Xb.shape[1]) * lam
+    reg[0, 0] = 0.0  # do not regularize intercept
+    try:
+        weights = np.linalg.solve(Xb.T @ Xb + reg, Xb.T @ y_vec)
+    except np.linalg.LinAlgError:
+        return model_existing(sales, horizon)
+
+    # Recursive causal rollout — each predicted step appends to a local copy of history
+    roll = list(hist)
+    preds: List[float] = []
+    # Cap wild extrapolation by keeping predictions within [0, 3 * p95]
+    cap = max(float(np.percentile(sales[sales > 0], 95)) * 2.5 if np.any(sales > 0) else 0.0, float(np.max(sales)) * 1.5)
+    for _ in range(horizon):
+        t = len(roll)
+        feat = np.array(_ridge_features(roll, t, t), dtype=float)
+        fs = (feat - mu) / sigma
+        fb = np.concatenate([[1.0], fs])
+        yhat = float(np.clip(fb @ weights, 0.0, cap))
+        preds.append(yhat)
+        roll.append(yhat)
+    return np.array(preds, dtype=float)
+
+
+MODELS: Dict[str, ModelFn] = {
+    "last_value": model_last_value,
+    "historical_mean": model_historical_mean,
+    "ma_7": model_ma_7,
+    "seasonal_naive_7": model_seasonal_naive_7,
+    "level_weekday_existing": model_existing,
+    "wma_7": model_wma_7,
+    "ses": model_ses,
+    "holt_damped": model_holt_damped,
+    "ridge_lags": model_ridge_lags,
+}
+
+
+# ----------------------------------------------------------------------
+# Metrics (safe zero handling — never outputs NaN, Infinity, or "100 - WAPE")
+# ----------------------------------------------------------------------
+
+def compute_metrics(actuals: np.ndarray, preds: np.ndarray, naive_scale: Optional[float] = None) -> Dict[str, Any]:
+    a = np.asarray(actuals, dtype=float)
+    p = np.asarray(preds, dtype=float)
+    n = int(len(a))
+    if n == 0:
+        return {"n_obs": 0, "mae": None, "rmse": None, "wape": None, "bias": None, "mase": None}
+    errors = p - a
+    abs_err = np.abs(errors)
+    mae = float(np.mean(abs_err))
+    rmse = float(np.sqrt(np.mean(errors ** 2)))
+    bias = float(np.mean(errors))
+    denom = float(np.sum(np.abs(a)))
+    wape = round(100.0 * float(np.sum(abs_err)) / denom, 2) if denom > 1e-9 else None
+    mase = round(mae / naive_scale, 3) if (naive_scale is not None and naive_scale > 1e-9) else None
+    return {
+        "n_obs": n,
+        "mae": round(mae, 2),
+        "rmse": round(rmse, 2),
+        "wape": wape,
+        "bias": round(bias, 2),
+        "mase": mase,
+    }
+
+
+@dataclass
+class BacktestResult:
+    model: str
+    horizon: int
+    n_windows: int
+    n_obs: int
+    mae: Optional[float]
+    rmse: Optional[float]
+    wape: Optional[float]
+    bias: Optional[float]
+    mase: Optional[float]
+    runtime_ms: float
+    residuals: List[float]
+    by_horizon_abs_rel: Dict[int, List[float]]
+
+
+def backtest_model(
+    model_name: str,
+    sales: np.ndarray,
+    horizon: int = 7,
+    step: int = 7,
+    min_train: Optional[int] = None,
+    max_origins: int = 12,
+) -> BacktestResult:
+    """
+    Strict chronological expanding-window rolling-origin backtest.
+    At every origin `t`, the model receives ONLY `sales[:t]` and predicts `horizon` steps ahead.
+    """
+    fn = MODELS[model_name]
+    n = len(sales)
+    if min_train is None:
+        min_train = max(14, min(42, n // 2))
+    if n <= min_train:
+        return BacktestResult(model_name, horizon, 0, 0, None, None, None, None, None, 0.0, [], {})
+
+    origins = list(range(min_train, n, max(1, step)))
+    if len(origins) > max_origins:
+        origins = origins[-max_origins:]
+
+    # In-sample seasonal/lag-1 naive scale for MASE computed strictly before first evaluation origin
+    first_orig = origins[0]
+    if first_orig > WEEK:
+        naive_scale = float(np.mean(np.abs(sales[WEEK:first_orig] - sales[:first_orig - WEEK])))
+    elif first_orig > 1:
+        naive_scale = float(np.mean(np.abs(sales[1:first_orig] - sales[:first_orig - 1])))
+    else:
+        naive_scale = None
+
+    actuals: List[float] = []
+    preds: List[float] = []
+    residuals: List[float] = []
+    by_h: Dict[int, List[float]] = {}
+    t0 = time.perf_counter()
+    windows = 0
+    for orig in origins:
+        h_eff = min(horizon, n - orig)
+        if h_eff <= 0:
+            continue
+        yhat = fn(sales[:orig], h_eff)
+        ytrue = sales[orig:orig + h_eff]
+        windows += 1
+        for k in range(h_eff):
+            a_val = float(ytrue[k])
+            p_val = float(yhat[k])
+            actuals.append(a_val)
+            preds.append(p_val)
+            residuals.append(a_val - p_val)  # signed residual: actual - pred
+            if p_val > 1e-9:
+                by_h.setdefault(k + 1, []).append(a_val / p_val)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    m = compute_metrics(np.array(actuals), np.array(preds), naive_scale=naive_scale)
+    return BacktestResult(
+        model=model_name,
+        horizon=horizon,
+        n_windows=windows,
+        n_obs=m["n_obs"],
+        mae=m["mae"],
+        rmse=m["rmse"],
+        wape=m["wape"],
+        bias=m["bias"],
+        mase=m["mase"],
+        runtime_ms=round(elapsed_ms, 2),
+        residuals=residuals,
+        by_horizon_abs_rel=by_h,
+    )
+
+
+def evaluate_and_select(
+    sales: np.ndarray,
+    horizon: int = 7,
+    holdout_days: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Two-stage unbiased evaluation:
+    1. When enough history exists (>= 42 days), reserve the final `holdout_days` strictly for
+       reporting unbiased performance of the selected model (never used for selection!).
+    2. Rank all eligible candidates on the selection portion using rolling-origin backtesting.
+    3. Prefer the best simple baseline unless a more complex challenger improves MAE by >= 2%.
+    """
+    n = len(sales)
+    if holdout_days is None:
+        holdout_days = min(14, max(7, n // 5)) if n >= 42 else 0
+
+    sel_sales = sales[:n - holdout_days] if holdout_days > 0 else sales
+    eligible = [m for m in ALL_MODEL_NAMES if (m != "ridge_lags" or len(sel_sales) >= 35)]
+
+    candidates: List[Dict[str, Any]] = []
+    bt_map: Dict[str, BacktestResult] = {}
+    for name in eligible:
+        try:
+            bt = backtest_model(name, sel_sales, horizon=horizon, step=7)
+            bt_map[name] = bt
+            candidates.append({
+                "model": name,
+                "display_name": MODEL_DISPLAY_NAMES[name],
+                "is_baseline": name in BASELINE_MODELS,
+                "n_windows": bt.n_windows,
+                "n_obs": bt.n_obs,
+                "mae": bt.mae,
+                "rmse": bt.rmse,
+                "wape": bt.wape,
+                "bias": bt.bias,
+                "mase": bt.mase,
+                "runtime_ms": bt.runtime_ms,
+            })
+        except Exception:
+            continue
+
+    scored = [c for c in candidates if c["mae"] is not None]
+    if not scored:
+        # Cold-start / too short for rolling-origin evaluation -> safe established fallback
+        return {
+            "selected_model": "level_weekday_existing",
+            "display_name": MODEL_DISPLAY_NAMES["level_weekday_existing"],
+            "selection_reason": "Insufficient history for rolling-origin backtest; using established weekday×level fallback.",
+            "holdout_days": 0,
+            "evaluation": None,
+            "baseline_comparison": None,
+            "interval_coverage_pct": None,
+            "candidates": candidates,
+        }
+
+    scored_baselines = sorted([c for c in scored if c["is_baseline"]], key=lambda x: (x["mae"], x["runtime_ms"]))
+    best_base = scored_baselines[0] if scored_baselines else sorted(scored, key=lambda x: x["mae"])[0]
+    best_overall = sorted(scored, key=lambda x: (x["mae"], x["runtime_ms"]))[0]
+
+    if best_overall["is_baseline"]:
+        chosen = best_overall
+        reason = f"Selected baseline '{chosen['model']}' (lowest MAE {chosen['mae']})."
+    elif best_base["mae"] > 0 and (best_base["mae"] - best_overall["mae"]) / best_base["mae"] >= CHALLENGER_MIN_GAIN:
+        gain_pct = round(100.0 * (best_base["mae"] - best_overall["mae"]) / best_base["mae"], 1)
+        chosen = best_overall
+        reason = f"Selected '{chosen['model']}' ({gain_pct}% lower MAE than best baseline '{best_base['model']}')."
+    else:
+        chosen = best_base
+        reason = (
+            f"Retained simpler baseline '{chosen['model']}' (challenger '{best_overall['model']}' "
+            f"did not beat baseline MAE by >={int(CHALLENGER_MIN_GAIN * 100)}%)."
+        )
+
+    # Final unbiased held-out evaluation (ONLY evaluated on the untouched tail!)
+    holdout_metrics: Optional[Dict[str, Any]] = None
+    interval_coverage_pct: Optional[float] = None
+    if holdout_days > 0 and n > holdout_days:
+        train_tail = sales[:n - holdout_days]
+        actual_tail = sales[n - holdout_days:]
+        sel_bt = bt_map[chosen["model"]]
+        pred_tail = MODELS[chosen["model"]](train_tail, len(actual_tail))
+        naive_scale = float(np.mean(np.abs(train_tail[WEEK:] - train_tail[:-WEEK]))) if len(train_tail) > WEEK else None
+        hm = compute_metrics(actual_tail, pred_tail, naive_scale=naive_scale)
+        holdout_metrics = {
+            "evaluation_set": "held_out",
+            "n_obs": hm["n_obs"],
+            "n_windows": 1,
+            "mae": hm["mae"],
+            "rmse": hm["rmse"],
+            "wape": hm["wape"],
+            "bias": hm["bias"],
+            "mase": hm["mase"],
+        }
+        # Measure empirical coverage of our residual-ratio interval on the held-out tail
+        if len(sel_bt.residuals) >= 7:
+            res_arr = np.array(sel_bt.residuals)
+            lo_q, hi_q = np.quantile(res_arr, [TAIL, 1.0 - TAIL])
+            covered = sum(
+                1 for a_val, p_val in zip(actual_tail, pred_tail)
+                if (p_val + lo_q) <= a_val <= (p_val + hi_q)
+            )
+            interval_coverage_pct = round(100.0 * covered / len(actual_tail), 1)
+
+    eval_summary = holdout_metrics or {
+        "evaluation_set": "rolling_origin",
+        "n_obs": chosen["n_obs"],
+        "n_windows": chosen["n_windows"],
+        "mae": chosen["mae"],
+        "rmse": chosen["rmse"],
+        "wape": chosen["wape"],
+        "bias": chosen["bias"],
+        "mase": chosen["mase"],
+    }
+
+    return {
+        "selected_model": chosen["model"],
+        "display_name": chosen["display_name"],
+        "selection_reason": reason,
+        "holdout_days": holdout_days,
+        "evaluation": eval_summary,
+        "baseline_comparison": {
+            "best_baseline": best_base["model"],
+            "best_baseline_mae": best_base["mae"],
+            "best_baseline_wape": best_base["wape"],
+        },
+        "interval_coverage_pct": interval_coverage_pct,
+        "candidates": candidates,
+        "_residuals": bt_map[chosen["model"]].residuals,
+    }
+
+
+def forecast_with_selection(
+    op_store: OperationalStore,
+    horizon: int = 7,
+    now: Optional[datetime] = None,
+    lang: str = "en",
+) -> Dict[str, Any]:
+    """
+    Generate sales forecasts for `horizon` days (1, 7, 14, 30) using the automatically selected
+    model and empirical residual-calibrated prediction intervals.
+    """
+    ref_now = now or datetime.now()
+    series = prepare_daily_sales(op_store, now=ref_now, window_days=366, include_partial_today=False)
+    horizon = max(1, min(30, int(horizon)))
+    today = series.as_of_date
+    start_day = today + timedelta(days=1) if series.today_closed else today
+
+    # Exclude long shutdowns for cleaner fitting while preserving weekday alignment
+    sales_arr = np.array(series.net_sales, dtype=float)
+    basis_days = series.basis_days
+    low_confidence = basis_days < LOW_CONFIDENCE_DAYS
+
+    if basis_days < MIN_SALE_DAYS:
+        more = MIN_SALE_DAYS - basis_days
+        return {
+            "enough_data": False,
+            "basis_days": basis_days,
+            "low_confidence": True,
+            "horizon": horizon,
+            "selected_model": None,
+            "display_name": None,
+            "selection_reason": f"{more} more day{'s' if more != 1 else ''} of sales needed before forecasting.",
+            "evaluation": None,
+            "interval_coverage_pct": None,
+            "baseline_comparison": None,
+            "evaluated_at": ref_now.isoformat(timespec="seconds"),
+            "tomorrow": None,
+            "days": [],
+            "candidates": [],
+        }
+
+    sel = evaluate_and_select(sales_arr, horizon=min(horizon, 7))
+    chosen_name = sel["selected_model"]
+    fn = MODELS[chosen_name]
+    preds = fn(sales_arr, horizon)
+
+    # Horizon-calibrated additive residual intervals from out-of-sample errors (fallback: proportional spread)
+    residuals = sel.pop("_residuals", [])
+    if len(residuals) >= 10:
+        res_arr = np.array(residuals, dtype=float)
+        lo_q, hi_q = float(np.quantile(res_arr, TAIL)), float(np.quantile(res_arr, 1.0 - TAIL))
+        lo_offset = min(lo_q, 0.0)
+        hi_offset = max(hi_q, 0.0)
+        interval_method = "empirical_residuals"
+    else:
+        lo_offset, hi_offset = None, None
+        interval_method = "preliminary_unavailable"
+
+    days_out: List[Dict[str, Any]] = []
+    for i in range(horizon):
+        d = start_day + timedelta(days=i)
+        exp_val = max(0.0, float(preds[i]))
+        if lo_offset is not None and hi_offset is not None:
+            low_val = max(0.0, exp_val + lo_offset)
+            high_val = max(exp_val, exp_val + hi_offset)
+        else:
+            low_val = None
+            high_val = None
+        days_out.append({
+            "business_date": d.isoformat(),
+            "expected": round(exp_val),
+            "low": round(low_val) if low_val is not None else None,
+            "high": round(high_val) if high_val is not None else None,
+        })
+
+    tomorrow_iso = (today + timedelta(days=1)).isoformat()
+    tomorrow_entry = next((x for x in days_out if x["business_date"] == tomorrow_iso), days_out[0] if days_out else None)
+
+    return {
+        "enough_data": True,
+        "basis_days": basis_days,
+        "history_days": len(sales_arr),
+        "low_confidence": low_confidence,
+        "horizon": horizon,
+        "selected_model": chosen_name,
+        "display_name": sel["display_name"],
+        "selection_reason": sel["selection_reason"],
+        "interval_method": interval_method,
+        "interval_coverage_pct": sel["interval_coverage_pct"],
+        "evaluation": sel["evaluation"],
+        "baseline_comparison": sel["baseline_comparison"],
+        "evaluated_at": ref_now.isoformat(timespec="seconds"),
+        "tomorrow": tomorrow_entry,
+        "days": days_out,
+        "candidates": sel["candidates"],
+    }
+
+
+# ----------------------------------------------------------------------
+# Thread-safe, fingerprint-invalidated cache (pure JSON metadata only)
+# ----------------------------------------------------------------------
+
+class ForecastCache:
+    """Reuses evaluated forecasts until bills/returns/cancellations/day-closes change."""
+
+    def __init__(self, cache_path: Optional[Path] = None):
+        self._lock = threading.Lock()
+        self._mem: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+        self._cache_path = cache_path
+
+    def get_or_compute(
+        self,
+        op_store: OperationalStore,
+        horizon: int = 7,
+        now: Optional[datetime] = None,
+        lang: str = "en",
+    ) -> Dict[str, Any]:
+        today_key = (now or datetime.now()).date().isoformat()
+        fp = compute_data_fingerprint(op_store)
+        key = f"{today_key}:{horizon}:{lang}"
+        with self._lock:
+            hit = self._mem.get(key)
+            if hit and hit[0] == fp:
+                return {**hit[1], "cache_hit": True}
+            result = forecast_with_selection(op_store, horizon=horizon, now=now, lang=lang)
+            self._mem[key] = (fp, result)
+            if self._cache_path:
+                try:
+                    self._cache_path.parent.mkdir(parents=True, exist_ok=True)
+                    meta = {
+                        "fingerprint": fp,
+                        "key": key,
+                        "selected_model": result.get("selected_model"),
+                        "evaluated_at": result.get("evaluated_at"),
+                        "evaluation": result.get("evaluation"),
+                    }
+                    self._cache_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+            return {**result, "cache_hit": False}
+
+    def invalidate(self) -> None:
+        with self._lock:
+            self._mem.clear()

@@ -1,0 +1,1068 @@
+{
+  "disclaimer": "SYNTHETIC BENCHMARK ONLY \u2014 not real-world validated shop accuracy.",
+  "hardware": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+    "cpu_count": 8,
+    "python_version": "3.10.11"
+  },
+  "models_evaluated": [
+    "last_value",
+    "historical_mean",
+    "ma_7",
+    "seasonal_naive_7",
+    "level_weekday_existing",
+    "wma_7",
+    "ses",
+    "holt_damped",
+    "ridge_lags"
+  ],
+  "scenarios": [
+    {
+      "scenario": "stable_daily",
+      "days": 90,
+      "selected_model": "historical_mean",
+      "selection_reason": "Selected baseline 'historical_mean' (lowest MAE 274.39).",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 274.51,
+        "rmse": 336.71,
+        "wape": 8.04,
+        "bias": 113.63,
+        "mase": 0.758
+      },
+      "baseline_comparison": {
+        "best_baseline": "historical_mean",
+        "best_baseline_mae": 274.39,
+        "best_baseline_wape": 7.76
+      },
+      "interval_coverage_pct": 78.6,
+      "eval_runtime_ms": 22.07
+    },
+    {
+      "scenario": "growing_demand",
+      "days": 90,
+      "selected_model": "holt_damped",
+      "selection_reason": "Selected 'holt_damped' (5.5% lower MAE than best baseline 'ma_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 407.0,
+        "rmse": 456.34,
+        "wape": 10.46,
+        "bias": -83.84,
+        "mase": 1.109
+      },
+      "baseline_comparison": {
+        "best_baseline": "ma_7",
+        "best_baseline_mae": 256.04,
+        "best_baseline_wape": 7.2
+      },
+      "interval_coverage_pct": 57.1,
+      "eval_runtime_ms": 21.77
+    },
+    {
+      "scenario": "declining_demand",
+      "days": 90,
+      "selected_model": "holt_damped",
+      "selection_reason": "Selected 'holt_damped' (6.8% lower MAE than best baseline 'ma_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 227.58,
+        "rmse": 286.43,
+        "wape": 5.88,
+        "bias": 81.51,
+        "mase": 0.619
+      },
+      "baseline_comparison": {
+        "best_baseline": "ma_7",
+        "best_baseline_mae": 264.54,
+        "best_baseline_wape": 6.27
+      },
+      "interval_coverage_pct": 85.7,
+      "eval_runtime_ms": 22.7
+    },
+    {
+      "scenario": "weekend_heavy",
+      "days": 90,
+      "selected_model": "ridge_lags",
+      "selection_reason": "Selected 'ridge_lags' (12.6% lower MAE than best baseline 'seasonal_naive_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 311.74,
+        "rmse": 348.2,
+        "wape": 9.02,
+        "bias": 29.88,
+        "mase": 1.013
+      },
+      "baseline_comparison": {
+        "best_baseline": "seasonal_naive_7",
+        "best_baseline_mae": 308.91,
+        "best_baseline_wape": 8.84
+      },
+      "interval_coverage_pct": 92.9,
+      "eval_runtime_ms": 25.55
+    },
+    {
+      "scenario": "weekly_seasonality",
+      "days": 90,
+      "selected_model": "ridge_lags",
+      "selection_reason": "Selected 'ridge_lags' (20.9% lower MAE than best baseline 'level_weekday_existing').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 235.97,
+        "rmse": 284.15,
+        "wape": 5.5,
+        "bias": 58.07,
+        "mase": 0.846
+      },
+      "baseline_comparison": {
+        "best_baseline": "level_weekday_existing",
+        "best_baseline_mae": 313.87,
+        "best_baseline_wape": 7.2
+      },
+      "interval_coverage_pct": 92.9,
+      "eval_runtime_ms": 26.18
+    },
+    {
+      "scenario": "intermittent_demand",
+      "days": 90,
+      "selected_model": "wma_7",
+      "selection_reason": "Selected 'wma_7' (4.8% lower MAE than best baseline 'ma_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 946.47,
+        "rmse": 1137.5,
+        "wape": 87.7,
+        "bias": 232.91,
+        "mase": 0.733
+      },
+      "baseline_comparison": {
+        "best_baseline": "ma_7",
+        "best_baseline_mae": 1141.89,
+        "best_baseline_wape": 99.54
+      },
+      "interval_coverage_pct": 57.1,
+      "eval_runtime_ms": 20.83
+    },
+    {
+      "scenario": "sudden_spike",
+      "days": 90,
+      "selected_model": "holt_damped",
+      "selection_reason": "Selected 'holt_damped' (5.1% lower MAE than best baseline 'last_value').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 237.15,
+        "rmse": 299.79,
+        "wape": 7.34,
+        "bias": -84.2,
+        "mase": 0.272
+      },
+      "baseline_comparison": {
+        "best_baseline": "last_value",
+        "best_baseline_mae": 793.28,
+        "best_baseline_wape": 21.26
+      },
+      "interval_coverage_pct": 78.6,
+      "eval_runtime_ms": 21.19
+    },
+    {
+      "scenario": "temporary_closure",
+      "days": 90,
+      "selected_model": "holt_damped",
+      "selection_reason": "Selected 'holt_damped' (6.7% lower MAE than best baseline 'last_value').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 277.11,
+        "rmse": 339.27,
+        "wape": 8.28,
+        "bias": 241.7,
+        "mase": 0.294
+      },
+      "baseline_comparison": {
+        "best_baseline": "last_value",
+        "best_baseline_mae": 594.16,
+        "best_baseline_wape": 19.46
+      },
+      "interval_coverage_pct": 92.9,
+      "eval_runtime_ms": 22.43
+    },
+    {
+      "scenario": "stockout_period",
+      "days": 90,
+      "selected_model": "ma_7",
+      "selection_reason": "Selected baseline 'ma_7' (lowest MAE 267.04).",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 354.43,
+        "rmse": 398.61,
+        "wape": 9.78,
+        "bias": -188.22,
+        "mase": 0.468
+      },
+      "baseline_comparison": {
+        "best_baseline": "ma_7",
+        "best_baseline_mae": 267.04,
+        "best_baseline_wape": 7.48
+      },
+      "interval_coverage_pct": 85.7,
+      "eval_runtime_ms": 21.38
+    },
+    {
+      "scenario": "new_shop_short",
+      "days": 14,
+      "selected_model": "level_weekday_existing",
+      "selection_reason": "Insufficient history for rolling-origin backtest; using established weekday\u00d7level fallback.",
+      "evaluation": null,
+      "baseline_comparison": null,
+      "interval_coverage_pct": null,
+      "eval_runtime_ms": 0.02
+    },
+    {
+      "scenario": "high_returns",
+      "days": 90,
+      "selected_model": "holt_damped",
+      "selection_reason": "Selected 'holt_damped' (3.4% lower MAE than best baseline 'ma_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 482.5,
+        "rmse": 564.51,
+        "wape": 13.51,
+        "bias": -262.18,
+        "mase": 0.721
+      },
+      "baseline_comparison": {
+        "best_baseline": "ma_7",
+        "best_baseline_mae": 352.77,
+        "best_baseline_wape": 10.34
+      },
+      "interval_coverage_pct": 64.3,
+      "eval_runtime_ms": 21.55
+    },
+    {
+      "scenario": "seasonal_180_365",
+      "days": 365,
+      "selected_model": "ridge_lags",
+      "selection_reason": "Selected 'ridge_lags' (9.3% lower MAE than best baseline 'seasonal_naive_7').",
+      "evaluation": {
+        "evaluation_set": "held_out",
+        "n_obs": 14,
+        "n_windows": 1,
+        "mae": 397.77,
+        "rmse": 473.88,
+        "wape": 9.29,
+        "bias": -218.7,
+        "mase": 1.184
+      },
+      "baseline_comparison": {
+        "best_baseline": "seasonal_naive_7",
+        "best_baseline_mae": 315.35,
+        "best_baseline_wape": 8.82
+      },
+      "interval_coverage_pct": 57.1,
+      "eval_runtime_ms": 240.25
+    }
+  ],
+  "detailed_tables": {
+    "stable_daily": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 307.13,
+        "rmse": 362.74,
+        "wape": 8.68,
+        "bias": -4.96,
+        "mase": 0.82,
+        "runtime_ms": 0.06
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 274.39,
+        "rmse": 326.39,
+        "wape": 7.76,
+        "bias": -4.72,
+        "mase": 0.733,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 277.43,
+        "rmse": 345.4,
+        "wape": 7.84,
+        "bias": -3.25,
+        "mase": 0.741,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 351.72,
+        "rmse": 443.61,
+        "wape": 9.94,
+        "bias": 2.41,
+        "mase": 0.939,
+        "runtime_ms": 0.07
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 282.84,
+        "rmse": 333.22,
+        "wape": 8.0,
+        "bias": -3.82,
+        "mase": 0.755,
+        "runtime_ms": 1.12
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 276.22,
+        "rmse": 335.92,
+        "wape": 7.81,
+        "bias": 44.86,
+        "mase": 0.737,
+        "runtime_ms": 0.09
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 274.88,
+        "rmse": 331.75,
+        "wape": 7.77,
+        "bias": 32.45,
+        "mase": 0.734,
+        "runtime_ms": 0.4
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 283.29,
+        "rmse": 339.54,
+        "wape": 8.01,
+        "bias": 53.87,
+        "mase": 0.756,
+        "runtime_ms": 1.79
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 281.32,
+        "rmse": 343.65,
+        "wape": 7.95,
+        "bias": -76.27,
+        "mase": 0.751,
+        "runtime_ms": 17.59
+      }
+    ],
+    "growing_demand": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 338.27,
+        "rmse": 418.75,
+        "wape": 9.51,
+        "bias": -51.64,
+        "mase": 0.873,
+        "runtime_ms": 0.04
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 571.1,
+        "rmse": 635.72,
+        "wape": 16.05,
+        "bias": -562.93,
+        "mase": 1.474,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 256.04,
+        "rmse": 336.92,
+        "wape": 7.2,
+        "bias": -133.01,
+        "mase": 0.661,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 350.6,
+        "rmse": 430.54,
+        "wape": 9.86,
+        "bias": -139.91,
+        "mase": 0.905,
+        "runtime_ms": 0.07
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 348.99,
+        "rmse": 419.27,
+        "wape": 9.81,
+        "bias": -306.06,
+        "mase": 0.901,
+        "runtime_ms": 0.94
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 245.93,
+        "rmse": 319.65,
+        "wape": 6.91,
+        "bias": -58.33,
+        "mase": 0.635,
+        "runtime_ms": 0.09
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 276.64,
+        "rmse": 343.1,
+        "wape": 7.78,
+        "bias": -20.63,
+        "mase": 0.714,
+        "runtime_ms": 0.39
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 241.99,
+        "rmse": 319.29,
+        "wape": 6.8,
+        "bias": -80.63,
+        "mase": 0.625,
+        "runtime_ms": 1.76
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 255.35,
+        "rmse": 327.98,
+        "wape": 7.18,
+        "bias": -100.96,
+        "mase": 0.659,
+        "runtime_ms": 17.17
+      }
+    ],
+    "weekly_seasonality": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 855.03,
+        "rmse": 1083.2,
+        "wape": 19.61,
+        "bias": -497.01,
+        "mase": 3.87,
+        "runtime_ms": 0.05
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 751.75,
+        "rmse": 897.53,
+        "wape": 17.24,
+        "bias": -54.2,
+        "mase": 3.403,
+        "runtime_ms": 0.07
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 762.3,
+        "rmse": 904.33,
+        "wape": 17.49,
+        "bias": -46.81,
+        "mase": 3.451,
+        "runtime_ms": 0.07
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 326.53,
+        "rmse": 385.19,
+        "wape": 7.49,
+        "bias": -13.78,
+        "mase": 1.478,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 313.87,
+        "rmse": 391.11,
+        "wape": 7.2,
+        "bias": -53.42,
+        "mase": 1.421,
+        "runtime_ms": 0.98
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 750.52,
+        "rmse": 934.17,
+        "wape": 17.22,
+        "bias": -213.95,
+        "mase": 3.397,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 742.27,
+        "rmse": 915.54,
+        "wape": 17.03,
+        "bias": -162.19,
+        "mase": 3.36,
+        "runtime_ms": 0.46
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 742.41,
+        "rmse": 932.7,
+        "wape": 17.03,
+        "bias": -231.75,
+        "mase": 3.361,
+        "runtime_ms": 1.88
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 248.3,
+        "rmse": 314.46,
+        "wape": 5.7,
+        "bias": 0.74,
+        "mase": 1.124,
+        "runtime_ms": 17.62
+      }
+    ],
+    "intermittent_demand": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1177.92,
+        "rmse": 1774.68,
+        "wape": 102.68,
+        "bias": -1054.8,
+        "mase": 1.08,
+        "runtime_ms": 0.04
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1181.11,
+        "rmse": 1445.0,
+        "wape": 102.96,
+        "bias": -387.49,
+        "mase": 1.083,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1141.89,
+        "rmse": 1419.11,
+        "wape": 99.54,
+        "bias": -198.48,
+        "mase": 1.047,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1454.23,
+        "rmse": 1977.9,
+        "wape": 126.77,
+        "bias": -166.49,
+        "mase": 1.333,
+        "runtime_ms": 0.06
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1197.99,
+        "rmse": 1500.33,
+        "wape": 104.43,
+        "bias": -404.47,
+        "mase": 1.098,
+        "runtime_ms": 0.89
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1086.59,
+        "rmse": 1434.2,
+        "wape": 94.72,
+        "bias": -310.38,
+        "mase": 0.996,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1130.32,
+        "rmse": 1426.0,
+        "wape": 98.53,
+        "bias": -346.55,
+        "mase": 1.036,
+        "runtime_ms": 0.38
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1090.66,
+        "rmse": 1439.33,
+        "wape": 95.08,
+        "bias": -321.14,
+        "mase": 1.0,
+        "runtime_ms": 1.89
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1243.25,
+        "rmse": 1538.53,
+        "wape": 108.38,
+        "bias": -515.24,
+        "mase": 1.139,
+        "runtime_ms": 16.65
+      }
+    ],
+    "seasonal_180_365": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 785.82,
+        "rmse": 908.47,
+        "wape": 21.97,
+        "bias": 550.24,
+        "mase": 2.298,
+        "runtime_ms": 0.11
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 1074.56,
+        "rmse": 1219.97,
+        "wape": 30.05,
+        "bias": 943.62,
+        "mase": 3.142,
+        "runtime_ms": 0.16
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 580.63,
+        "rmse": 706.1,
+        "wape": 16.24,
+        "bias": -57.25,
+        "mase": 1.698,
+        "runtime_ms": 0.15
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 315.35,
+        "rmse": 402.62,
+        "wape": 8.82,
+        "bias": -75.2,
+        "mase": 0.922,
+        "runtime_ms": 0.13
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 318.33,
+        "rmse": 390.66,
+        "wape": 8.9,
+        "bias": -135.93,
+        "mase": 0.931,
+        "runtime_ms": 2.96
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 643.36,
+        "rmse": 739.89,
+        "wape": 17.99,
+        "bias": 209.4,
+        "mase": 1.881,
+        "runtime_ms": 0.16
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 598.27,
+        "rmse": 702.17,
+        "wape": 16.73,
+        "bias": 83.89,
+        "mase": 1.749,
+        "runtime_ms": 3.81
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 625.19,
+        "rmse": 719.45,
+        "wape": 17.48,
+        "bias": 193.31,
+        "mase": 1.828,
+        "runtime_ms": 15.22
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 12,
+        "n_obs": 78,
+        "mae": 285.96,
+        "rmse": 353.22,
+        "wape": 8.0,
+        "bias": -147.92,
+        "mase": 0.836,
+        "runtime_ms": 196.96
+      }
+    ]
+  },
+  "horizon_scaling": [
+    {
+      "history_days": 7,
+      "selected_model": "level_weekday_existing",
+      "eval_mae": null,
+      "eval_wape": null,
+      "runtime_ms": 0.05
+    },
+    {
+      "history_days": 14,
+      "selected_model": "level_weekday_existing",
+      "eval_mae": null,
+      "eval_wape": null,
+      "runtime_ms": 0.03
+    },
+    {
+      "history_days": 30,
+      "selected_model": "seasonal_naive_7",
+      "eval_mae": 359.86,
+      "eval_wape": 7.82,
+      "runtime_ms": 2.89
+    },
+    {
+      "history_days": 90,
+      "selected_model": "ridge_lags",
+      "eval_mae": 304.57,
+      "eval_wape": 5.64,
+      "runtime_ms": 27.55
+    },
+    {
+      "history_days": 180,
+      "selected_model": "level_weekday_existing",
+      "eval_mae": 305.0,
+      "eval_wape": 6.67,
+      "runtime_ms": 86.87
+    },
+    {
+      "history_days": 365,
+      "selected_model": "ridge_lags",
+      "eval_mae": 373.93,
+      "eval_wape": 8.68,
+      "runtime_ms": 237.48
+    }
+  ],
+  "demo_shop_performance": {
+    "seed_90d_ms": 2589.1,
+    "bills_count": 953,
+    "products_count": 72,
+    "daily_sales_prep_ms": 2.24,
+    "daily_series_len": 89,
+    "forecast_cold_eval_ms": 22.52,
+    "forecast_warm_cache_ms": 0.27,
+    "cache_hit_on_second_call": true,
+    "product_demand_72_items_ms": 18.74,
+    "demo_selected_model": "ma_7",
+    "demo_evaluation": {
+      "evaluation_set": "held_out",
+      "n_obs": 14,
+      "n_windows": 1,
+      "mae": 989.47,
+      "rmse": 1321.32,
+      "wape": 24.46,
+      "bias": -609.43,
+      "mase": 0.623
+    },
+    "demo_interval_coverage_pct": 78.6,
+    "demo_candidates": [
+      {
+        "model": "last_value",
+        "display_name": "Last day value (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1380.87,
+        "rmse": 1659.06,
+        "wape": 37.77,
+        "bias": -614.71,
+        "mase": 0.612,
+        "runtime_ms": 0.06
+      },
+      {
+        "model": "historical_mean",
+        "display_name": "Historical average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 900.71,
+        "rmse": 1100.72,
+        "wape": 24.63,
+        "bias": 588.14,
+        "mase": 0.399,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "ma_7",
+        "display_name": "7-day moving average (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 808.87,
+        "rmse": 986.46,
+        "wape": 22.12,
+        "bias": 65.7,
+        "mase": 0.359,
+        "runtime_ms": 0.08
+      },
+      {
+        "model": "seasonal_naive_7",
+        "display_name": "Same weekday last week (baseline)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1060.21,
+        "rmse": 1315.9,
+        "wape": 29.0,
+        "bias": 113.21,
+        "mase": 0.47,
+        "runtime_ms": 0.07
+      },
+      {
+        "model": "level_weekday_existing",
+        "display_name": "Weighted weekday \u00d7 level (v1)",
+        "is_baseline": true,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 872.97,
+        "rmse": 1043.63,
+        "wape": 23.88,
+        "bias": 328.47,
+        "mase": 0.387,
+        "runtime_ms": 0.98
+      },
+      {
+        "model": "wma_7",
+        "display_name": "Weighted 7-day average",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 811.93,
+        "rmse": 1012.05,
+        "wape": 22.21,
+        "bias": -119.15,
+        "mase": 0.36,
+        "runtime_ms": 0.09
+      },
+      {
+        "model": "ses",
+        "display_name": "Simple exponential smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 796.32,
+        "rmse": 986.33,
+        "wape": 21.78,
+        "bias": -105.5,
+        "mase": 0.353,
+        "runtime_ms": 0.39
+      },
+      {
+        "model": "holt_damped",
+        "display_name": "Holt damped trend smoothing",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 1123.89,
+        "rmse": 1397.08,
+        "wape": 30.74,
+        "bias": -465.48,
+        "mase": 0.498,
+        "runtime_ms": 1.75
+      },
+      {
+        "model": "ridge_lags",
+        "display_name": "Ridge lag regression",
+        "is_baseline": false,
+        "n_windows": 6,
+        "n_obs": 38,
+        "mae": 954.25,
+        "rmse": 1169.92,
+        "wape": 26.1,
+        "bias": 306.99,
+        "mase": 0.423,
+        "runtime_ms": 16.71
+      }
+    ]
+  }
+}
