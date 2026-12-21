@@ -14,7 +14,7 @@ import { VirtualCursor } from './components/SkydiveOverlay/VirtualCursor';
 import { useAiConfig, useApi, useAsistent, useHealth, usePrivacy } from './hooks/useApi';
 import { useObsidianSync } from './hooks/useObsidianSync';
 import { useOverlay } from './hooks/useOverlay';
-import type { UILanguage } from './i18n/strings';
+import { htmlLangFor, isUiLanguage, parseSavedUiLang, UI_LANG_STORAGE_KEY, UI_LANGUAGES, type UILanguage } from './i18n/strings';
 import { homeOfControl } from './registry/actionRegistry';
 import { HomeScreen } from './screens/home/HomeScreen';
 import { Notice, pick } from './ui/kit';
@@ -33,10 +33,12 @@ const SCREEN_READY_MS = 40;
 const isMode = (value: unknown): value is CopilotMode => value === 'guide' || value === 'approve' || value === 'handsfree';
 
 /** A choice that survives a restart. Without storage it simply lasts until the window closes. */
-function useSaved<T extends string>(key: string, options: readonly T[]) {
+function useSaved<T extends string>(key: string, options: readonly T[], parse?: (raw: string | null) => T | null) {
   const [saved] = useState(() => {
     try {
-      const found = window.localStorage.getItem(key) as T;
+      const raw = window.localStorage.getItem(key);
+      if (parse) return parse(raw);
+      const found = raw as T;
       return options.includes(found) ? found : null;
     } catch {
       return null;
@@ -74,13 +76,26 @@ function OverlayLayer({ overlay, uiLang }: { uiLang: UILanguage; overlay: Return
 
 /** The transparent window the desktop shell draws over other programs. */
 function OverlayWindow() {
-  const [uiLang] = useSaved<UILanguage>('dukaan_sarthi_lang', ['hinglish', 'hi']);
+  const [uiLang, setUiLang] = useSaved<UILanguage>(UI_LANG_STORAGE_KEY, UI_LANGUAGES, parseSavedUiLang);
   const overlay = useOverlay();
   useOverlayEvents(overlay);
   useEffect(() => {
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
   }, []);
+  useEffect(() => {
+    document.documentElement.lang = htmlLangFor(uiLang);
+  }, [uiLang]);
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === UI_LANG_STORAGE_KEY) {
+        const parsed = parseSavedUiLang(ev.newValue);
+        if (parsed) setUiLang(parsed);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [setUiLang]);
   return <OverlayLayer uiLang={uiLang} overlay={overlay} />;
 }
 
@@ -103,7 +118,7 @@ function Shop() {
   const [online, setOnline] = useState<boolean | null>(null);
   const [role, setRole] = useState<'owner' | 'staff'>('owner');
   const obsidian = useObsidianSync(online === true && role === 'owner');
-  const [uiLang, setUiLang] = useSaved<UILanguage>('dukaan_sarthi_lang', ['hinglish', 'hi']);
+  const [uiLang, setUiLang] = useSaved<UILanguage>(UI_LANG_STORAGE_KEY, UI_LANGUAGES, parseSavedUiLang);
   const [theme, setTheme] = useSaved('dukaan_sarthi_theme', ['light', 'dark']);
   const [textSize, setTextSize] = useSaved('dukaan_sarthi_text', ['normal', 'large']);
   const [mode, setMode, modeChosen] = useSaved<CopilotMode>(MODE_STORAGE_KEY, ['guide', 'approve', 'handsfree']);
@@ -194,7 +209,7 @@ function Shop() {
     document.documentElement.style.fontSize = textSize === 'large' ? '115%' : '';
   }, [textSize]);
   useEffect(() => {
-    document.documentElement.lang = uiLang === 'hi' ? 'hi' : 'hi-Latn';
+    document.documentElement.lang = htmlLangFor(uiLang);
   }, [uiLang]);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -307,7 +322,7 @@ function Shop() {
     const off = [
       on('sarthi:set-mode', ({ mode: next }) => isMode(next) && void changeMode(next)),
       on('sarthi:set-role', ({ role: next }) => (next === 'owner' || next === 'staff') && void changeRole(next)),
-      on('sarthi:set-lang', ({ lang }) => (lang === 'hi' || lang === 'hinglish') && setUiLang(lang)),
+      on('sarthi:set-lang', ({ lang }) => isUiLanguage(lang) && setUiLang(lang)),
     ];
     return () => off.forEach((stop) => stop());
   });

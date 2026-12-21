@@ -1,6 +1,49 @@
-/** Text shared by several screens. Everything else sits next to its screen and uses `pick` from ui/kit. */
+/** Shared localization helpers and multi-screen text. Screen-specific text uses `pick(uiLang, hinglish, hi, en)`. */
 
-export type UILanguage = 'hinglish' | 'hi';
+export const UI_LANGUAGES = ['hinglish', 'hi', 'en'] as const;
+export type UILanguage = (typeof UI_LANGUAGES)[number];
+
+export const UI_LANG_STORAGE_KEY = 'dukaan_sarthi_lang';
+
+export function isUiLanguage(value: unknown): value is UILanguage {
+  return value === 'hinglish' || value === 'hi' || value === 'en';
+}
+
+/**
+ * Normalize saved or legacy language identifiers ('english' -> 'en', 'hindi' -> 'hi').
+ * Invalid or missing values fall back safely to 'hinglish' to preserve existing behavior.
+ */
+export function normalizeUiLang(value: unknown): UILanguage {
+  if (typeof value !== 'string') return 'hinglish';
+  const cleaned = value.trim().toLowerCase();
+  if (cleaned === 'en' || cleaned === 'english') return 'en';
+  if (cleaned === 'hi' || cleaned === 'hindi') return 'hi';
+  return 'hinglish';
+}
+
+/** Returns a valid UILanguage if recognized (including legacy aliases), or null otherwise. */
+export function parseSavedUiLang(value: unknown): UILanguage | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim().toLowerCase();
+  if (cleaned === 'en' || cleaned === 'english') return 'en';
+  if (cleaned === 'hi' || cleaned === 'hindi') return 'hi';
+  if (cleaned === 'hinglish') return 'hinglish';
+  return null;
+}
+
+/** HTML lang attribute value for document.documentElement.lang. */
+export function htmlLangFor(lang: UILanguage): string {
+  return lang === 'hi' ? 'hi' : lang === 'en' ? 'en' : 'hi-Latn';
+}
+
+/** Intl locale tag. Always Indian numbering/formatting conventions. */
+export function localeFor(lang: UILanguage): string {
+  return lang === 'hi' ? 'hi-IN' : 'en-IN';
+}
+
+/** Pick one UI language at a time. Never show two languages together. */
+export const pick = (lang: UILanguage, hinglish: string, hi: string, en?: string): string =>
+  lang === 'hi' ? hi : lang === 'en' ? (en ?? hinglish) : hinglish;
 
 interface UIMessages {
   tourSteps: { title: string; body: string }[];
@@ -26,13 +69,23 @@ export const UI_STRINGS: Record<UILanguage, UIMessages> = {
     ],
     friendlyServerError: 'काम पूरा नहीं हो पाया। दोबारा कोशिश करें।',
   },
+  en: {
+    tourSteps: [
+      { title: 'Add inventory', body: 'Add your items, prices, and stock on the Inventory screen. Stock updates automatically when you bill.' },
+      { title: 'Create a bill', body: 'Pick items on the Bill screen and save. Credit bills are recorded in Customer Credit automatically.' },
+      { title: 'Track dues and drawer', body: 'See who owes what and today’s cash in the drawer on the Customer Credit screen.' },
+      { title: 'Understand reports', body: 'Reports show what sold best, busiest hours, and expected sales ahead.' },
+    ],
+    friendlyServerError: 'Could not complete that action. Please try again.',
+  },
 };
 
 export function sanitizeUiError(raw: unknown, lang: UILanguage = 'hinglish'): string {
+  const safeLang = isUiLanguage(lang) ? lang : 'hinglish';
   const msg = raw instanceof Error ? raw.message : String(raw || '');
   // Never expose raw Python Traceback or internal Windows stack paths to shopkeeper
   if (/traceback|file "|line \d+|stack|syntaxerror|sqlite3\.|duckdb\./i.test(msg)) {
-    return UI_STRINGS[lang].friendlyServerError;
+    return UI_STRINGS[safeLang].friendlyServerError;
   }
-  return msg.slice(0, 180) || UI_STRINGS[lang].friendlyServerError;
+  return msg.slice(0, 180) || UI_STRINGS[safeLang].friendlyServerError;
 }

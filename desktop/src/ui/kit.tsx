@@ -1,10 +1,9 @@
 // Shared building blocks for every v2 screen. Plain solid surfaces, 16px text, large targets, one language at a time.
 // No glass, blur, gradients or hover movement: they cost frames on weak PCs.
 import React, { useId } from 'react';
-import type { UILanguage } from '../i18n/strings';
+import { pick } from '../i18n/strings';
 
-/** Pick one language. Never show both. */
-export const pick = (lang: UILanguage, hinglish: string, hi: string): string => (lang === 'hi' ? hi : hinglish);
+export { pick };
 
 /** ₹1,23,456 or ₹1,23,456.50. Unknown values show a dash, never a made-up zero. */
 export function rupees(value: number | null | undefined): string {

@@ -3,13 +3,15 @@ import type { DayTotal, Hisaab, HourTotal, NamedTotal, ProductTotal } from '../.
 import type { UILanguage } from '../../i18n/strings';
 import { pick, rupees } from '../../ui/kit';
 
-const WEEKDAYS = {
+const WEEKDAYS: Record<UILanguage, string[]> = {
   hinglish: ['Somvaar', 'Mangalvaar', 'Budhvaar', 'Guruvaar', 'Shukravaar', 'Shanivaar', 'Ravivaar'],
   hi: ['सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार', 'रविवार'],
+  en: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
 };
-const WEEKDAYS_SHORT = {
+const WEEKDAYS_SHORT: Record<UILanguage, string[]> = {
   hinglish: ['Som', 'Mangal', 'Budh', 'Guru', 'Shukr', 'Shani', 'Ravi'],
   hi: ['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि', 'रवि'],
+  en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 };
 /** Below this many bills, "the busiest hour" is luck. */
 const ENOUGH_BILLS = 10;
