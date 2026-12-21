@@ -498,8 +498,12 @@ class AssistantCommandService(DraftingMixin):
         base = {"request_id": req_id, "operation_id": op_id, "input_source": src, "language": lk, "context_version": ctx_ver}
         who = (session_id, safe_role, safe_shop)
 
-        # 2. Pending clarification resolution (ordinals: first / second / last / pehla / doosra)
+        # 2. Pending clarification resolution (amount correction before choice, then ordinals / name)
         asked = self.context.get_clarification(session_id, safe_role, shop_id=safe_shop)
+        if asked is not None:
+            amt_corr = self._try_clarification_amount_correction(base, who, asked, raw_input)
+            if amt_corr is not None:
+                return amt_corr
         chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
         if chosen_clar is not None:
             resolved_tool = chosen_clar.payload.get("tool_name")

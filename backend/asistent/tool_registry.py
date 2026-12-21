@@ -535,6 +535,14 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
     if res.get("low_confidence"):
         based += _t(lang, " That is little history, so treat this as a rough guess.", " इतने कम दिनों पर यह मोटा अंदाज़ा ही है।",
                     " Itne kam din par yeh mota andaza hi hai.")
+    undated = int(res.get("undated_cancellations") or 0)
+    if undated > 0:
+        based += _t(
+            lang,
+            f" {undated} older cancelled {'bill' if undated == 1 else 'bills'} without a cancellation date {'was' if undated == 1 else 'were'} left out.",
+            f" बिना रद्द तारीख वाले {undated} पुराने रद्द बिल छोड़ दिए गए हैं।",
+            f" Bina cancel tareekh wale {undated} purane cancel bill chhod diye gaye hain.",
+        )
     if horizon == 1 and res.get("tomorrow"):
         tmr = res["tomorrow"]
         rng = ""
@@ -570,11 +578,25 @@ def _handle_forecast_evaluation(ctx: Any, args: Dict[str, Any], role: str, lang:
         return {"data": res, "summary": str(res.get("selection_reason") or localized_error(ErrorCode.INSUFFICIENT_HISTORY, lang))}
     wape = f"{ev['wape']:.1f}%" if ev.get("wape") is not None else "N/A"
     mae = _inr(ev.get("mae"))
+    undated = int(res.get("undated_cancellations") or 0)
+    refund_note = _t(
+        lang,
+        " Reports adjust the original sale day for later returns; forecasts subtract returns on the refund day, so the two views can differ for a past day.",
+        " रिपोर्ट में बाद की वापसी असली बिक्री वाले दिन से घटती है, जबकि अनुमान में वापसी वाले दिन घटती है—इसलिए किसी पिछले दिन के दोनों आँकड़े अलग दिख सकते हैं।",
+        " Report mein baad ki wapsi asli bikri wale din se ghatti hai, jabki andaze mein wapsi wale din ghatti hai—isliye kisi pichhle din ke dono aankde alag dikh sakte hain.",
+    )
+    if undated > 0:
+        refund_note += _t(
+            lang,
+            f" {undated} older cancelled {'bill' if undated == 1 else 'bills'} without a cancellation date {'was' if undated == 1 else 'were'} excluded.",
+            f" बिना रद्द तारीख वाले {undated} पुराने रद्द बिल छोड़े गए।",
+            f" Bina cancel tareekh wale {undated} purane cancel bill chhode gaye.",
+        )
     msg = _t(
         lang,
-        f"Checked on the last {ev['n_obs']} days, the forecast was off by about {mae} a day on average ({wape} of sales). Method: {res['display_name']}.",
-        f"पिछले {ev['n_obs']} दिनों पर जाँचा: अनुमान रोज़ औसतन लगभग {mae} ऊपर-नीचे रहा (बिक्री का {wape})। तरीका: {res['display_name']}।",
-        f"Pichhle {ev['n_obs']} din par jaancha: andaza roz average lagbhag {mae} upar-neeche raha (bikri ka {wape}). Tareeka: {res['display_name']}.",
+        f"Checked on the last {ev['n_obs']} days, the forecast was off by about {mae} a day on average ({wape} of sales). Method: {res['display_name']}.{refund_note}",
+        f"पिछले {ev['n_obs']} दिनों पर जाँचा: अनुमान रोज़ औसतन लगभग {mae} ऊपर-नीचे रहा (बिक्री का {wape})। तरीका: {res['display_name']}।{refund_note}",
+        f"Pichhle {ev['n_obs']} din par jaancha: andaza roz average lagbhag {mae} upar-neeche raha (bikri ka {wape}). Tareeka: {res['display_name']}.{refund_note}",
     )
     return {"data": res, "summary": msg}
 

@@ -475,6 +475,24 @@ function ForecastNote({
           </span>
         </p>
       )}
+      <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="refund-date-note">
+        {pick(
+          uiLang,
+          'Note: Upar ka hisaab baad ki wapsi asli bikri wale din se ghatata hai; bikri ka andaza wapsi ko wapsi wale din ghatata hai, isliye kisi pichhle din ke dono number alag ho sakte hain.',
+          'नोट: ऊपर का हिसाब बाद की वापसी असली बिक्री वाले दिन से घटाता है; बिक्री का अंदाज़ा वापसी को वापसी वाले दिन घटाता है, इसलिए किसी पिछले दिन के दोनों नंबर अलग हो सकते हैं।',
+          'Note: Reports adjust the original sale date for later refunds, while forecasts subtract refunds on the actual refund date—so the two views can differ for a past day.'
+        )}
+      </p>
+      {(forecast.undated_cancellations ?? 0) > 0 && (
+        <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="undated-cancellations-note">
+          {pick(
+            uiLang,
+            `Purane ${forecast.undated_cancellations} cancel bill mein cancel tareekh nahi thi, isliye unhein andaze ke itihas se chhoda gaya hai.`,
+            `पुराने ${forecast.undated_cancellations} रद्द बिलों में रद्द तारीख़ दर्ज नहीं थी, इसलिए उन्हें अंदाज़े के इतिहास से छोड़ा गया है।`,
+            `${plural(forecast.undated_cancellations ?? 0, 'older cancelled bill')} without a recorded cancellation date ${(forecast.undated_cancellations ?? 0) === 1 ? 'was' : 'were'} excluded from forecast history.`
+          )}
+        </p>
+      )}
     </div>
   );
 }

@@ -74,6 +74,7 @@ def create_today_router(services: Callable[[], Any], current_role: Callable[[Req
             "success": True,
             "enough_data": enough,
             "basis_days": basis_days,
+            "undated_cancellations": int(res.get("undated_cancellations") or 0),
             "low_confidence": low_conf,
             "history": history,
             "today_date": res.get("today_date"),

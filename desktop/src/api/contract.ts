@@ -366,6 +366,7 @@ export interface SalesForecast {
   enough_data: boolean;
   message: string; // one plain sentence: what to expect, or how many more days are needed
   basis_days: number;
+  undated_cancellations?: number;
   low_confidence: boolean;
   history: DayTotal[];
   days: ForecastDay[]; // empty when enough_data is false

@@ -6,8 +6,10 @@ Nothing in this file saves. A draft goes to the open form, and only a click or E
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from asistent import phrasing
 from asistent.contracts import (
     AssistantCommand,
     ClarificationCandidate,
@@ -20,7 +22,8 @@ from asistent.contracts import (
 )
 from asistent.entity_resolution import customer_candidates, product_candidates, resolve_party
 from bi_engine.bill_draft import fill_line, match_products
-from bi_engine.intent_router import route_utterance
+from bi_engine.hinglish_lexicon import normalize_devanagari_text
+from bi_engine.intent_router import normalize_indian_numbers_and_units, route_utterance
 
 Base = Dict[str, Any]  # request_id, operation_id, input_source, language, context_version
 Who = Tuple[str, str, str]  # session, role, shop
@@ -55,6 +58,150 @@ class DraftingMixin:
         cmd = self._ask_what(base, asked.prompt, "clarify_again")
         cmd.clarification_options = asked.candidates
         return cmd
+
+    def _try_clarification_amount_correction(
+        self, base: Base, who: Who, asked: Any, raw_input: str,
+    ) -> Optional[AssistantCommand]:
+        """Handle amount corrections while a khata customer/entry clarification is open.
+
+        Returns an AssistantCommand when the reply looks like a revised (or invalid/ambiguous)
+        amount correction, or None when it should be treated as an ordinal pick, candidate name,
+        cancellation, or new topic.
+        """
+        if not asked or (asked.resume or {}).get("kind") != "khata" or not asked.candidates:
+            return None
+        s_raw = str(raw_input or "").strip()
+        if not s_raw:
+            return None
+        # Convert Devanagari words & digits, normalize Indian word-numbers & commas
+        s_norm = normalize_devanagari_text(s_raw)
+        s_norm = re.sub(r"(?<=\d),(?=\d{2,3}(?!\d))", "", s_norm)
+        s_num = normalize_indian_numbers_and_units(s_norm).lower().replace("’", "'").strip()
+
+        # Never swallow cancellations, navigation, questions, or new business queries
+        if re.search(
+            r"\b(?:open|show|go\s+to|billing|inventory|maal|reports|hisaab|settings|dashboard|home|"
+            r"sales|bikri|profit|stock|top|forecast|predict|how|what|why|who|when|where|"
+            r"kitna|kitni|kaun|kya|stop|cancel|abort|ruk\w*|rehne|chhod\w*|chodo|leave|never\s*mind|forget)\b",
+            s_num,
+        ):
+            return None
+
+        # Never hijack plain ordinal/number-prefix choices like "1", "2", "no 2", "no. 2", "option 2", "pehli wali"
+        if re.fullmatch(r"(?:option|number|no\.?)\s+\d{1,2}", s_num):
+            return None
+        if re.fullmatch(r"\d{1,2}", s_num) and 1 <= int(s_num) <= len(asked.candidates):
+            return None
+
+        has_dev_neg = bool(re.search(r"(?:नहीं|नही|ना|गलत)", s_raw))
+        has_comma_no = bool(re.match(r"^\s*(?:no|nope|nahi|nahin|sorry|actually|oops)\s*[,:]", s_norm, re.I))
+        has_currency = bool(re.search(r"(?:₹|\brs\.?\b|\binr\b|\brupees?\b|\brupaye?\b|\brupay\b|रुपये|रुपए|रुपया)", s_raw + " " + s_num, re.I))
+        has_verb = bool(re.search(r"\b(?:actually|make\s+it|it\s+was|it\s+is|it'?s|should\s+be|change\s+(?:the\s+)?amount|amount|rakam|likho|likh\s+do|kar\s+do|karo|wrong\s+amount|galat\s+rakam|different\s+amount)\b", s_num))
+        has_neg_cue = bool(re.match(r"^\s*(?:no|nope|nahi|nahin|arre|are|oops|sorry|galat|wrong|balki|matlab)\b", s_num))
+        corr = phrasing.correction(s_num)
+        nums = re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", s_num)
+
+        # Bare number larger than candidate count (e.g. "350" or "350.50") counts as an amount revision
+        bare_large_num = bool(re.fullmatch(r"-?\d+(?:\.\d+)?", s_num)) and (
+            len(nums) == 1 and (float(nums[0]) <= 0 or float(nums[0]) > len(asked.candidates) or "." in nums[0])
+        )
+
+        # If it matches candidate name words (e.g. "Meena Gupta", "Sharma"), let normal resolution run.
+        if not (has_dev_neg or has_comma_no or has_currency or has_verb or corr or bare_large_num):
+            return None
+        # Avoid catching e.g. "no, Meena Sharma" or "nahi, dusri wali" as a bad amount
+        if not nums and not phrasing.amount_problem(s_raw) and not re.search(
+            r"\b(?:three|four|five|six|seven|eight|nine|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|maybe|or|ya|wrong\s+amount|galat\s+rakam|different\s+amount|pata\s+nahi)\b",
+            s_num,
+        ):
+            return None
+        # Also ignore "no, second" / "nahi, pehli wali" when a candidate ordinal word is present with no digits
+        if not nums and re.search(r"\b(?:first|second|third|fourth|last|pehla|pehli|doosra|doosri|dusra|dusri|teesra|teesri|aakhri)\b", s_num):
+            return None
+
+        session, role, shop = who
+        lk = base["language"]
+        prev_resume = copy.deepcopy(asked.resume)
+        prev_legacy = prev_resume.setdefault("legacy", {})
+        old_amount = float(prev_legacy.get("amount_hint") or 0)
+        said = asked.original_text or ""
+
+        def _keep_clarification(prompt_text: str, new_resume: Dict[str, Any], sub: str = "clarify_customer") -> AssistantCommand:
+            updated = self.context.update_clarification(session, role, prompt=prompt_text, resume=new_resume, shop_id=shop)
+            cmd = self._ask_what(base, prompt_text, sub)
+            cmd.clarification_options = list((updated or asked).candidates)
+            cmd.error_code = ErrorCode.CUSTOMER_AMBIGUOUS if asked.kind == "customer_ambiguity" else None
+            return cmd
+
+        # Ambiguous small integer like "no, 2" (comma + no currency/verb + <= len(candidates))
+        if (
+            has_comma_no and len(nums) == 1 and "." not in nums[0] and not has_currency and not has_verb
+            and not has_dev_neg and 1 <= int(float(nums[0])) <= len(asked.candidates)
+        ):
+            n_val = int(float(nums[0]))
+            prompt = msg(
+                lk,
+                f'Did you mean choice {n_val} or ₹{n_val}? Reply "option {n_val}" or "₹{n_val}".',
+                f'क्या आपका मतलब विकल्प {n_val} था या ₹{n_val}? "option {n_val}" या "₹{n_val}" लिखें।',
+                f'Kya aapka matlab option {n_val} tha ya ₹{n_val}? "option {n_val}" ya "₹{n_val}" likhein.',
+            )
+            return _keep_clarification(prompt, prev_resume, "clarify_amount_or_choice")
+
+        # Validate amount: reject zero, negative, >2 decimal places, multiple numbers, or word ambiguity
+        prob = phrasing.amount_problem(s_raw) or phrasing.amount_problem(s_norm)
+        multi_or_ambig = (
+            len(nums) != 1
+            or bool(re.search(r"\b(?:or|ya|either|maybe)\b", s_num))
+            or bool(re.search(
+                r"\b(?:one|two|three|four|five|six|seven|eight|nine)\s+(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b",
+                s_num,
+            ))
+        )
+        parsed_val: Optional[float] = None
+        if not prob and not multi_or_ambig:
+            try:
+                cand_val = float(nums[0])
+                if 0 < cand_val <= 10_000_000:
+                    parsed_val = round(cand_val, 2)
+                else:
+                    prob = "zero" if cand_val == 0 else "range"
+            except ValueError:
+                prob = "invalid"
+
+        if parsed_val is None:
+            # Clear the stale amount so a subsequent customer choice can NEVER silently apply the old amount.
+            prev_legacy["amount_hint"] = None
+            old_note_en = f" I cleared the earlier ₹{old_amount:g}." if old_amount else ""
+            old_note_hi = f" मैंने पुरानी रकम ₹{old_amount:g} हटा दी है।" if old_amount else ""
+            old_note_hl = f" Maine purani rakam ₹{old_amount:g} hata di hai." if old_amount else ""
+            prompt = msg(
+                lk,
+                f"I could not understand the new amount.{old_note_en} Please enter a valid amount above ₹0 (up to 2 decimal places) and choose which \"{said or 'customer'}\".",
+                f"नई रकम समझ नहीं आई।{old_note_hi} कृपया ₹0 से ज़्यादा की सही रकम अंकों में बताएँ और कौन से \"{said or 'ग्राहक'}\" चुनें।",
+                f"Nayi rakam samajh nahi aayi.{old_note_hl} Kripya ₹0 se zyada ki sahi rakam ankon mein batayein aur kaun se \"{said or 'grahak'}\" chunein.",
+            )
+            return _keep_clarification(prompt, prev_resume, "clarify_amount")
+
+        # Valid revised amount — update resume & prompt while keeping all customer choices intact.
+        prev_legacy["amount_hint"] = parsed_val
+        rs_new = f"₹{parsed_val:g}"
+        who_label = said or "customer"
+        if old_amount and old_amount != parsed_val:
+            rs_old = f"₹{old_amount:g}"
+            prompt = msg(
+                lk,
+                f'Updated to {rs_new} (was {rs_old}). Which "{who_label}"?',
+                f'रकम {rs_new} कर दी (पहले {rs_old} थी)। किस "{who_label}" के लिए?',
+                f'Rakam {rs_new} kar di (pehle {rs_old} thi). Kis "{who_label}" ke liye?',
+            )
+        else:
+            prompt = msg(
+                lk,
+                f'{rs_new} for which "{who_label}"?',
+                f'{rs_new} किस "{who_label}" के लिए?',
+                f'{rs_new} kis "{who_label}" ke liye?',
+            )
+        return _keep_clarification(prompt, prev_resume, "clarify_customer")
 
     def _ask_which(
         self, base: Base, who: Who, kind: str, prompt: str, cands: List[ClarificationCandidate], resume: Dict[str, Any], original: str,

@@ -549,6 +549,7 @@ def forecast_with_selection(
         return {
             "enough_data": False,
             "basis_days": basis_days,
+            "undated_cancellations": int(series.undated_cancellations),
             "low_confidence": True,
             "horizon": horizon,
             "today_date": today.isoformat(),
@@ -611,6 +612,7 @@ def forecast_with_selection(
     return {
         "enough_data": True,
         "basis_days": basis_days,
+        "undated_cancellations": int(series.undated_cancellations),
         "history_days": len(sales_arr),
         "history_end": series.dates[-1].isoformat() if series.dates else None,  # the last day the forecast learned from
         "low_confidence": low_confidence,

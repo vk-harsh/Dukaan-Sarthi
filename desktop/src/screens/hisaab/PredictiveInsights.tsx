@@ -31,6 +31,7 @@ interface CandidateRow {
 interface ForecastEvalResponse {
   enough_data: boolean;
   basis_days: number;
+  undated_cancellations?: number;
   history_days?: number;
   low_confidence: boolean;
   horizon: number;
@@ -107,6 +108,10 @@ export function PredictiveInsights({
   useEffect(() => {
     let active = true;
     setFailed(false);
+    // Avoid displaying stale text from a previous language while fetching the newly selected language.
+    setEvalData(null);
+    setDemand(null);
+    setInsights(null);
     Promise.allSettled([
       request<ForecastEvalResponse>('get', `/api/forecast/evaluate?horizon=7&lang=${uiLang}`),
       request<DemandResponse>('get', `/api/demand/products?window_days=90&lead_time_days=3&cover_days=7&lang=${uiLang}`),
@@ -210,6 +215,15 @@ export function PredictiveInsights({
                 </div>
               </div>
 
+              {(evalData.undated_cancellations ?? 0) > 0 && (
+                <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="forecast-undated-note">
+                  {t(
+                    `Purane ${evalData.undated_cancellations} cancel bill mein cancel tareekh nahi thi, isliye unhein is itihas se chhoda gaya hai.`,
+                    `पुराने ${evalData.undated_cancellations} रद्द बिलों में रद्द तारीख़ दर्ज नहीं थी, इसलिए उन्हें इस इतिहास से छोड़ा गया है।`,
+                    `${plural(evalData.undated_cancellations ?? 0, 'older cancelled bill')} without a recorded cancellation date ${(evalData.undated_cancellations ?? 0) === 1 ? 'was' : 'were'} excluded from forecast history.`
+                  )}
+                </p>
+              )}
               <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-testid="how-calculated">
                 <summary className="flex min-h-[36px] cursor-pointer items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
                   <FiInfo aria-hidden="true" className="h-4 w-4 text-brand-600" />
@@ -221,6 +235,13 @@ export function PredictiveInsights({
                       'App aapke pichhle dinon ki bikri (cancel bill aur wapsi hatakar) par kai tareeke test karta hai aur jo tareeka pichhle hafton mein sabse sahi raha, usi se agla andaza lagata hai. Internet ki zaroorat nahi.',
                       'यह ऐप आपके पिछले दिनों की बिक्री (रद्द बिल व वापसी हटाकर) पर कई तरीके जाँचता है और जो पिछले हफ़्तों में सबसे सटीक रहा, उसी से अनुमान बनाता है। इंटरनेट की आवश्यकता नहीं।',
                       'Dukaan Sarthi tests multiple offline forecasting methods on your completed past daily sales (excluding cancelled bills and subtracting returns), and automatically selects the one with the lowest recent historical error.'
+                    )}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="forecast-refund-date-note">
+                    {t(
+                      'Hisaab (Reports) baad ki wapsi ko asli bikri wale din se ghatata hai, jabki yahan andaza wapsi ko uske asli din par ghatata hai—isliye kisi pichhle din ka number dono jagah alag ho sakta hai.',
+                      'हिसाब (रिपोर्ट) बाद की वापसी को असली बिक्री वाले दिन से घटाता है, जबकि यहाँ अंदाज़ा वापसी को वापसी वाले दिन घटाता है—इसलिए किसी पिछले दिन का नंबर दोनों जगह अलग हो सकता है।',
+                      'Reports adjust the original sale date for later refunds, while forecasts subtract refunds on the actual refund business date—so the two views can differ for the same past day.'
                     )}
                   </p>
                   {evalData.evaluation?.wape != null && (

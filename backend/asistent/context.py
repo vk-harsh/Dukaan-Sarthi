@@ -633,6 +633,32 @@ class AssistantContextStore:
             st = self._get_locked(session_id, role, time.time(), shop_id)
             return st.pending_clarification
 
+    def update_clarification(
+        self,
+        session_id: str,
+        role: str,
+        prompt: str,
+        resume: Dict[str, Any],
+        shop_id: str = "default",
+        now: Optional[float] = None,
+    ) -> Optional[PendingClarification]:
+        """Update an open clarification's prompt/resume while preserving its candidates and invalidating stale approvals."""
+        ts = now if now is not None else time.time()
+        with self._lock:
+            st = self._get_locked(session_id, role, ts, shop_id)
+            clr = st.pending_clarification
+            if not clr or ts > clr.expires_at or not clr.candidates:
+                st.pending_clarification = None
+                return None
+            clr.prompt = prompt
+            clr.resume = dict(resume)
+            clr.expires_at = ts + self.clarify_ttl
+            clr.context_version = st.version + 1
+            st.pending_confirmation = None
+            st.review_origin = None
+            st.version += 1
+            return clr
+
     def resolve_clarification(
         self,
         session_id: str,
