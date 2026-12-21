@@ -115,6 +115,9 @@ class ShopOperationsService:
                 ("bills", "business_date", "TEXT NOT NULL DEFAULT ''"),
                 ("bills", "paid_paise", "INTEGER"),
                 ("bills", "returned_paise", "INTEGER NOT NULL DEFAULT 0"),
+                # When a cancellation became known. NULL on old bills whose cancellation left no dated record.
+                ("bills", "cancelled_at", "REAL"),
+                ("bills", "cancel_business_date", "TEXT"),
                 ("daybook_entries", "source_type", "TEXT NOT NULL DEFAULT ''"),
                 ("daybook_entries", "source_ref", "TEXT NOT NULL DEFAULT ''"),
                 ("daybook_entries", "idempotency_key", "TEXT"),
@@ -128,6 +131,20 @@ class ShopOperationsService:
             self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_created ON bills(created_at)")
             self.op_store.conn.execute("CREATE INDEX IF NOT EXISTS idx_bills_date ON bills(business_date)")
             self._backfill_old_bills()
+            self._date_old_cancellations()
+
+    def _date_old_cancellations(self) -> None:
+        """Older cancellations only get a date from a dated record of the same event: the cash or UPI reversal in the daybook.
+        A cancelled credit bill from before this column has no such record and stays undated. No date is guessed."""
+        with self.op_store.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE bills SET cancel_business_date = (
+                    SELECT MIN(d.business_date) FROM daybook_entries d
+                    WHERE d.source_type = 'bill_cancel' AND d.source_ref = bills.invoice_no)
+                WHERE is_cancelled = 1 AND cancel_business_date IS NULL
+                """
+            )
 
     def _backfill_old_bills(self) -> None:
         """Bills saved before bill_items existed still belong in charts. Their stock and cash are left alone."""
@@ -1178,8 +1195,9 @@ class ShopOperationsService:
             if conn.execute("SELECT 1 FROM bill_returns WHERE invoice_no = ?", (invoice_no,)).fetchone():
                 raise ValueError("Is bill ka kuch maal wapas ho chuka hai. Baaki maal bhi wapas karein, cancel nahi ho sakta.")
             res = conn.execute(
-                "UPDATE bills SET is_cancelled = 1, cancel_reason = ? WHERE invoice_no = ? AND is_cancelled = 0",
-                (reason.strip(), invoice_no),
+                "UPDATE bills SET is_cancelled = 1, cancel_reason = ?, cancelled_at = ?, cancel_business_date = ? "
+                "WHERE invoice_no = ? AND is_cancelled = 0",
+                (reason.strip(), time.time(), self.next_open_date(), invoice_no),
             )
             if res.rowcount != 1:
                 raise ValueError(f"Active invoice '{invoice_no}' not found or already cancelled.")

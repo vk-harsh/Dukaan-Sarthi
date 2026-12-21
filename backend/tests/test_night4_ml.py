@@ -35,6 +35,8 @@ def _backdate(store, invoice_no: str, bdate: date):
     ts = datetime.combine(bdate, dtime(12, 0)).timestamp()
     with store.transaction() as conn:
         conn.execute("UPDATE bills SET business_date = ?, created_at = ? WHERE invoice_no = ?", (bdate.isoformat(), ts, invoice_no))
+        # A cancellation counts from its own date (Night 9B); a test that backdates a sale backdates its cancellation too.
+        conn.execute("UPDATE bills SET cancel_business_date = ? WHERE invoice_no = ? AND is_cancelled = 1", (bdate.isoformat(), invoice_no))
 
 
 def test_data_prep_handles_cancels_returns_gaps_shutdown_and_partial_today(tmp_path):
@@ -52,6 +54,7 @@ def test_data_prep_handles_cancels_returns_gaps_shutdown_and_partial_today(tmp_p
         b_canc = ops.commit_bill("Walk-in", [{"product_id": p["id"], "product_name": "Sugar", "quantity": 10, "unit_price": 50}], "cash", confirmed=True)
         _backdate(store, b_canc["invoice_no"], today - timedelta(days=20))
         ops.cancel_bill(b_canc["invoice_no"], "Mistake")
+        _backdate(store, b_canc["invoice_no"], today - timedelta(days=20))  # cancelled the same day
 
         # Day -1: fractional qty bill (1.5 kg = ₹75)
         b2 = ops.commit_bill("Walk-in", [{"product_id": p["id"], "product_name": "Sugar", "quantity": 1.5, "unit_price": 50}], "cash", confirmed=True)

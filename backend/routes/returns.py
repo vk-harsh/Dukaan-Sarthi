@@ -34,7 +34,7 @@ def create_returns_router(services: Callable[[], Any], require_owner: Callable[[
         try:
             return {"success": True, **fn(ReturnService(services().shop_ops))}
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=409 if str(exc).startswith("SAVE_CONFLICT:") else 400, detail=str(exc)) from exc
 
     @router.get("/api/bills/{invoice_no}")
     async def bill_detail(invoice_no: str):

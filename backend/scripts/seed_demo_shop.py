@@ -161,6 +161,7 @@ def _pick_hour(rng: random.Random) -> Tuple[int, int]:
 
 def _backdate_bill(conn, invoice_no: str, bdate: str, ts: float) -> None:
     conn.execute("UPDATE bills SET business_date = ?, created_at = ? WHERE invoice_no = ?", (bdate, ts, invoice_no))
+    conn.execute("UPDATE bills SET cancel_business_date = ?, cancelled_at = ? WHERE invoice_no = ? AND is_cancelled = 1", (bdate, ts, invoice_no))
     conn.execute(
         "UPDATE stock_movements SET created_at = ? WHERE source_ref = ? AND reason IN ('sale', 'sale_cancel')",
         (ts, invoice_no),
@@ -433,6 +434,7 @@ def generate_demo_shop(
                     with store.transaction() as conn:
                         conn.execute("UPDATE bill_returns SET business_date = ?, created_at = ? WHERE return_no = ?", (rbdate, rts, ret["return_no"]))
                         conn.execute("UPDATE daybook_entries SET business_date = ?, created_at = ? WHERE source_ref = ?", (rbdate, rts, ret["return_no"]))
+                        conn.execute("UPDATE stock_movements SET created_at = ? WHERE source_ref = ? AND reason = 'sale_return'", (rts, ret["return_no"]))
                     return_count += 1
 
         # Occasional customer credit repayment so balances stay realistic

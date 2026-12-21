@@ -165,6 +165,11 @@ class ReturnService:
             if idempotency_key:
                 done = conn.execute("SELECT * FROM bill_returns WHERE idempotency_key = ?", (str(idempotency_key),)).fetchone()
                 if done:
+                    asked = sorted((int(i.get("line_no", -1)), float(i.get("quantity", 0))) for i in items)
+                    saved_lines = sorted((int(i["line_no"]), float(i["quantity"])) for i in json.loads(done["items_json"]))
+                    if (done["invoice_no"] != invoice_no or str(done["refund_mode"]) != str(refund_mode)
+                            or str(done["reason"]) != str(reason).strip()[:200] or asked != saved_lines):
+                        raise ValueError("SAVE_CONFLICT: This key already belongs to another return.")
                     return {**self._return_dict(done), "product_ids": [], "idempotent_replay": True}
             bill = self._active_bill(invoice_no)
             plan = self._plan(bill, items, refund_mode)
