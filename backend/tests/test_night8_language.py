@@ -30,6 +30,12 @@ def test_words_that_only_look_like_numbers_are_left_alone(text):
     assert spoken_numbers(text) == text
 
 
+def test_top_five_products_is_a_new_question():
+    from asistent.phrasing import previous_subset
+    assert [previous_subset(t) for t in ("top 5 products batao", "show the top 5 items", "pehle 3 maal dikhao")] == [None] * 3
+    assert [previous_subset(t) for t in ("only the top 2 items", "inmein se upar ke 2", "top 2 of those products", "just the first 2")] == [2] * 4
+
+
 def test_give_after_a_number_is_not_two():
     assert spoken_numbers("Ramesh ko teen sau do") == "Ramesh ko 300 do"
     assert spoken_numbers("sau ka do kilo aloo") == "100 ka 2 kilo aloo"

@@ -270,6 +270,10 @@ def previous_subset(text: str) -> Optional[int]:
     said = words(text)
     allowed = set("only just sirf bas keep show the top first of those them these from please in un inmein unmein inme unme inka inki unka unki se upar ke ka ki wale wala "
                   "pehle pehla shuru dikhao batao rakho ones items products cheez cheezein maal ji and aur".split())
+    # "Top 5 products batao" names its own list. With goods named, only a word that points back means the list just shown.
+    points_back = set("only just sirf bas of those them these from in un inmein unmein inme unme inka inki unka unki".split())
+    if {"items", "products", "cheez", "cheezein", "maal"} & set(said) and not points_back & set(said):
+        return None
     counts = [w for w in said if w not in allowed]
     if len(counts) != 1 or not re.fullmatch(_NUM, counts[0]) or not {"top", "first", "upar", "pehle", "pehla", "shuru"} & set(said):
         return None
