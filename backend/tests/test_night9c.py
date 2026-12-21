@@ -376,4 +376,3 @@ def test_fresh_shop_full_cycle_independent_reconciliation(env):
     assert closed["expected_cash"] == pytest.approx(200.0)
     assert closed["difference"] == pytest.approx(0.0)
     assert ops.daybook_status(today)["is_closed"] is True
-
