@@ -64,6 +64,27 @@ export function compareToLastWeek(
     : { kind: 'down', amount: Math.abs(diffPaise) / 100 };
 }
 
+/** Safe percent change between equivalent periods. Returns null when baseline is zero, negative, or missing. */
+export function periodDeltaPct(
+  current: number | null | undefined,
+  previous: number | null | undefined
+): number | null {
+  if (
+    current === null ||
+    current === undefined ||
+    previous === null ||
+    previous === undefined ||
+    !Number.isFinite(current) ||
+    !Number.isFinite(previous) ||
+    previous <= 0
+  ) {
+    return null;
+  }
+  const currPaise = Math.round(current * 100);
+  const prevPaise = Math.round(previous * 100);
+  return Math.round((100 * (currPaise - prevPaise)) / prevPaise);
+}
+
 /** Safe CSS bar height percentage (0..100). Zero or negative values render as 0%. */
 export function barHeightPct(total: number, maxPositive: number): number {
   if (!Number.isFinite(total) || !Number.isFinite(maxPositive) || total <= 0 || maxPositive <= 0) return 0;

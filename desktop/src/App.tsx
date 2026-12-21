@@ -87,6 +87,12 @@ function OverlayWindow() {
     document.documentElement.lang = htmlLangFor(uiLang);
   }, [uiLang]);
   useEffect(() => {
+    if (!online) return;
+    void request<{ categories: SpokenCommands[] }>('get', `/api/intent/commands?lang=${uiLang}`)
+      .then((r) => setCommandCategories(r.categories))
+      .catch(() => undefined);
+  }, [uiLang, online]);
+  useEffect(() => {
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === UI_LANG_STORAGE_KEY) {
         const parsed = parseSavedUiLang(ev.newValue);
@@ -127,6 +133,7 @@ function Shop() {
   const [aiProvider, setAiProvider] = useState<'local' | 'gemini'>('local');
   const [commandCategories, setCommandCategories] = useState<SpokenCommands[]>([]);
   const [takeoverTriggered, setTakeoverTriggered] = useState(false);
+  const [shopName, setShopName] = useState('');
   const [wakeSignal, setWakeSignal] = useState(0);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [listening, setListening] = useState(false);
@@ -212,6 +219,12 @@ function Shop() {
     document.documentElement.lang = htmlLangFor(uiLang);
   }, [uiLang]);
   useEffect(() => {
+    if (!online) return;
+    void request<{ categories: SpokenCommands[] }>('get', `/api/intent/commands?lang=${uiLang}`)
+      .then((r) => setCommandCategories(r.categories))
+      .catch(() => undefined);
+  }, [uiLang, online]);
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [view, advanced]);
   useEffect(() => sarthi.realignCursor(), [panelOpen, moreOpen]);
@@ -253,8 +266,11 @@ function Shop() {
         })
         .catch(() => undefined);
       void refreshAiConfig().catch(() => undefined);
-      void request<{ categories: SpokenCommands[] }>('get', '/api/intent/commands')
+      void request<{ categories: SpokenCommands[] }>('get', `/api/intent/commands?lang=${uiLang}`)
         .then((r) => setCommandCategories(r.categories))
+        .catch(() => undefined);
+      void request<{ shop_name?: string }>('get', '/api/shop/profile')
+        .then((p) => { if (!stopped && p.shop_name) setShopName(p.shop_name); })
         .catch(() => undefined);
       void analysis.refreshTables();
     };
@@ -334,10 +350,15 @@ function Shop() {
           <HomeScreen
             role={role}
             uiLang={uiLang}
+            dark={dark}
             onOpen={openTarget}
             onOpenDaybook={() => openShopTab('daybook')}
             onSpeak={listen}
             onReady={() => setHomeReady(true)}
+            onLoadDemo={() => {
+              openQuestions();
+              void analysis.loadSample('supermart_2yr_sales.csv');
+            }}
           />
         );
       case 'billing':
@@ -394,6 +415,8 @@ function Shop() {
         view={view}
         onOpen={openView}
         role={role}
+        shopName={shopName}
+        localMode={localMode || submissionMode}
         demoOpen={/supermart|general_store/.test(analysis.selectedTable)}
         uiLang={uiLang}
         onLang={setUiLang}
@@ -418,7 +441,7 @@ function Shop() {
         }}
       />
 
-      <main data-sarthi-id="scroll.main" className={`ml-48 min-h-screen p-4 ${panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
+      <main data-sarthi-id="scroll.main" className={`ml-52 min-h-screen px-4 py-5 sm:px-6 ${panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
@@ -477,7 +500,7 @@ function Shop() {
       )}
 
       {toast && (
-        <div className="fixed bottom-4 left-52 z-50">
+        <div className="fixed bottom-4 left-56 z-50">
           <Notice kind="warning">{toast}</Notice>
         </div>
       )}

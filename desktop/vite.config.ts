@@ -15,6 +15,13 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       external: ['electron'],
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) return 'echarts';
+          if (id.includes('node_modules/react-icons')) return 'icons';
+          return undefined;
+        },
+      },
     },
   },
   server: {

@@ -1,8 +1,19 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
-import { FiBarChart2, FiBookOpen, FiHome, FiMenu, FiMic, FiPackage, FiShoppingBag } from 'react-icons/fi';
+import {
+  FiBarChart2,
+  FiBookOpen,
+  FiHelpCircle,
+  FiHome,
+  FiMenu,
+  FiMic,
+  FiPackage,
+  FiSettings,
+  FiShoppingBag,
+  FiUpload,
+} from 'react-icons/fi';
 import type { UILanguage } from '../../i18n/strings';
-import { Button, pick } from '../../ui/kit';
+import { Badge, Button, pick } from '../../ui/kit';
 
 export type NavView = 'dashboard' | 'billing' | 'maal' | 'shop' | 'insights' | 'data' | 'settings' | 'help';
 
@@ -18,6 +29,8 @@ interface SidebarProps {
   view: NavView;
   onOpen: (view: NavView) => void;
   role: 'owner' | 'staff';
+  shopName?: string;
+  localMode?: boolean;
   demoOpen: boolean;
   uiLang: UILanguage;
   onLang: (lang: UILanguage) => void;
@@ -36,7 +49,7 @@ interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
-  const { view, onOpen, role, uiLang, moreOpen, onMoreOpen, keepMoreOpen } = props;
+  const { view, onOpen, role, shopName, localMode, uiLang, moreOpen, onMoreOpen, keepMoreOpen } = props;
   const more = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
 
@@ -50,16 +63,41 @@ export function Sidebar(props: SidebarProps) {
   }, [moreOpen, keepMoreOpen, onMoreOpen]);
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-48 flex-col gap-4 border-r border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-      <div className="px-2 pt-1">
-        <p className="text-lg font-bold text-brand-700 dark:text-brand-300">Dukaan Sarthi</p>
-        <p data-testid="role-badge" className="text-sm text-slate-600 dark:text-slate-400">
-          {role === 'staff'
-            ? pick(uiLang, 'Staff (munafa chhupa hai)', 'स्टाफ़ (मुनाफ़ा छुपा है)', 'Staff (profit hidden)')
-            : pick(uiLang, 'Maalik', 'मालिक', 'Owner')}
-        </p>
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-52 flex-col gap-3 border-r border-slate-200 bg-white px-3 py-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="border-b border-slate-200/80 px-2 pb-3 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white"
+          >
+            DS
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-50">Dukaan Sarthi</p>
+            {shopName && (
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={shopName}>
+                {shopName}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <span data-testid="role-badge">
+            <Badge tone={role === 'staff' ? 'warning' : 'info'}>
+              {role === 'staff'
+                ? pick(uiLang, 'Staff (munafa chhupa)', 'स्टाफ़ (मुनाफ़ा छुपा)', 'Staff · Profit hidden')
+                : pick(uiLang, 'Maalik', 'मालिक', 'Owner')}
+            </Badge>
+          </span>
+          {localMode && (
+            <Badge tone="neutral">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              {pick(uiLang, 'Offline', 'ऑफ़लाइन', 'Offline')}
+            </Badge>
+          )}
+        </div>
         {props.demoOpen && (
-          <p className="mt-1 rounded bg-amber-100 px-2 py-1 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
             {pick(uiLang, 'Demo Data khula hai', 'डेमो डेटा खुला है', 'Demo data open')}
           </p>
         )}
@@ -74,17 +112,17 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </nav>
 
-      <div className="mt-auto space-y-2">
+      <div className="mt-auto space-y-2 border-t border-slate-200/80 pt-3 dark:border-slate-800">
         <Button
           tone="primary"
-          className="w-full px-2"
+          className="w-full px-2.5 text-sm sm:text-base"
           data-agent-id="asistent-toggle"
           data-sarthi-id="assistant.open"
           aria-expanded={props.assistantOpen}
           onClick={props.onAssistant}
         >
-          <FiMic aria-hidden="true" className="shrink-0" />
-          <span className="leading-tight">{pick(uiLang, 'Sarthi se bolo', 'सारथी से बोलो', 'Talk to Sarthi')}</span>
+          <FiMic aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 leading-tight">{pick(uiLang, 'Sarthi se bolo', 'सारथी से बोलो', 'Talk to Sarthi')}</span>
         </Button>
         <div
           ref={more}
@@ -100,10 +138,14 @@ export function Sidebar(props: SidebarProps) {
             data-sarthi-id="nav.more"
             aria-expanded={moreOpen}
             onClick={() => onMoreOpen(!moreOpen)}
-            className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-base font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-base font-semibold transition-colors ${
+              ['data', 'settings', 'help'].includes(view) || moreOpen
+                ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-50'
+                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+            }`}
           >
-            <FiMenu aria-hidden="true" className="h-5 w-5" />
-            {pick(uiLang, 'Aur', 'और', 'More')}
+            <FiMenu aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <span className="min-w-0 leading-tight">{pick(uiLang, 'Aur', 'और', 'More')}</span>
           </button>
           {moreOpen && <MoreMenu {...props} />}
         </div>
@@ -133,19 +175,22 @@ function MoreMenu({
   return (
     <div
       data-testid="more-menu"
-      className="fixed bottom-3 left-[12.5rem] z-40 max-h-[calc(100vh-1.5rem)] w-80 max-w-[calc(100vw-13.5rem)] space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 text-base shadow-lg dark:border-slate-600 dark:bg-slate-900"
+      className="fixed bottom-3 left-[13.5rem] z-40 max-h-[calc(100vh-1.5rem)] w-80 max-w-[calc(100vw-14.5rem)] space-y-3 overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 text-base shadow-lg dark:border-slate-700 dark:bg-slate-900"
     >
-      <div>
+      <div className="space-y-1 border-b border-slate-200 pb-2 dark:border-slate-700">
         <MenuButton agent="nav-data" sarthi="nav.data_sources" current={view === 'data'} onClick={open('data')}>
-          {pick(uiLang, 'File laao (Excel, Tally)', 'फ़ाइल लाओ (Excel, Tally)', 'Import file (Excel, Tally)')}
+          <FiUpload aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 leading-tight">{pick(uiLang, 'File laao (Excel, Tally)', 'फ़ाइल लाओ (Excel, Tally)', 'Import file (Excel, Tally)')}</span>
         </MenuButton>
         {role === 'owner' && (
           <MenuButton agent="nav-settings" sarthi="nav.settings" current={view === 'settings'} onClick={open('settings')}>
-            {pick(uiLang, 'Settings', 'सेटिंग', 'Settings')}
+            <FiSettings aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 leading-tight">{pick(uiLang, 'Settings', 'सेटिंग', 'Settings')}</span>
           </MenuButton>
         )}
         <MenuButton agent="nav-help" sarthi="nav.help" current={view === 'help'} onClick={open('help')}>
-          {pick(uiLang, 'Madad', 'मदद', 'Help')}
+          <FiHelpCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 leading-tight">{pick(uiLang, 'Madad', 'मदद', 'Help')}</span>
         </MenuButton>
         <MenuButton
           sarthi="data.demo_reset"
@@ -154,7 +199,7 @@ function MoreMenu({
             onMoreOpen(false);
           }}
         >
-          {pick(uiLang, 'Demo Data phir se kholo', 'डेमो डेटा फिर से खोलो', 'Reload demo data')}
+          <span className="min-w-0 leading-tight">{pick(uiLang, 'Demo Data phir se kholo', 'डेमो डेटा फिर से खोलो', 'Reload demo data')}</span>
         </MenuButton>
       </div>
       <Choice
@@ -213,9 +258,9 @@ function MenuButton({
       data-sarthi-id={sarthi}
       aria-current={current ? 'page' : undefined}
       onClick={onClick}
-      className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-left text-base font-semibold ${
+      className={`relative flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-left text-base font-semibold transition-colors ${
         current
-          ? 'bg-brand-600 text-white'
+          ? 'bg-brand-600 text-white shadow-sm'
           : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
       }`}
     >
@@ -233,7 +278,7 @@ function Choice({
 }) {
   return (
     <div role="group" aria-label={label}>
-      <p className="mb-1 text-sm text-slate-600 dark:text-slate-400">{label}</p>
+      <p className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-400">{label}</p>
       <div className={options.length === 3 ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'}>
         {options.map((o) => (
           <Button
