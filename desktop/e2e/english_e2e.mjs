@@ -167,7 +167,7 @@ const runFlows = async () => {
   await page.screenshot({ path: `${dir}/en_home_simple_light_1280.png`, fullPage: true });
 
   await at('home.mode.pro').click();
-  await page.locator('[data-testid="home-avg-bill"]').waitFor();
+  await page.locator('[data-testid="home-week-list"]').waitFor();
   const proText = await page.locator('main').innerText();
   check(
     'English Pro Home shows Average bill & 7-day breakdown',
@@ -242,7 +242,7 @@ const runFlows = async () => {
   const forecastText = await page.locator('[data-testid="forecast-message"]').innerText();
   check(
     'Reports and forecast in English have zero Devanagari',
-    reportsText.includes('Sales (last 30 days)') && reportsText.includes('Profit') && forecastText.toLowerCase().includes('day') && !DEVANAGARI.test(reportsText),
+    reportsText.includes('Net sales (30 days)') && reportsText.toLowerCase().includes('profit') && forecastText.toLowerCase().includes('day') && !DEVANAGARI.test(reportsText),
     { forecastText }
   );
   await page.screenshot({ path: `${dir}/en_reports_light_1280.png`, fullPage: true });

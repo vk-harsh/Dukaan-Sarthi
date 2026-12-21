@@ -138,6 +138,7 @@ export function KpiCard({
   onClick,
   id,
   testId,
+  wrapperTestId,
   accent,
 }: {
   label: React.ReactNode;
@@ -149,6 +150,7 @@ export function KpiCard({
   onClick?: () => void;
   id?: string;
   testId?: string;
+  wrapperTestId?: string;
   accent?: 'blue' | 'emerald' | 'amber' | 'red';
 }) {
   const accentRing =
@@ -176,7 +178,7 @@ export function KpiCard({
         )}
       </div>
       <p
-        className="mt-2 text-2xl font-bold leading-tight tabular-nums text-slate-900 dark:text-slate-50 sm:text-3xl"
+        className="mt-2 break-words text-2xl font-bold leading-tight tabular-nums text-slate-900 dark:text-slate-50 sm:text-3xl"
         data-testid={testId}
       >
         {value}
@@ -195,6 +197,7 @@ export function KpiCard({
       <button
         type="button"
         data-sarthi-id={id}
+        data-testid={wrapperTestId}
         onClick={onClick}
         className={`flex min-h-[112px] w-full min-w-0 flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition-colors hover:border-brand-400 hover:bg-slate-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-slate-700/80 dark:bg-slate-900 dark:hover:border-brand-500 dark:hover:bg-slate-800/70 ${accentRing}`}
       >
@@ -205,6 +208,7 @@ export function KpiCard({
   return (
     <div
       data-sarthi-id={id}
+      data-testid={wrapperTestId}
       className={`flex min-h-[112px] min-w-0 flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-700/80 dark:bg-slate-900 ${accentRing}`}
     >
       {content}

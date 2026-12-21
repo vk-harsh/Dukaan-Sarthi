@@ -196,7 +196,7 @@ export function HomeScreen({ role, uiLang, dark = false, onOpen, onOpenDaybook, 
                     data-sarthi-id={`home.period.${n}`}
                     aria-pressed={proPeriod === n}
                     onClick={() => setProPeriod(n)}
-                    className={`min-h-[38px] rounded-md px-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`min-h-[44px] rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors ${
                       proPeriod === n
                         ? 'bg-brand-600 text-white'
                         : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -431,18 +431,17 @@ function DetailedHomeBody({
             value={rupees(home?.sales)}
             accent="blue"
             icon={<FiTrendingUp className="h-4 w-4" />}
-            delta={
-              cmp.kind === 'up'
-                ? `▲ ${rupees(cmp.amount)}`
-                : cmp.kind === 'down'
-                  ? `▼ ${rupees(cmp.amount)}`
-                  : cmp.kind === 'same'
-                    ? pick(uiLang, 'Barabar', 'बराबर', 'Unchanged')
-                    : undefined
-            }
-            deltaTone={cmp.kind === 'up' ? 'good' : cmp.kind === 'down' ? 'danger' : 'neutral'}
             hint={
-              <span data-testid="home-comparison">
+              <span
+                data-testid="home-comparison"
+                className={
+                  cmp.kind === 'up'
+                    ? 'font-medium text-emerald-700 dark:text-emerald-300'
+                    : cmp.kind === 'down'
+                      ? 'font-medium text-red-700 dark:text-red-300'
+                      : ''
+                }
+              >
                 {home ? comparison(home, uiLang, true) : ''}
               </span>
             }
@@ -497,8 +496,8 @@ function DetailedHomeBody({
 
           <KpiCard
             id="home.avg_bill_card"
-            testId="home-avg-bill"
-            label={pick(uiLang, 'Aaj ka ausat bill', 'आज का औसत बिल', 'Avg bill today')}
+            testId={home ? 'home-avg-bill' : undefined}
+            label={pick(uiLang, 'Aaj ka ausat bill', 'आज का औसत बिल', 'Average bill')}
             value={home ? rupees(avgBillAmount(home.sales, home.bills)) : '—'}
             hint={
               home && (
@@ -565,7 +564,7 @@ function DetailedHomeBody({
               : pick(uiLang, 'Asli bikri (wapsi ghatakar)', 'असली बिक्री (वापसी घटाकर)', 'Actual daily net sales (after returns)')
           }
           action={
-            <Button data-sarthi-id="home.open_hisaab" onClick={() => onOpen({ screen: 'hisaab' })}>
+            <Button onClick={() => onOpen({ screen: 'hisaab' })}>
               {pick(uiLang, 'Poora hisaab', 'पूरा हिसाब', 'Full reports')}
               <FiArrowRight aria-hidden="true" className="h-4 w-4" />
             </Button>
@@ -763,7 +762,7 @@ function ViewModeButton({
       data-sarthi-id={id}
       aria-pressed={active}
       onClick={onClick}
-      className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-3.5 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+      className={`inline-flex min-h-[44px] items-center justify-center rounded-md px-3.5 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
         active
           ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
           : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -1060,7 +1059,7 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
       }
     >
       <ol
-        className="grid grid-cols-7 gap-2 text-center text-xs sm:text-sm"
+        className="grid grid-cols-7 gap-1 text-center text-[11px] sm:text-xs"
         aria-label={pick(uiLang, 'Pichhle 7 din ki bikri', 'पिछले 7 दिन की बिक्री', 'Sales over the last 7 days')}
       >
         {home.last_7_days.map((d) => {
@@ -1078,10 +1077,10 @@ function WeekStrip({ home, uiLang, pro, onOpen }: { home: HomeSummary; uiLang: U
                   style={{ height: `${height}%` }}
                 />
               </div>
-              <span className="mt-1.5 border-t border-slate-200 pt-1 font-semibold tabular-nums whitespace-nowrap dark:border-slate-700">
+              <span className="mt-1.5 border-t border-slate-200 pt-1 font-semibold tabular-nums break-words leading-tight dark:border-slate-700">
                 {formatINRCompact(Math.round(d.total))}
               </span>
-              <span className={isToday ? 'font-semibold text-brand-700 dark:text-brand-300' : 'text-slate-600 dark:text-slate-400'}>
+              <span className={`leading-tight break-words ${isToday ? 'font-semibold text-brand-700 dark:text-brand-300' : 'text-slate-600 dark:text-slate-400'}`}>
                 {isToday ? pick(uiLang, 'Aaj', 'आज', 'Today') : weekdayName(uiLang, weekdayOf(d.business_date), true)}
               </span>
             </li>

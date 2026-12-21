@@ -6,6 +6,7 @@ import { AdvancedAnalysis } from '../../components/Dashboard/AdvancedAnalysis';
 import { useApi } from '../../hooks/useApi';
 import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Card, Empty, KpiCard, Notice, PageHeader, pick, plural, rupees, Skeleton } from '../../ui/kit';
+import { byAttention } from '../maal/stockWords';
 import { avgBillAmount, periodDeltaPct } from '../home/homeView';
 import {
   categoryName,
@@ -368,7 +369,7 @@ function Totals({ data, owner, uiLang, onAddCost }: { data: Hisaab; owner: boole
 
         {owner && (
           <KpiCard
-            testId="hisaab-profit"
+            wrapperTestId="hisaab-profit"
             label={pick(uiLang, 'Kul munafa', 'कुल मुनाफ़ा', 'Gross profit')}
             value={data.bills > 0 ? rupees(data.profit) : '—'}
             accent={data.bills > 0 && covered < 100 ? 'amber' : 'emerald'}
@@ -576,7 +577,7 @@ function PaymentMix({
 }
 
 function InventoryHealthCard({ stock, uiLang, onOpen }: { stock: StockStatus; uiLang: UILanguage; onOpen: () => void }) {
-  const attention = stock.items.filter((i) => i.status === 'out' || i.status === 'low').slice(0, 4);
+  const attention = [...stock.items].sort(byAttention).filter((i) => i.status === 'out' || i.status === 'low').slice(0, 4);
   return (
     <Card
       data-sarthi-id="hisaab.inventory_health"

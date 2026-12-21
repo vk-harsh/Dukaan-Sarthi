@@ -282,8 +282,8 @@ def generate_demo_shop(
         weekend_mult = 1.32 if weekday in (5, 6) else (1.10 if weekday == 4 else 1.0)
         target_bills = max(4, int(round(rng.uniform(7, 11) * seasonal * weekend_mult)))
         if cur_day == today:
-            # Make "today" look actively in-progress with clear morning/midday bills
-            target_bills = max(5, min(9, target_bills))
+            # Make "today" look actively in-progress so forecast bands remain visible & natural
+            target_bills = rng.randint(3, 5)
 
         # Replenish low stock every ~10 days using real PurchaseService
         if offset > 0 and offset % 10 == 0:
@@ -475,6 +475,9 @@ def generate_demo_shop(
         elif p["_mode"] == "low_target" and cur_milli > 3000:
             with store.transaction() as conn:
                 ops.inventory.move_stock(p["id"], 2000 - cur_milli, "count", "demo-adjust", "Demo low-stock state")
+
+    # Give today a realistic opening cash float so "Cash in drawer" is positive and accurate
+    ops.set_opening(2000.0, today.isoformat())
 
     # Sync DuckDB analytical view so Hisaab & NL2SQL read real 90-day bills immediately
     LiveAnalytics(ingestion, store).rebuild()

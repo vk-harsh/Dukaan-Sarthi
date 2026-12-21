@@ -87,12 +87,6 @@ function OverlayWindow() {
     document.documentElement.lang = htmlLangFor(uiLang);
   }, [uiLang]);
   useEffect(() => {
-    if (!online) return;
-    void request<{ categories: SpokenCommands[] }>('get', `/api/intent/commands?lang=${uiLang}`)
-      .then((r) => setCommandCategories(r.categories))
-      .catch(() => undefined);
-  }, [uiLang, online]);
-  useEffect(() => {
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === UI_LANG_STORAGE_KEY) {
         const parsed = parseSavedUiLang(ev.newValue);
