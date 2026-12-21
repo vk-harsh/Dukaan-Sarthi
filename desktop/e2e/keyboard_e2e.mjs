@@ -198,6 +198,9 @@ async function run() {
     // 3b. Sarthi Hands-Free E2E: Guide (no click), Approve (waits confirm), Auto (safe nav + downgrade), Esc kill switch
     const chatInput = page.locator('[data-agent-id="asistent-chat-input"]');
     const sendChat = async (cmd) => {
+      if (!(await chatInput.isVisible().catch(() => false))) {
+        await openAssistant(page);
+      }
       await chatInput.fill(cmd);
       await chatInput.press('Enter');
     };
@@ -275,7 +278,8 @@ async function run() {
     await sendChat('confirm kar do');
     await page.waitForSelector('text=/Confirm button|Enter dabayein/i', { timeout: 5000 });
     await page.locator('[data-testid="sarthi-confirm-btn"]').click();
-    await page.waitForSelector('text=/Aapne haan kaha:/i', { timeout: 5000 });
+    // Night 5C: assistant only claims Saved AFTER the correlated DB commit returns a real reference.
+    await page.waitForSelector('text=/Save ho gaya|Saved \\(/i', { timeout: 5000 });
     await page.getByText('−₹150', {exact:true}).first().waitFor({timeout:5000});
     await page.waitForSelector('text=/chini/i', { timeout: 5000 });
     results.push({ step: 'handsfree_spoken_patch_and_button_confirm_enforced', passed: true });

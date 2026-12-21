@@ -54,10 +54,21 @@ const openSarthi = async (p) => {
 };
 
 const ask = async (p, text) => {
+  const replies = p.locator('[data-testid="assistant-panel"] p .sr-only', { hasText: 'Sarthi:' });
+  const before = await replies.count();
   const input = p.locator('[data-sarthi-id="assistant.input"]');
   await input.fill(text);
   await input.press('Enter');
-  await p.waitForTimeout(700);
+  await p.waitForFunction(
+    (exp) => {
+      const spans = document.querySelectorAll('[data-testid="assistant-panel"] p .sr-only');
+      let cnt = 0;
+      spans.forEach((s) => { if ((s.textContent || '').includes('Sarthi:')) cnt += 1; });
+      return cnt >= exp;
+    },
+    before + 1,
+    { timeout: 10000 }
+  );
 };
 
 const panelText = async (p) => {
