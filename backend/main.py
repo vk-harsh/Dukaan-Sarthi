@@ -33,8 +33,11 @@ BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from asistent.command_policy import effective_ai_provider, scrub_sensitive_text
+from asistent.command_service import DEFAULT_COMMAND_SERVICE
 from asistent.gemini_planner import mask_api_key, plan_with_gemini, sanitize_api_error
 from asistent.privacy_router import PrivacyRouterSkill, RequestType, create_privacy_router
+from asistent.tool_registry import DEFAULT_TOOL_REGISTRY
 from asistent.router import RouteResult, SpeedRouter, create_speed_router
 from asistent.safety import (
     ApprovalDecision,
@@ -1047,13 +1050,22 @@ def export_support_report():
 async def get_ai_config():
     key = _get_gemini_key()
     provider = _get_ai_provider()
+    local_on = privacy_router.is_local_mode() if privacy_router else True
+    sub_on = is_submission_mode()
+    eff = effective_ai_provider(provider, local_mode=local_on, submission_mode=sub_on)
     return {
         "success": True,
         "ai_provider": provider,
-        "effective_provider": "gemini" if (provider == "gemini" and bool(key)) else "local",
+        "effective_provider": eff if bool(key) else "local",
+        "local_mode": local_on,
+        "submission_mode": sub_on,
         "has_key": bool(key),
         "masked_key": mask_api_key(key) if key else "",
-        "privacy_notice": "Local Offline is default (0 cloud calls). Queries are sent to Google Gemini ONLY while Gemini AI is ON.",
+        "privacy_notice": (
+            "Offline/Submission privacy mode is ON — 0 cloud calls are allowed."
+            if (local_on or sub_on)
+            else "Local Offline is default (0 cloud calls). Queries are sent to Google Gemini ONLY while Gemini AI is ON."
+        ),
     }
 
 
@@ -1078,10 +1090,15 @@ async def set_ai_config(http_req: Request, payload: Dict[str, Any] = Body(...)):
 
     _AI_PROVIDER = provider
     _write_app_meta_json("ai_provider", provider)
+    local_on = privacy_router.is_local_mode() if privacy_router else True
+    sub_on = is_submission_mode()
+    eff = effective_ai_provider(_AI_PROVIDER, local_mode=local_on, submission_mode=sub_on)
     return {
         "success": True,
         "ai_provider": _AI_PROVIDER,
-        "effective_provider": "gemini" if (_AI_PROVIDER == "gemini" and bool(key)) else "local",
+        "effective_provider": eff if bool(key) else "local",
+        "local_mode": local_on,
+        "submission_mode": sub_on,
         "has_key": bool(key),
         "masked_key": mask_api_key(key) if key else "",
     }
@@ -1094,22 +1111,80 @@ async def get_intent_commands(lang: Optional[str] = None):
     return {"success": True, "categories": KIRANA_COMMAND_CATEGORIES}
 
 
+class _ServicesAdapter:
+    """Lightweight adapter exposing active shop services to allowlisted assistant tools."""
+    def __init__(self, ops: Any, ing: Any) -> None:
+        self.shop_ops = ops
+        self.ingestion_skill = ing
+
+
+@app.get("/api/assistant/tools")
+async def list_assistant_tools(http_req: Request):
+    role = _current_role(http_req)
+    return {"success": True, "role": role, "tools": DEFAULT_TOOL_REGISTRY.list_tools(role)}
+
+
+@app.post("/api/assistant/cancel")
+async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] = Body(default={})):
+    role = _current_role(http_req)
+    session_id = str(payload.get("session_id") or "default")
+    info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role)
+    return {"success": True, **info}
+
+
+@app.post("/api/assistant/draft")
+async def sync_assistant_draft(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    role = _current_role(http_req)
+    session_id = str(payload.get("session_id") or "default")
+    kind = str(payload.get("kind") or "").strip().lower()
+    if kind == "clear":
+        DEFAULT_COMMAND_SERVICE.context.clear_draft(session_id, role)
+        return {"success": True, "active": False}
+    if kind not in ("billing", "khata"):
+        raise HTTPException(status_code=400, detail="kind must be 'billing', 'khata', or 'clear'")
+    draft = DEFAULT_COMMAND_SERVICE.context.set_draft(session_id, role, kind, dict(payload.get("data") or {}))
+    return {"success": True, "active": True, "kind": draft.kind, "revision": draft.revision}
+
+
 @app.post("/api/intent/route")
 async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body(...)):
     text = str(payload.get("text", "")).strip()
+    input_source = str(payload.get("input_source") or "typed")
+    lang = str(payload.get("lang") or "hinglish")
+    session_id = str(payload.get("session_id") or "default")
+    operation_id = str(payload["operation_id"]) if payload.get("operation_id") else None
     prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
     max_voice = float(payload.get("voice_confirm_max_rupees", 500.0))
+    # Role is ALWAYS derived from the authenticated request session, never client payload.
     role = _current_role(http_req)
-    routed = route_utterance(
+    svc_ctx = _ServicesAdapter(shop_ops, ingestion_skill) if shop_ops else None
+    cmd = await run_in_threadpool(
+        DEFAULT_COMMAND_SERVICE.process,
         text,
+        role=role,
+        input_source=input_source,
+        lang=lang,
+        session_id=session_id,
         assistant_name=prof.get("assistant_name", "Sarthi"),
         voice_confirm_max_rupees=max_voice,
+        services_ctx=svc_ctx,
+        operation_id=operation_id,
     )
+    routed = cmd.to_dict()
     fallback_to_local = False
     fallback_reason = ""
     ai_used = "local"
 
-    if routed.get("intent_type") == "UNKNOWN" and _get_ai_provider() == "gemini":
+    local_on = privacy_router.is_local_mode() if privacy_router else True
+    sub_on = is_submission_mode()
+    eff_provider = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on)
+
+    # Strictly block Gemini fallback on negated/blocked commands, local_mode, or submission_mode!
+    if (
+        routed.get("intent_type") == "UNKNOWN"
+        and routed.get("allow_ai_fallback", False)
+        and eff_provider == "gemini"
+    ):
         key = _get_gemini_key()
         if key:
             try:
@@ -1121,13 +1196,16 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
                 plan = await run_in_threadpool(plan_with_gemini, text, key, schema_tables, role)
                 # If Gemini did not understand either, keep the local reply: it carries the helpful message.
                 if plan.get("intent_type") != "UNKNOWN":
-                    routed = plan
+                    routed = {**routed, **plan}
                     ai_used = "gemini"
             except PermissionError as e:
-                raise HTTPException(status_code=403, detail=str(e))
+                raise HTTPException(status_code=403, detail=scrub_sensitive_text(str(e), (key,)))
             except Exception as e:
                 fallback_to_local = True
-                fallback_reason = sanitize_api_error(str(e) or "Gemini fallback to Local Offline", key)
+                fallback_reason = scrub_sensitive_text(
+                    sanitize_api_error(str(e) or "Gemini fallback to Local Offline", key),
+                    (key,),
+                )
 
     allowed_roles = routed.get("allowed_roles") or ["owner", "staff"]
     if role not in allowed_roles:
@@ -1139,6 +1217,7 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         "success": True,
         "role": role,
         "ai_used": ai_used,
+        "effective_provider": eff_provider,
         "fallback_to_local": fallback_to_local,
         "fallback_reason": fallback_reason,
         **routed,
