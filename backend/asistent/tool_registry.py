@@ -529,6 +529,12 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
             "summary": str(res.get("selection_reason") or localized_error(ErrorCode.INSUFFICIENT_HISTORY, lang)),
             "error_code": ErrorCode.INSUFFICIENT_HISTORY,
         }
+    basis, end = res.get("basis_days"), res.get("history_end") or res.get("today_date")
+    based = _t(lang, f" Based on {basis} days of sales up to {end}.", f" {end} तक के {basis} दिनों की बिक्री पर आधारित।",
+               f" {end} tak ke {basis} din ki bikri par aadharit.")
+    if res.get("low_confidence"):
+        based += _t(lang, " That is little history, so treat this as a rough guess.", " इतने कम दिनों पर यह मोटा अंदाज़ा ही है।",
+                    " Itne kam din par yeh mota andaza hi hai.")
     if horizon == 1 and res.get("tomorrow"):
         tmr = res["tomorrow"]
         rng = ""
@@ -541,17 +547,17 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
             )
         msg = _t(
             lang,
-            f"Expected sales for tomorrow ({tmr['business_date']}): {_inr(tmr['expected'])}.{rng} Based on {res['basis_days']} days of history ({res['display_name']}).",
-            f"आने वाले कल ({tmr['business_date']}) की अनुमानित बिक्री: {_inr(tmr['expected'])}।{rng} ({res['basis_days']} दिन के रिकॉर्ड पर आधारित)।",
-            f"Aane wale kal ({tmr['business_date']}) ki expected bikri: {_inr(tmr['expected'])}.{rng} ({res['basis_days']} din ki history par aadharit).",
+            f"Expected sales for tomorrow ({tmr['business_date']}): {_inr(tmr['expected'])}.{rng}{based}",
+            f"आने वाले कल ({tmr['business_date']}) की अनुमानित बिक्री: {_inr(tmr['expected'])}।{rng}{based}",
+            f"Aane wale kal ({tmr['business_date']}) ki expected bikri: {_inr(tmr['expected'])}.{rng}{based}",
         )
     else:
         total_exp = sum(float(d["expected"]) for d in res.get("days", []))
         msg = _t(
             lang,
-            f"Expected sales for next {horizon} days ({res['target_date_start']} to {res['target_date_end']}): {_inr(total_exp)}. Model: {res['display_name']}.",
-            f"अगले {horizon} दिनों ({res['target_date_start']} से {res['target_date_end']}) की अनुमानित बिक्री: {_inr(total_exp)}। मॉडल: {res['display_name']}।",
-            f"Agle {horizon} din ({res['target_date_start']} se {res['target_date_end']}) ki expected bikri: {_inr(total_exp)}. Model: {res['display_name']}.",
+            f"Expected sales for next {horizon} days ({res['target_date_start']} to {res['target_date_end']}): {_inr(total_exp)}.{based}",
+            f"अगले {horizon} दिनों ({res['target_date_start']} से {res['target_date_end']}) की अनुमानित बिक्री: {_inr(total_exp)}।{based}",
+            f"Agle {horizon} din ({res['target_date_start']} se {res['target_date_end']}) ki expected bikri: {_inr(total_exp)}.{based}",
         )
     return {"data": res, "summary": msg}
 
@@ -566,9 +572,9 @@ def _handle_forecast_evaluation(ctx: Any, args: Dict[str, Any], role: str, lang:
     mae = _inr(ev.get("mae"))
     msg = _t(
         lang,
-        f"Selected model: {res['display_name']} (evaluated on {ev['n_obs']} days at {ev['evaluated_horizon']}-day horizon). Average error (MAE): {mae}, WAPE: {wape}.",
-        f"चुना गया मॉडल: {res['display_name']} ({ev['n_obs']} दिनों के {ev['evaluated_horizon']}-दिन मूल्यांकन पर)। औसत त्रुटि (MAE): {mae}, WAPE: {wape}।",
-        f"Chuna gaya model: {res['display_name']} ({ev['n_obs']} din ke {ev['evaluated_horizon']}-day test par). Average error (MAE): {mae}, WAPE: {wape}.",
+        f"Checked on the last {ev['n_obs']} days, the forecast was off by about {mae} a day on average ({wape} of sales). Method: {res['display_name']}.",
+        f"पिछले {ev['n_obs']} दिनों पर जाँचा: अनुमान रोज़ औसतन लगभग {mae} ऊपर-नीचे रहा (बिक्री का {wape})। तरीका: {res['display_name']}।",
+        f"Pichhle {ev['n_obs']} din par jaancha: andaza roz average lagbhag {mae} upar-neeche raha (bikri ka {wape}). Tareeka: {res['display_name']}.",
     )
     return {"data": res, "summary": msg}
 
@@ -608,8 +614,19 @@ def _handle_product_demand(ctx: Any, args: Dict[str, Any], role: str, lang: str)
         if not sel:
             msg = _t(lang, "No reorder suggestions right now.", "अभी किसी उत्पाद के लिए ऑर्डर सुझाव नहीं है।", "Abhi kisi product ka reorder suggestion nahi hai.")
         else:
-            desc = ", ".join(f"{x['product_name']} (order {x['suggested_order_qty']:g} {x['unit']})" for x in sel[:5])
-            msg = _t(lang, f"Suggested reorders: {desc}.", f"ऑर्डर सुझाव: {desc}।", f"Reorder sujhav: {desc}.")
+            def why(x: Dict[str, Any]) -> str:  # the reason it is on the list, from the numbers in the result only
+                order = f"{x['suggested_order_qty']:g} {x['unit']}"
+                if x.get("stock") is not None and x["stock"] <= 0:
+                    return _t(lang, f"{x['product_name']} (out of stock; order {order})", f"{x['product_name']} (स्टॉक खत्म; {order} मँगाएँ)", f"{x['product_name']} (stock khatam; {order} mangwayein)")
+                left = x.get("days_of_stock_left")
+                if left is not None:
+                    return _t(lang, f"{x['product_name']} (~{left:g} days left; order {order})", f"{x['product_name']} (करीब {left:g} दिन का बचा; {order} मँगाएँ)", f"{x['product_name']} (karib {left:g} din ka bacha; {order} mangwayein)")
+                return _t(lang, f"{x['product_name']} (below reorder level; order {order})", f"{x['product_name']} (तय सीमा से कम; {order} मँगाएँ)", f"{x['product_name']} (tay seema se kam; {order} mangwayein)")
+            desc = ", ".join(why(x) for x in sel[:5])
+            window = res.get("window_days", 90)
+            msg = _t(lang, f"Suggested reorders: {desc}. Based on sales in the last {window} days; out-of-stock days are not counted as zero sales.",
+                     f"ऑर्डर सुझाव: {desc}। पिछले {window} दिनों की बिक्री पर आधारित; स्टॉक खत्म वाले दिन शून्य बिक्री नहीं गिने।",
+                     f"Reorder sujhav: {desc}. Pichhle {window} din ki bikri par; stock khatam wale din zero bikri nahi gine.")
     return {"data": {"focus": focus, "product_ids": [x["product_id"] for x in sel], "counts": res.get("counts", {}), "items": sel, "lead_time_note": res.get("lead_time_note", "")}, "summary": msg}
 
 

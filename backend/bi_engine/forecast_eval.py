@@ -24,7 +24,10 @@ from bi_engine.op_store import OperationalStore
 from bi_engine.sales_forecast import drop_shutdowns, predict as existing_level_weekday
 
 WEEK = 7
-TAIL = 0.09  # nominal ~80% interval when calibrated on out-of-sample residuals
+# Residual quantiles of the chosen model's own backtest are too small: it was chosen because they were small.
+# 0.09/0.91 held only 68-73% of later days on development seeds (Night 9B); 0.05/0.95 held 77-82%, so the range
+# is meant as "about 8 days in 10". Measured coverage is reported, never assumed.
+TAIL = 0.05
 MIN_SALE_DAYS = 7
 LOW_CONFIDENCE_DAYS = 14
 CHALLENGER_MIN_GAIN = 0.02  # challenger must beat best simple baseline MAE by >= 2%
@@ -607,6 +610,7 @@ def forecast_with_selection(
         "enough_data": True,
         "basis_days": basis_days,
         "history_days": len(sales_arr),
+        "history_end": series.dates[-1].isoformat() if series.dates else None,  # the last day the forecast learned from
         "low_confidence": low_confidence,
         "horizon": horizon,
         "requested_horizon": sel["requested_horizon"],

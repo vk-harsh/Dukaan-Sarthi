@@ -93,6 +93,23 @@ def _round_order_qty(raw_qty: float, unit: str) -> float:
     return float(math.ceil(raw_qty))
 
 
+def _empty_shelf(name: str, unit: str, stock: Optional[float], daily: float, empty_days: int, lang: str) -> str:
+    """Days with nothing on the shelf say nothing about how much would have sold, so they are left out and said so."""
+    if not empty_days:
+        return ""
+    if daily <= 0:  # every day we could measure was empty
+        if lang == "hi":
+            return f"{name} {empty_days} दिन से स्टॉक में नहीं है, इसलिए इसकी माँग का अंदाज़ा नहीं है। मौजूदा स्टॉक: {stock or 0:g} {unit}।"
+        if lang == "hinglish":
+            return f"{name} {empty_days} din se stock mein nahi hai, isliye iski maang ka andaza nahi hai. Maujooda stock: {stock or 0:g} {unit}."
+        return f"{name} has been out of stock for {empty_days} days, so its demand is not known. Current stock: {stock or 0:g} {unit}."
+    if lang == "hi":
+        return f" {empty_days} दिन स्टॉक खत्म था; उन दिनों को शून्य बिक्री नहीं गिना।"
+    if lang == "hinglish":
+        return f" {empty_days} din stock khatam tha; un dinon ko zero bikri nahi gina."
+    return f" {empty_days} out-of-stock days were not counted as zero sales."
+
+
 def _explain(
     name: str,
     unit: str,
@@ -254,7 +271,13 @@ def compute_product_demand(
             "is_dead_stock_candidate": is_dead,
             "last_sold_date": last_sold_str,
             "days_since_last_sale": days_since_sale,
-            "explanation": _explain(name, unit, daily_est, stock, days_left, suggested_qty, cover_d, lang),
+            "stockout_days": int(info.get("stockout_days") or 0),
+            "explanation": (
+                _empty_shelf(name, unit, stock, daily_est, int(info.get("stockout_days") or 0), lang)
+                if daily_est <= 0 and info.get("stockout_days")
+                else _explain(name, unit, daily_est, stock, days_left, suggested_qty, cover_d, lang)
+                + _empty_shelf(name, unit, stock, daily_est, int(info.get("stockout_days") or 0), lang)
+            ),
         })
 
     # Prioritize actionable items: out/reorder first (lowest days left), then rising demand, then slow/dead
