@@ -1,0 +1,381 @@
+import { useEffect, useState } from 'react';
+import { FiAlertTriangle, FiInfo, FiPackage, FiTrendingUp } from 'react-icons/fi';
+import type { JobAction } from '../../api/contract';
+import { useApi } from '../../hooks/useApi';
+import type { UILanguage } from '../../i18n/strings';
+import { Badge, Button, Card, pick, plural, rupees, Skeleton } from '../../ui/kit';
+import { dateLabel } from './conclusions';
+
+interface EvalSummary {
+  evaluation_set: string;
+  n_obs: number;
+  n_windows: number;
+  mae: number | null;
+  rmse: number | null;
+  wape: number | null;
+  bias: number | null;
+  mase: number | null;
+}
+
+interface CandidateRow {
+  model: string;
+  display_name: string;
+  is_baseline: boolean;
+  n_obs: number;
+  mae: number | null;
+  rmse: number | null;
+  wape: number | null;
+  runtime_ms: number;
+}
+
+interface ForecastEvalResponse {
+  enough_data: boolean;
+  basis_days: number;
+  history_days?: number;
+  low_confidence: boolean;
+  horizon: number;
+  selected_model: string | null;
+  display_name: string | null;
+  selection_reason: string;
+  interval_method?: string;
+  interval_coverage_pct: number | null;
+  evaluation: EvalSummary | null;
+  baseline_comparison: { best_baseline: string; best_baseline_mae: number; best_baseline_wape: number | null } | null;
+  evaluated_at: string;
+  tomorrow: { business_date: string; expected: number; low: number | null; high: number | null } | null;
+  days: Array<{ business_date: string; expected: number; low: number | null; high: number | null }>;
+  candidates: CandidateRow[];
+}
+
+interface DemandItem {
+  product_id: number;
+  product_name: string;
+  category: string;
+  unit: string;
+  stock: number | null;
+  estimated_daily_demand: number;
+  estimated_weekly_demand: number;
+  demand_pattern: 'regular' | 'intermittent' | 'insufficient' | 'none';
+  method: string;
+  demand_trend: 'rising' | 'falling' | 'stable' | 'unknown';
+  days_of_stock_left: number | null;
+  expected_depletion_date: string | null;
+  suggested_order_qty: number;
+  needs_reorder: boolean;
+  is_slow_moving: boolean;
+  is_dead_stock_candidate: boolean;
+  explanation: string;
+}
+
+interface DemandResponse {
+  as_of_date: string;
+  lead_time_days_assumed: number;
+  cover_days_assumed: number;
+  lead_time_note: string;
+  counts: { reorder: number; slow_moving: number; dead_stock: number; rising: number; intermittent: number; regular: number };
+  items: DemandItem[];
+}
+
+interface InsightItem {
+  id: string;
+  kind: string;
+  severity: 'info' | 'good' | 'warning';
+  title: string;
+  evidence: string;
+  date_range: string;
+  limitation: string;
+  action_screen: 'bill' | 'maal' | 'khata' | 'hisaab' | 'settings';
+}
+
+export function PredictiveInsights({
+  uiLang,
+  role,
+  onOpen,
+  reloadKey = 0,
+}: {
+  uiLang: UILanguage;
+  role: 'owner' | 'staff';
+  onOpen: (target: Omit<JobAction, 'label'>) => void;
+  reloadKey?: number;
+}) {
+  const { request } = useApi();
+  const [evalData, setEvalData] = useState<ForecastEvalResponse | null>(null);
+  const [demand, setDemand] = useState<DemandResponse | null>(null);
+  const [insights, setInsights] = useState<InsightItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    Promise.allSettled([
+      request<ForecastEvalResponse>('get', `/api/forecast/evaluate?horizon=7&lang=${uiLang}`),
+      request<DemandResponse>('get', `/api/demand/products?window_days=90&lead_time_days=3&cover_days=7&lang=${uiLang}`),
+      request<{ insights: InsightItem[] }>('get', `/api/insights/business?lang=${uiLang}`),
+    ]).then(([eRes, dRes, iRes]) => {
+      if (!active) return;
+      if (eRes.status === 'fulfilled') setEvalData(eRes.value);
+      if (dRes.status === 'fulfilled') setDemand(dRes.value);
+      if (iRes.status === 'fulfilled') setInsights(iRes.value.insights ?? []);
+      if (eRes.status === 'rejected' && dRes.status === 'rejected' && iRes.status === 'rejected') setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [uiLang, role, reloadKey]);
+
+  const t = (hg: string, hi: string, en: string) => pick(uiLang, hg, hi, en);
+
+  if (failed) return null;
+  if (!evalData && !demand && !insights) {
+    return (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-44" />
+        <Skeleton className="h-44" />
+      </div>
+    );
+  }
+
+  const reorderItems = (demand?.items ?? []).filter((i) => i.needs_reorder && i.suggested_order_qty > 0).slice(0, 5);
+  const next7Total = evalData?.days.reduce((s, d) => s + d.expected, 0) ?? 0;
+
+  return (
+    <div className="space-y-4" data-sarthi-id="hisaab.predictions">
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Tomorrow + 7-day forecast summary with plain-language explanation & technical metrics */}
+        <Card
+          data-testid="forecast-eval-card"
+          title={t('Bikri ka smart andaza', 'बिक्री का स्मार्ट अनुमान', 'Forecast & reliability')}
+          subtitle={
+            evalData?.enough_data
+              ? t(
+                  `${evalData.basis_days} din ke bill ke aadhar par`,
+                  `${evalData.basis_days} दिन के बिलों के आधार पर`,
+                  `Based on ${plural(evalData.basis_days, 'day')} of sales history`
+                )
+              : t('Kam data — pehle aur bill jodein', 'कम डेटा — पहले और बिल जोड़ें', 'Preliminary — more sales history needed')
+          }
+          action={
+            evalData?.enough_data ? (
+              <Badge tone={evalData.low_confidence ? 'warning' : 'info'}>
+                {evalData.low_confidence ? t('Kaccha andaza', 'कच्चा अनुमान', 'Preliminary') : t('Jaancha hua', 'परखा हुआ', 'Backtested')}
+              </Badge>
+            ) : undefined
+          }
+        >
+          {!evalData ? (
+            <Skeleton className="h-28" />
+          ) : !evalData.enough_data ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+              <p className="font-medium">{evalData.selection_reason}</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {t(
+                  'Kam se kam 7 alag din ke bill chahiye taaki andaza sahi tareeke se ban sake.',
+                  'सही अनुमान के लिए कम से कम 7 अलग दिनों के बिल आवश्यक हैं।',
+                  'At least 7 separate days of completed bills are required before generating sales predictions.'
+                )}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t('Kal ki sambhavit bikri', 'कल की संभावित बिक्री', 'Expected sales tomorrow')}
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50" data-testid="tomorrow-forecast">
+                    {rupees(evalData.tomorrow?.expected)}
+                  </p>
+                  {evalData.tomorrow?.low != null && evalData.tomorrow?.high != null && (
+                    <p className="mt-0.5 text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                      {t('Range:', 'रेंज:', 'Likely range:')} {rupees(evalData.tomorrow.low)} – {rupees(evalData.tomorrow.high)}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t('Agle 7 din (kul)', 'अगले 7 दिन (कुल)', 'Next 7 days (total)')}
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
+                    {rupees(next7Total)}
+                  </p>
+                  {evalData.evaluation?.mae != null && (
+                    <p className="mt-0.5 text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                      {t(
+                        `Ausat farq: ${rupees(evalData.evaluation.mae)}/din`,
+                        `औसत अंतर: ${rupees(evalData.evaluation.mae)}/दिन`,
+                        `Avg past miss: ${rupees(evalData.evaluation.mae)}/day`
+                      )}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-testid="how-calculated">
+                <summary className="flex min-h-[36px] cursor-pointer items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                  <FiInfo aria-hidden="true" className="h-4 w-4 text-brand-600" />
+                  {t('Yeh kaise nikala gaya?', 'यह कैसे निकाला गया?', 'How was this calculated?')}
+                </summary>
+                <div className="mt-2 space-y-2 text-sm text-slate-600 dark:text-slate-400">
+                  <p>
+                    {t(
+                      'App aapke pichhle dinon ki bikri (cancel bill aur wapsi hatakar) par kai tareeke test karta hai aur jo tareeka pichhle hafton mein sabse sahi raha, usi se agla andaza lagata hai. Internet ki zaroorat nahi.',
+                      'यह ऐप आपके पिछले दिनों की बिक्री (रद्द बिल व वापसी हटाकर) पर कई तरीके जाँचता है और जो पिछले हफ़्तों में सबसे सटीक रहा, उसी से अनुमान बनाता है। इंटरनेट की आवश्यकता नहीं।',
+                      'Dukaan Sarthi tests multiple offline forecasting methods on your completed past daily sales (excluding cancelled bills and subtracting returns), and automatically selects the one with the lowest recent historical error.'
+                    )}
+                  </p>
+                  {evalData.evaluation?.wape != null && (
+                    <p>
+                      {t(
+                        `Pichhle ${evalData.evaluation.n_obs} test dinon mein ausat farq ${rupees(evalData.evaluation.mae)} raha (WAPE ${evalData.evaluation.wape}%).`,
+                        `पिछले ${evalData.evaluation.n_obs} परीक्षण दिनों में औसत अंतर ${rupees(evalData.evaluation.mae)} रहा (WAPE ${evalData.evaluation.wape}%)।`,
+                        `Across ${plural(evalData.evaluation.n_obs, 'historical test day')}, the forecast differed from actual sales by ${rupees(evalData.evaluation.mae)}/day on average (WAPE ${evalData.evaluation.wape}%).`
+                      )}
+                    </p>
+                  )}
+                  <details className="pt-1">
+                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                      {t('Technical jaankari', 'तकनीकी जानकारी', 'Technical details')}
+                    </summary>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                      <dt>{t('Model', 'मॉडल', 'Selected algorithm')}</dt>
+                      <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200">{evalData.display_name}</dd>
+                      <dt>{t('Evaluation', 'मूल्यांकन', 'Evaluation split')}</dt>
+                      <dd className="tabular-nums">{evalData.evaluation?.evaluation_set} ({evalData.evaluation?.n_obs ?? 0} obs)</dd>
+                      <dt>MAE / RMSE</dt>
+                      <dd className="tabular-nums">
+                        {evalData.evaluation?.mae != null ? `${rupees(evalData.evaluation.mae)} / ${rupees(evalData.evaluation.rmse)}` : '—'}
+                      </dd>
+                      <dt>WAPE / MASE</dt>
+                      <dd className="tabular-nums">
+                        {evalData.evaluation?.wape != null ? `${evalData.evaluation.wape}%` : '—'} / {evalData.evaluation?.mase ?? '—'}
+                      </dd>
+                      <dt>{t('Bias', 'पूर्वाग्रह', 'Bias (pred − actual)')}</dt>
+                      <dd className="tabular-nums">{evalData.evaluation?.bias != null ? rupees(evalData.evaluation.bias) : '—'}</dd>
+                      <dt>{t('Range coverage', 'रेंज कवरेज', 'Measured interval coverage')}</dt>
+                      <dd className="tabular-nums">{evalData.interval_coverage_pct != null ? `${evalData.interval_coverage_pct}%` : '—'}</dd>
+                    </dl>
+                    {evalData.baseline_comparison && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Baseline: <span className="font-mono">{evalData.baseline_comparison.best_baseline}</span> (MAE {rupees(evalData.baseline_comparison.best_baseline_mae)})
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-slate-500">{evalData.selection_reason}</p>
+                  </details>
+                </div>
+              </details>
+            </div>
+          )}
+        </Card>
+
+        {/* Evidence-backed BI Insights */}
+        <Card
+          data-testid="bi-insights-card"
+          title={t('Vyapaar ke kaam ke sanket', 'व्यापार के उपयोगी संकेत', 'Business insights')}
+          subtitle={t('Sirf asli data par aadharit', 'केवल वास्तविक डेटा पर आधारित', 'Evidence-backed signals from your records')}
+        >
+          {!insights ? (
+            <Skeleton className="h-28" />
+          ) : insights.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {t('Aur bill banne par yahan kaam ke sanket dikhenge.', 'और बिल बनने पर यहाँ उपयोगी संकेत दिखेंगे।', 'More actionable insights will appear as sales history grows.')}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {insights.map((ins) => (
+                <li key={ins.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      {ins.severity === 'warning' ? (
+                        <FiAlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-600" />
+                      ) : (
+                        <FiTrendingUp aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600" />
+                      )}
+                      {ins.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                      {ins.evidence} · {ins.date_range}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-500">{ins.limitation}</p>
+                  </div>
+                  <Button
+                    className="px-3 text-sm"
+                    onClick={() => onOpen({ screen: ins.action_screen })}
+                  >
+                    {t('Dekhein', 'देखें', 'Open')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      {/* Product demand & smart reorder recommendations */}
+      {demand && (reorderItems.length > 0 || demand.counts.slow_moving > 0 || demand.counts.dead_stock > 0) && (
+        <Card
+          data-testid="demand-reorder-card"
+          title={t('Maal mangwane ki salah', 'माल मँगवाने की सलाह', 'Demand & reorder recommendations')}
+          subtitle={t(
+            `${demand.lead_time_days_assumed} din supply samay aur ${demand.cover_days_assumed} din backup ke maana hua andaza`,
+            `${demand.lead_time_days_assumed} दिन सप्लाई समय व ${demand.cover_days_assumed} दिन कवर की मान्यता पर आधारित`,
+            `Assumes ${demand.lead_time_days_assumed}-day supplier lead time and ${demand.cover_days_assumed}-day cover (configurable assumption)`
+          )}
+          action={
+            <Button onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
+              <FiPackage aria-hidden="true" className="h-4 w-4" />
+              {t('Maal kholein', 'माल खोलें', 'Open inventory')}
+            </Button>
+          }
+        >
+          <div className="mb-3 flex flex-wrap gap-2 text-xs">
+            <Badge tone={demand.counts.reorder > 0 ? 'warning' : 'good'}>
+              {t(`${demand.counts.reorder} mangwana hai`, `${demand.counts.reorder} मँगवाना है`, `${plural(demand.counts.reorder, 'item')} to reorder`)}
+            </Badge>
+            <Badge tone="neutral">
+              {t(`${demand.counts.regular} roz bikte`, `${demand.counts.regular} नियमित`, `${demand.counts.regular} regular`)}
+            </Badge>
+            <Badge tone="neutral">
+              {t(`${demand.counts.intermittent} ruk-rukkar`, `${demand.counts.intermittent} कभी-कभार`, `${demand.counts.intermittent} intermittent (SBA)`)}
+            </Badge>
+            {demand.counts.dead_stock > 0 && (
+              <Badge tone="danger">
+                {t(`${demand.counts.dead_stock} 60+ din se band`, `${demand.counts.dead_stock} 60+ दिन बंद`, `${demand.counts.dead_stock} idle 60+ days`)}
+              </Badge>
+            )}
+          </div>
+          {reorderItems.length > 0 && (
+            <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+              {reorderItems.map((it) => (
+                <li key={it.product_id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{it.product_name}</span>
+                      <Badge tone={it.demand_pattern === 'intermittent' ? 'info' : 'neutral'}>
+                        {it.demand_pattern === 'intermittent' ? 'Croston/SBA' : 'EWMA'}
+                      </Badge>
+                      {it.demand_trend === 'rising' && (
+                        <Badge tone="good">{t('Badh rahi hai', 'माँग बढ़ रही', 'Rising')}</Badge>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{it.explanation}</p>
+                    {it.expected_depletion_date && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t('Sambhavit khatam tareekh:', 'संभावित समाप्ति:', 'Est. depletion:')} ~{dateLabel(uiLang, it.expected_depletion_date)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{t('Order sujhav', 'ऑर्डर सुझाव', 'Suggested order')}</p>
+                    <p className="text-base font-bold text-brand-700 dark:text-brand-300">
+                      {it.suggested_order_qty} {it.unit}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}

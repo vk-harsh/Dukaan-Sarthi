@@ -216,6 +216,7 @@ const runFlows = async () => {
   check('Pro toggle via Enter sets aria-pressed', (await at('home.mode.pro').getAttribute('aria-pressed')) === 'true');
   const stored = await page.evaluate(() => localStorage.getItem('dukaan_home_view_v1'));
   check('localStorage stores only mode string "pro"', stored === 'pro', stored);
+  await page.waitForLoadState('networkidle');
 
   await openHome();
   check('Pro mode persists after reload', (await at('home.mode.pro').getAttribute('aria-pressed')) === 'true');
@@ -245,6 +246,7 @@ const runFlows = async () => {
 
   // 4. Exact fixture calculation tests (override /api/home only, derive from valid baseSummary)
   await at('home.mode.pro').click();
+  await page.waitForLoadState('networkidle');
   const fixtureCases = [
     {
       name: '1250.50 / 2 vs 1000 -> ₹625.25, up ₹250.50',
@@ -397,6 +399,8 @@ const runFlows = async () => {
   await retryBtn.waitFor();
   await retryBtn.click();
   await page.waitForFunction(() => document.querySelector('[data-testid="home-sales"]')?.textContent?.trim() === '₹1,640' && !document.querySelector('[role="alert"]'));
+  await page.waitForTimeout(150);
+  await page.waitForLoadState('networkidle');
   check('summary failure retry succeeds and clears error', true);
   await page.unroute('**/api/home');
   allowErrors = false;

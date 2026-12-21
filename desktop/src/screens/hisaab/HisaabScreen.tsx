@@ -24,6 +24,7 @@ import {
 import { CloseDay } from './CloseDay';
 import { HeatGrid } from './HeatGrid';
 import { PaymentBreakdown } from './PaymentBreakdown';
+import { PredictiveInsights } from './PredictiveInsights';
 import { SalesChart } from './SalesChart';
 
 const MOST_BARS = 8;
@@ -320,6 +321,8 @@ function Report({ role, uiLang, dark, onAdvancedChange, onOpen, onOpenDaybook }:
             {stock && <InventoryHealthCard stock={stock} uiLang={uiLang} onOpen={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })} />}
             {balances && <CreditHealthCard balances={balances} uiLang={uiLang} onOpen={() => onOpen({ screen: 'khata' })} />}
           </div>
+
+          <PredictiveInsights uiLang={uiLang} role={role} onOpen={onOpen} reloadKey={attempt} />
         </div>
       )}
     </>
