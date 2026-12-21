@@ -140,3 +140,21 @@ def test_how_to_remove_an_item_is_help_about_removing(shops):
         out = Talk(shops["base"]).say(text, lang)
         assert out["sub_intent"] == "help_guidance"
         assert any(w in out["message"] for w in ("bin button", "कूड़ेदान"))
+    for text in ("Can you tell me how to delete a product?", "What happens if I delete a product?"):  # the stock list, not a bill line
+        out = Talk(shops["base"]).say(text, "en")
+        assert out["sub_intent"] == "help_guidance" and "bin button" not in out["message"], out["message"]
+
+
+def test_units_and_came_written_in_hindi_script(shops):
+    """Found by the untouched set: "एमएल" was not a unit, and an amount said before the name was not money from that customer."""
+    t = Talk(shops["base"])
+    t.say("पाँच सौ एमएल वाला अमूल दूध दो पैकेट बिल में डालो", "hi")
+    assert [(i["product_name"], i["quantity"]) for i in t.form.bill] == [("Amul Milk 500ml", 2.0)]
+    t = Talk(shops["base"])
+    t.say("500 ml wala amul doodh 2 packet bill mein daalo")  # the count once split "500" into 50 packets of "0 ml"
+    assert [(i["product_name"], i["quantity"]) for i in t.form.bill] == [("Amul Milk 500ml", 2.0)]
+    out = Talk(shops["base"]).say("दो सौ अस्सी रुपये मीना से आए", "hi")
+    assert out["sub_intent"] == "clarify_customer" and "₹280" in out["message"]  # same short question as "मीना से 280 आए"
+    out = Talk(shops["base"]).say("280 rupaye Meena se aaye")
+    assert out["sub_intent"] == "write_khata"
+    assert Talk(shops["base"]).say("500 rupaye supplier se aaye")["sub_intent"] == "write_daybook"

@@ -209,7 +209,10 @@ try {
 
   // ── Staff ──
   await id(page, 'nav.more').click();
+  // The switch is a request; reloading before it returns would come back as owner.
+  const switched = page.waitForResponse((r) => r.url().endsWith('/api/auth/role') && r.request().method() === 'POST');
   await id(page, 'role.staff').click();
+  await switched;
   await page.keyboard.press('Escape');
   await page.reload();
   await id(page, 'section.dashboard_kpis').waitFor();

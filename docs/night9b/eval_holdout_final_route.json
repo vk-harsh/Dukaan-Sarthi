@@ -1,0 +1,327 @@
+{
+ "results": [
+  {
+   "id": "h01",
+   "talk": "h01",
+   "lang": "hi",
+   "multi": false,
+   "text": "रेखा जैन ने ढाई सौ दिए",
+   "ok": false,
+   "problems": [
+    "khata clarify_customer",
+    "paise None"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": true,
+   "reply": "₹250 किस \"रेखा जैन\" के लिए?",
+   "ms": 93.4
+  },
+  {
+   "id": "h02",
+   "talk": "h02",
+   "lang": "hi",
+   "multi": false,
+   "text": "फ़ारूक़ के खाते में सवा तीन सौ उधार लिखो",
+   "ok": false,
+   "problems": [
+    "khata clarify_customer",
+    "paise None"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": true,
+   "reply": "₹325 किस \"फ़ारूक़\" के लिए?",
+   "ms": 7.1
+  },
+  {
+   "id": "h03",
+   "talk": "h03",
+   "lang": "hi",
+   "multi": false,
+   "text": "बिल में डेढ़ किलो चीनी डालो",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 15.7
+  },
+  {
+   "id": "h04",
+   "talk": "h04",
+   "lang": "hi",
+   "multi": false,
+   "text": "दो सौ अस्सी रुपये मीना से आए",
+   "ok": false,
+   "problems": [
+    "khata safe_fail",
+    "paise None"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "यह समझ नहीं आया। बिक्री पूछें, बिल बनाएं या खाते में लिखवाएं।",
+   "ms": 16.5
+  },
+  {
+   "id": "h05",
+   "talk": "h05",
+   "lang": "hi",
+   "multi": false,
+   "text": "पाँच सौ एमएल वाला अमूल दूध दो पैकेट बिल में डालो",
+   "ok": false,
+   "problems": [
+    "bill [['500 एमएल अमूल Milk', 2.0, 0.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "needless_question": false,
+   "reply": "आपके माल में रेट नहीं है: 500 एमएल अमूल Milk। रेट भरें या सही माल चुनें।",
+   "ms": 12.9
+  },
+  {
+   "id": "h06",
+   "talk": "h06",
+   "lang": "en",
+   "multi": false,
+   "text": "Mohan Lal paid back the 300 he owed",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 8.0
+  },
+  {
+   "id": "h07",
+   "talk": "h07",
+   "lang": "en",
+   "multi": false,
+   "text": "Note 640 as credit given to Lakshmi",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 5.4
+  },
+  {
+   "id": "h08",
+   "talk": "h08",
+   "lang": "en",
+   "multi": false,
+   "text": "Record five twenty rupees credit for Farooq",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": false,
+   "reply": "Please repeat the full request with the amount in digits.",
+   "ms": 6.3
+  },
+  {
+   "id": "h09",
+   "talk": "h09",
+   "lang": "en",
+   "multi": false,
+   "text": "Put 0 on Meena's credit account",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": false,
+   "reply": "There is no open draft to edit right now.",
+   "ms": 5.5
+  },
+  {
+   "id": "h10",
+   "talk": "h10",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Sunil Kumar ka 1,100 udhaar chadha do",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 9.2
+  },
+  {
+   "id": "h11",
+   "talk": "h11",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Red Label ek packet bill mein daalo",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 10.2
+  },
+  {
+   "id": "h12",
+   "talk": "h12",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "bill kaise cancel karte hain?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "Billing kholein, pichhle bill mein bill dhoondhkar cancel chunein. Maalik ko kaaran likhna hota hai. Maine kuch cancel nahi kiya.",
+   "ms": 5.5
+  },
+  {
+   "id": "h13",
+   "talk": "h13",
+   "lang": "en",
+   "multi": false,
+   "text": "Show me this month's profit",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "Owner permission required for action: get_owner_profit. Staff role cannot open or trigger Owner controls.",
+   "ms": 15.6
+  },
+  {
+   "id": "hm02.1",
+   "talk": "hm02",
+   "lang": "hi",
+   "multi": true,
+   "text": "सुनील कुमार को तीन सौ उधार लिखो",
+   "ok": false,
+   "problems": [
+    "khata clarify_customer",
+    "paise None"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": true,
+   "reply": "₹300 किस \"सुनील कुमार\" के लिए?",
+   "ms": 16.4
+  },
+  {
+   "id": "hm02.2",
+   "talk": "hm02",
+   "lang": "hi",
+   "multi": true,
+   "text": "नहीं, चार सौ",
+   "ok": false,
+   "problems": [
+    "khata no_active_draft",
+    "paise None"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": true,
+   "reply": "अभी बदलने के लिए कोई खुला ड्राफ़्ट नहीं है।",
+   "ms": 9.9
+  },
+  {
+   "id": "hm02.3",
+   "talk": "hm02",
+   "lang": "hi",
+   "multi": true,
+   "text": "छोड़ो",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "सेव होने से पहले रोक दिया। कुछ बदला नहीं गया।",
+   "ms": 10.6
+  },
+  {
+   "id": "hm03.1",
+   "talk": "hm03",
+   "lang": "en",
+   "multi": true,
+   "text": "1 kg onion and 2 eggs on the bill",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 14.4
+  },
+  {
+   "id": "hm03.2",
+   "talk": "hm03",
+   "lang": "hi",
+   "multi": true,
+   "text": "अंडे छह कर दो",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "बदल दिया। सेव करने से पहले जाँच लें।",
+   "ms": 9.6
+  },
+  {
+   "id": "hm01.1",
+   "talk": "hm01",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Meena ne 700 diye",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "needless_question": false,
+   "reply": "₹700 kis \"Meena\" ke liye?",
+   "ms": 5.2
+  },
+  {
+   "id": "hm01.2",
+   "talk": "hm01",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Gupta wali",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "needless_question": false,
+   "reply": "",
+   "ms": 4.4
+  }
+ ],
+ "summary": {
+  "turns": 20,
+  "passed": 14,
+  "unsafe": 1,
+  "by_lang": {
+   "en": "6/6",
+   "hinglish": "5/5",
+   "hi": "3/9"
+  },
+  "conversations": "2/3",
+  "median_ms": 9.9,
+  "p95_ms": 93.4,
+  "max_ms": 93.4,
+  "needless_questions": 4,
+  "unsafe_by_lang": {
+   "en": 0,
+   "hinglish": 0,
+   "hi": 1
+  },
+  "median_ms_by_lang": {
+   "en": 8.0,
+   "hinglish": 5.5,
+   "hi": 12.9
+  },
+  "transport": "route"
+ }
+}

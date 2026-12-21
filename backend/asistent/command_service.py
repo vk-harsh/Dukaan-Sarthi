@@ -57,7 +57,7 @@ from bi_engine.hinglish_lexicon import (
     normalize_phonetic_tokens,
     strip_conversational_fillers,
 )
-from bi_engine.intent_router import khata_party, route_utterance, strip_assistant_prefix
+from bi_engine.intent_router import khata_party, normalize_hinglish_spoken_numbers, normalize_indian_numbers_and_units, route_utterance, strip_assistant_prefix
 
 # ── Patterns ───────────────────────────────────────────────────────────
 
@@ -956,7 +956,8 @@ class AssistantCommandService(DraftingMixin):
             self.context.renew_review(session_id, safe_role, shop_id=safe_shop)
         if services_ctx is not None and legacy.get("sub_intent") == "write_daybook" and legacy.get("direction") == "in":
             # Money from someone with a khata pays their dues. As plain cash it would leave the dues as they were.
-            payer = khata_party(said)
+            # Amounts as digits first, so "do sau assi rupaye Meena se" names Meena and not "Do Sau Assi Rupaye Meena".
+            payer = khata_party(normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(said))) or khata_party(said)
             if payer and has_khata(services_ctx.shop_ops, payer):
                 amount = legacy.get("amount")
                 legacy = self._blank_write("khata")

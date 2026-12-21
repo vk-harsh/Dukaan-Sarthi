@@ -106,11 +106,11 @@ def _split_quantity(seg: str) -> Tuple[Optional[float], Optional[Tuple[str, floa
         seg = f"{_START_NUMBER[first[0]]} {first[1]}"
     unit = "|".join(sorted(_MEASURES, key=len, reverse=True))
     # "Ek litre wala Amul doodh", "Amul doodh 1 litre wala": the size picks the pack; it is not how many.
-    m = re.match(rf"^(?:({_NUM})\s*(?:(?:{_PACKS})\s+)?)?({_NUM}\s*(?:{unit}))\s+(?:wala|wali|wale)\b\s*(.*)$", seg)
+    m = re.match(rf"^(?:({_NUM})(?![\d.])\s*(?:(?:{_PACKS})\s+)?)?((?<![\d.]){_NUM}\s*(?:{unit}))\s+(?:wala|wali|wale)\b\s*(.*)$", seg)
     if m and m.group(3):
         count, _measure, rest = _split_quantity(m.group(3)) if not m.group(1) else (None, None, m.group(3))
         return float(m.group(1) or count or 1), None, f"{rest} {m.group(2)}"
-    m = re.match(rf"^(.+?)\s+({_NUM}\s*(?:{unit}))\s+(?:wala|wali|wale)$", seg)
+    m = re.match(rf"^(.+?)\s+((?<![\d.]){_NUM}\s*(?:{unit}))\s+(?:wala|wali|wale)$", seg)
     if m:
         count, _measure, rest = _split_quantity(m.group(1))
         return (count or 1.0), None, f"{rest} {m.group(2)}"

@@ -85,7 +85,8 @@ def is_how_to(text: str) -> bool:
 
 # (words that name the subject, English, Hindi, Hinglish)
 _HELP: Tuple[Tuple[str, str, str, str], ...] = (
-    (r"\b(?:remove|delete|hata\w*|nikaal\w*|nikal\w*)\b.*\b(?:item|line|maal|cheez|product|saman|samaan)\b|\b(?:item|line|maal|cheez|product|saman|samaan)\b.*\b(?:remove|delete|hata\w*|nikaal\w*|nikal\w*)\b",
+    # A line on the bill. "Delete a product" is about the stock list and gets its own answer below.
+    (r"(?=.*\b(?:remove|delete|hata\w*|nikaal\w*|nikal\w*)\b)(?=.*\b(?:item|line|cheez|saman|samaan)\b|.*\b(?:bill|cart|parchi)\b.*\b(?:maal|product)\b|.*\b(?:maal|product)\b.*\b(?:bill|cart|parchi)\b)",
      "On the bill, press the bin button next to the item. Or say \"Maggi hata do\" and check the bill. I have not removed anything.",
      "बिल में उस माल के आगे वाला कूड़ेदान बटन दबाएँ। या बोलें \"Maggi hata do\" और बिल जाँच लें। मैंने कुछ नहीं हटाया।",
      "Bill mein us maal ke aage wala dustbin button dabayein. Ya bolein \"Maggi hata do\" aur bill check karein. Maine kuch nahi hataya."),

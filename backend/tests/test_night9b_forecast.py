@@ -175,3 +175,21 @@ def test_a_product_empty_the_whole_window_has_unknown_demand_not_no_sales(tmp_pa
     item = next(x for x in compute_product_demand(ops.op_store)["items"] if x["product_id"] == pid)
     assert "not known" in item["explanation"] and "No recent sales" not in item["explanation"]
     ops.op_store.close()
+
+
+def test_a_tie_between_models_is_settled_the_same_way_every_time(monkeypatch):
+    """Equal errors were broken on measured runtime, so the same data could pick a different model each run."""
+    import numpy as np
+
+    from bi_engine import forecast_eval as fe
+
+    real, clock = fe.backtest_model, iter(range(1000, 0, -1))
+
+    def later_looks_faster(*args, **kwargs):
+        result = real(*args, **kwargs)
+        result.runtime_ms = float(next(clock))
+        return result
+
+    monkeypatch.setattr(fe, "backtest_model", later_looks_faster)
+    picked = fe.evaluate_and_select(np.full(60, 1000.0), horizon=7)
+    assert picked["selected_model"] == "last_value", picked["selected_model"]  # first in the fixed list among the ties

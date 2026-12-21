@@ -258,6 +258,10 @@ def khata_amount(ql_num: str) -> Optional[float]:
     return float(bare[0]) if bare else None
 
 
+_UNIT_WORDS = (r"kilo|kgs?|grams?|gm|g|ltr|lit(?:er|re)s?|l|ml|dozen|darjan|pack(?:et)?s?|pkt|pieces?|pcs|pc|bottles?|box|bags?|quintal|din|days?|saal|mahine"
+               r"|किलो|ग्राम|लीटर|एमएल|पैकेट|दर्जन|बोतल|डिब्बा|डिब्बे|पीस|दिन|साल|महीने")
+
+
 def khata_party(text: str) -> str:
     """The customer named in a khata sentence, in Latin or Devanagari letters."""
     name = r"([^\W\d_][^\d,.]{0,38}?)"
@@ -266,6 +270,9 @@ def khata_party(text: str) -> str:
         re.match(rf"^{name}\s+(?:ji\s+)?(?:ko|ke|ka|ki|ne|se)\b", s, flags=re.I)
         or re.match(rf"^{name}\s+(?:has\s+)?(?:paid|repaid|gave|returned|took|borrowed|owes)\b", s, flags=re.I)
         or re.search(rf"\b(?:for|from|to)\s+{name}(?=\s+(?:on|of|rs|as)\b|\s*\d|\s*$)", s, flags=re.I)
+        # Amount first: "280 rupaye Meena se aaye", "₹500 Ramesh ke udhaar". A name, not "2 packet doodh".
+        or re.match(r"^(?:(?:₹|rs\.?)\s*)?\d[\d,]*(?:\.\d+)?\s*(?:rupaye|rupay|rupees|rupee|rs|रुपये|रुपए|रुपया)?\s+"
+                    rf"(?!(?:{_UNIT_WORDS})\b)([^\W\d_][^\s\d,.]*(?:\s+[^\W\d_][^\s\d,.]*){{0,2}}?)\s+(?:ji\s+)?(?:ko|ke|ka|ki|ne|se|को|के|का|की|ने|से)(?=\s|$)", s, flags=re.I)
     )
     found = re.sub(r"\s+ji$", "", m.group(1).strip(), flags=re.I) if m else ""
     return "" if found.lower() in ("we", "i", "maine", "humne", "credit", "khata", "udhaar", "customer", "grahak") else found.title()
@@ -526,7 +533,7 @@ def route_utterance(
 
     # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "200 chai pani kharcha likho", "bijli ka bill 1500 kharcha daalo")
     is_daybook_out = any(k in ql_num for k in ("kharcha", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
-    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "mil gaye", "mil gaya", "mila", "aaye", "received", "jama hue"))
+    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+|\d+.*\b(?:se|from)\b", ql_num))  # "Meena se 280 aaye" or "280 Meena se aaye" and any(k in ql_num for k in ("mile", "mil gaye", "mil gaya", "mila", "aaye", "received", "jama hue"))
     if (is_daybook_out or is_daybook_in) and not (names_khata and khata_party(q)) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0

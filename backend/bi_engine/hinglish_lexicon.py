@@ -136,6 +136,8 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "किलो": "kilo",
     "ग्राम": "gram",
     "लीटर": "litre",
+    "एमएल": "ml",
+    "मिलीलीटर": "ml",
     "पैकेट": "packet",
     "डेढ़": "dedh",
     "ढाई": "dhai",

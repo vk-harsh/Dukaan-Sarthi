@@ -414,9 +414,11 @@ def evaluate_and_select(
             "candidates": candidates,
         }
 
-    scored_baselines = sorted([c for c in scored if c["is_baseline"]], key=lambda x: (x["mae"], x["runtime_ms"]))
+    # A tie goes to the earlier, simpler model in the fixed list. Breaking it on measured runtime made the
+    # same data pick different models from one run to the next.
+    scored_baselines = sorted([c for c in scored if c["is_baseline"]], key=lambda x: x["mae"])
     best_base = scored_baselines[0] if scored_baselines else sorted(scored, key=lambda x: x["mae"])[0]
-    best_overall = sorted(scored, key=lambda x: (x["mae"], x["runtime_ms"]))[0]
+    best_overall = sorted(scored, key=lambda x: x["mae"])[0]
 
     if best_overall["is_baseline"]:
         chosen = best_overall
