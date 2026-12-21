@@ -167,6 +167,9 @@ def _fake_gemini_http(plan=None, *, raw=None, status=200, text="", exc=None):
 
 
 def _enable_gemini(client: TestClient) -> None:
+    # Night 5A enforces PrivacyRouterSkill: local_mode must be explicitly turned off before cloud Gemini runs.
+    r_priv = client.post("/api/privacy/local-mode", headers=HEADERS, json={"enabled": False})
+    assert r_priv.status_code == 200
     r = client.post(
         "/api/ai/config",
         headers=HEADERS,
@@ -175,7 +178,13 @@ def _enable_gemini(client: TestClient) -> None:
     assert r.status_code == 200
 
 
-def test_gemini_prompt_has_schema_but_no_row_values_and_unknown_keeps_local_help(client: TestClient):
+def _disable_gemini(client: TestClient) -> None:
+    client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "local", "clear_key": True})
+    client.post("/api/privacy/local-mode", headers=HEADERS, json={"enabled": True})
+
+
+def test_gemini_prompt_has_schema_but_no_row_values_and_unknown_keeps_local_help(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     r_load = client.post("/api/sample-datasets/load", headers=HEADERS, json={"filename": "general_store_sales.csv"})
     table = r_load.json()["table_name"]
     product = client.get(f"/api/bills/catalog?table={table}", headers=HEADERS).json()["items"][0]["product_name"]
@@ -184,7 +193,7 @@ def test_gemini_prompt_has_schema_but_no_row_values_and_unknown_keeps_local_help
         with _fake_gemini_http({"intent_type": "UNKNOWN"}) as sent:
             r = client.post("/api/intent/route", headers=HEADERS, json={"text": UNKNOWN_PHRASE})
     finally:
-        client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "local", "clear_key": True})
+        _disable_gemini(client)
     prompt = sent[0]["contents"][0]["parts"][0]["text"]
     assert table in prompt and "product_name" in prompt
     assert product not in prompt
@@ -193,7 +202,8 @@ def test_gemini_prompt_has_schema_but_no_row_values_and_unknown_keeps_local_help
     assert "Samajh nahi aaya" in r.json()["message"]
 
 
-def test_gemini_owner_only_plan_is_403_for_staff(client: TestClient):
+def test_gemini_owner_only_plan_is_403_for_staff(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     _enable_gemini(client)
     try:
         with patch("main._current_role", return_value="staff"):
@@ -206,10 +216,11 @@ def test_gemini_owner_only_plan_is_403_for_staff(client: TestClient):
                 assert r.status_code == 403
                 assert "Owner permission required" in r.json()["detail"]
     finally:
-        client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "local", "clear_key": True})
+        _disable_gemini(client)
 
 
-def test_gemini_byok_api_and_offline_fallback(client: TestClient):
+def test_gemini_byok_api_and_offline_fallback(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SUBMISSION_MODE", "0")
     # 1. Default must be Local Offline
     cfg0 = client.get("/api/ai/config", headers=HEADERS).json()
     assert cfg0["ai_provider"] == "local"
@@ -219,7 +230,8 @@ def test_gemini_byok_api_and_offline_fallback(client: TestClient):
     r_nokey = client.post("/api/ai/config", headers=HEADERS, json={"ai_provider": "gemini"})
     assert r_nokey.status_code == 400
 
-    # 3. Enable Gemini with key
+    # 3. Enable Gemini with key (also requires explicit opt-out of Local Mode)
+    client.post("/api/privacy/local-mode", headers=HEADERS, json={"enabled": False})
     r_set = client.post(
         "/api/ai/config",
         headers=HEADERS,
