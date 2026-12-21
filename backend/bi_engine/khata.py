@@ -190,14 +190,14 @@ class KhataSkill:
         _now: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Parse a Hinglish/English khata command into structured preview with ambiguity detection & confirmation TTL."""
-        from bi_engine.intent_router import normalize_hinglish_spoken_numbers
+        from bi_engine.intent_router import khata_direction, normalize_hinglish_spoken_numbers
 
         raw = text.strip()
         q = normalize_hinglish_spoken_numbers(raw).lower()
         aliases = self._load_aliases()
         entities = self._known_entities(active_table)
 
-        action = "payment_credit" if any(k in q for k in ("jama", "paid", "received", "diya", "clear")) else "udhaar_debit"
+        action = "payment_credit" if khata_direction(q) == "credit" or re.search(r"\bclear\b", q) else "udhaar_debit"
 
         qty_match = re.search(
             r"(-?\d+(?:\.\d+)?)\s*(kilo|kg|kgs|gram|grams|gm|g|ltr|liter|litre|ml|dozen|darjan|pack|packet|packets|piece|pieces|pcs|pc|bottle|box|bag|quintal)?\b",

@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.ingestion import DataIngestionSkill
-from bi_engine.hinglish_lexicon import normalize_indian_numbers_and_units
-from bi_engine.intent_router import format_inr, normalize_hinglish_spoken_numbers, parse_indian_mobile, validate_assistant_name
+from bi_engine.bill_draft import parse_bill_text
+from bi_engine.intent_router import format_inr, parse_indian_mobile, validate_assistant_name
 from bi_engine.inventory import InventoryService
 from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
 from bi_engine.op_store import OperationalStore
@@ -851,85 +851,20 @@ class ShopOperationsService:
         ap = CONFIG_DIR / "product_aliases.json"
         if ap.exists():
             aliases = json.loads(ap.read_text(encoding="utf-8"))
-        q = text.strip()
-        ql = normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(q.lower())).lower()
-        cust = "Walk-in Customer"
-        m_cust = re.match(r"^(.+?)\s+(?:ke liye|ko|for)\b", ql)
-        if m_cust and not re.search(r"\b\d+\b", m_cust.group(1)):
-            cust = re.sub(r"\bji\b", "", m_cust.group(1)).strip().title()
-
         catalog = self._load_product_catalog_map(active_table)
-
-        items_out: List[Dict[str, Any]] = []
-        ambiguous: List[str] = []
-        segments = re.split(r",|\band\b|\baur\b", ql)
-        for seg in segments:
-            seg = re.sub(
-                r"\b(?:ka\s+bill\s+banao|bill\s+mein\s+daalo|bill\s+banao|bill\s+bana|make\s+bill|create\s+bill|ke\s+liye|ji|jodo|daalo|likho)\b",
-                "",
-                seg,
-            ).strip()
-            if not seg:
-                continue
-            # Case A: amount-based phrasing ("50 rupay ka tel")
-            amt_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:rupaye|rupay|rs|inr)\s+(?:ka|ke|ki)\s+([a-zA-Z0-9\s]+)$", seg)
-            if amt_m:
-                fixed_amt = float(amt_m.group(1))
-                raw_item = amt_m.group(2).strip()
-                hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
-                cands = [p for p in catalog if hint.lower() in p.lower()]
-                pname = cands[0] if cands else hint.title()
-                meta = catalog.get(pname, {"price": fixed_amt, "mrp": None, "gst": 0.0, "stock": None})
-                items_out.append({
-                    "product_id": meta.get("id"),
-                    "product_name": pname,
-                    "quantity": 1.0,
-                    "unit_price": fixed_amt,
-                    "mrp": meta.get("mrp"),
-                    "gst_rate": meta["gst"],
-                    "discount_pct": 0.0,
-                    "available_stock": meta["stock"],
-                })
-                continue
-
-            qm = re.search(
-                r"(\d+(?:\.\d+)?)\s*(?:kilo|kg|kgs|gram|gm|litre|ltr|pack|packet|packets|pcs|pc|piece|pieces|bottle|box|bag)?\s+([a-zA-Z0-9][a-zA-Z0-9\s]{1,40})$",
-                seg,
-            )
-            if not qm:
-                continue
-            qty = float(qm.group(1))
-            raw_item = re.sub(r"\b(?:ka|ke|ki)\b$", "", qm.group(2).strip()).strip()
-            if not raw_item:
-                continue
-            hint = next((v for k, v in aliases.items() if k.lower() in raw_item), raw_item)
-            cands = [p for p in catalog if hint.lower() in p.lower()]
-            if not cands and len(raw_item) >= 3:
-                cands = difflib.get_close_matches(hint, list(catalog.keys()), n=3, cutoff=0.55)
-            if len(cands) > 1:
-                ambiguous.append(f"{raw_item}: {', '.join(cands[:4])}")
-            pname = cands[0] if cands else hint.title()
-            meta = catalog.get(pname, {"price": 0.0, "mrp": None, "gst": 0.0, "stock": None})
-            items_out.append({
-                "product_id": meta.get("id"),
-                "product_name": pname,
-                "quantity": qty,
-                "unit_price": meta["price"],
-                "mrp": meta.get("mrp"),
-                "gst_rate": meta["gst"],
-                "discount_pct": 0.0,
-                "available_stock": meta["stock"],
-            })
-
+        parsed = parse_bill_text(text, catalog, aliases)
+        items_out = parsed["items"]
         return {
             "draft": {
-                "customer_name": cust,
-                "payment_mode": "udhaar" if "udhaar" in ql else ("upi" if "upi" in ql else "cash"),
+                "customer_name": parsed["customer_name"],
+                "payment_mode": parsed["payment_mode"] or "cash",
                 "items": items_out,
                 "gst_inclusive": False,
                 "confirmed": False,
             },
-            "ambiguous_items": ambiguous,
+            "payment_said": parsed["payment_mode"] is not None,
+            "ambiguous_items": [f"{u['said']}: {', '.join(u['names'])}" for u in parsed["unclear"]],
+            "unclear": parsed["unclear"],
             "missing_prices": [i["product_name"] for i in items_out if i["unit_price"] <= 0],
             "requires_confirmation": True,
         }

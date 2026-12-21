@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from bi_engine.hinglish_lexicon import (
     ANALYTICS_READ_HINTS,
     EXACT_OR_SUBSTRING_CONTROLS,
+    devanagari_word_replacer,
+    join_digit_groups,
     normalize_devanagari_text,
     normalize_indian_numbers_and_units,
     normalize_phonetic_tokens,
@@ -211,13 +213,58 @@ _DEVANAGARI_KEYWORD_MAP = {
 }
 
 
-def _normalize_devanagari_keywords(text: str) -> str:
-    """Transliterate common Hindi Devanagari shop/UI words to Roman Hinglish for routing."""
-    out = text
-    for hi_w, ro_w in _DEVANAGARI_KEYWORD_MAP.items():
-        if hi_w in out:
-            out = out.replace(hi_w, f" {ro_w} ")
-    return re.sub(r"\s+", " ", out).strip()
+# Transliterate common Hindi Devanagari shop/UI words to Roman Hinglish for routing.
+_normalize_devanagari_keywords = devanagari_word_replacer(_DEVANAGARI_KEYWORD_MAP)
+
+_CREDIT_WORD_RE = re.compile(r"\b(?:udhaar|udhar|baki|baaki|credit)\b")
+_PAID_RE = re.compile(
+    r"\b(?:jama|received|wapas|vasool\w*|wasool\w*|paid|repaid|payment|chuka\w*|lauta\w*|returned|mile|mila|aay[aei]|aa\s+gay[aei])\b"
+)
+
+
+def khata_direction(ql: str) -> Optional[str]:
+    """Who the money moved to: 'credit' = the customer paid, 'debit' = the customer owes more, None = it could be either."""
+    if _PAID_RE.search(ql):
+        return "credit"
+    if re.search(r"\b(?:liya|liye|le\s+gay[aei]|took)\b", ql):
+        return "debit"
+    credit_word = bool(_CREDIT_WORD_RE.search(ql))
+    if re.search(r"\b(?:diya|diye|gave)\b", ql):
+        if re.search(r"\bko\b", ql):
+            return "debit"
+        if re.search(r"\bne\b", ql):
+            return None if credit_word else "credit"
+        return "debit" if credit_word else None
+    if re.search(r"\bne\b", ql) and not credit_word:
+        return None
+    return "debit"
+
+
+def khata_amount(ql_num: str) -> Optional[float]:
+    """The rupees in a khata sentence. '2 packet biscuit ke 20' is ₹20; two bare numbers are nobody's guess."""
+    num = r"(\d+(?:\.\d+)?)"
+    marked = re.search(rf"(?:₹|\brs\.?|\binr)\s*{num}|{num}\s*(?:rupaye|rupay|rupees|rs|inr)\b", ql_num)
+    if marked:
+        return float(marked.group(1) or marked.group(2))
+    units = r"kilo|kgs?|grams?|gm|g|ltr|lit(?:er|re)s?|l|ml|dozen|darjan|pack(?:et)?s?|pieces?|pcs|pc|bottles?|box|bags?|quintal|din|days?"
+    bare = [m.group(1) for m in re.finditer(rf"(?<![\d.]){num}(?![\d.])(?!\s*(?:{units})\b)", ql_num) if len(m.group(1)) < 10]
+    if len(bare) > 1:
+        tied = re.findall(rf"{num}\s+(?:ka\s+|ke\s+)?(?:udhaar|udhar|baki|jama|likh|chadha|vasool|on\s+credit)", ql_num)
+        bare = tied if len(tied) == 1 else []
+    return float(bare[0]) if bare else None
+
+
+def khata_party(text: str) -> str:
+    """The customer named in a khata sentence, in Latin or Devanagari letters."""
+    name = r"([^\W\d_][^\d,.]{0,38}?)"
+    s = re.sub(r"^(?:aaj|kal|abhi|and|aur|haan|ok)\s+", "", re.sub(r"\s+", " ", text).strip(), flags=re.I)
+    m = (
+        re.match(rf"^{name}\s+(?:ji\s+)?(?:ko|ke|ka|ki|ne|se)\b", s, flags=re.I)
+        or re.match(rf"^{name}\s+(?:has\s+)?(?:paid|repaid|gave|returned|took)\b", s, flags=re.I)
+        or re.search(rf"\b(?:for|from|to)\s+{name}(?=\s+(?:on|of|rs|as)\b|\s*\d|\s*$)", s, flags=re.I)
+    )
+    found = re.sub(r"\s+ji$", "", m.group(1).strip(), flags=re.I) if m else ""
+    return "" if found.lower() in ("we", "i", "maine", "humne", "credit", "khata", "udhaar", "customer", "grahak") else found.title()
 
 
 def route_utterance(
@@ -244,7 +291,7 @@ def route_utterance(
         }
 
     stripped, prefix_stripped = strip_assistant_prefix(utterance, assistant_name)
-    q_raw = re.sub(r"\s+", " ", stripped).strip()
+    q_raw = join_digit_groups(re.sub(r"\s+", " ", stripped).strip())
     q_hi = normalize_devanagari_text(_normalize_devanagari_keywords(q_raw))
     q_clean = strip_conversational_fillers(q_hi)
     q_phon = normalize_phonetic_tokens(q_clean)
@@ -375,9 +422,12 @@ def route_utterance(
 
     ql_num = normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(ql)).lower()
 
+    names_khata = bool(re.search(r"\b(?:khate?|udhaar|udhar|baki|credit)\b", ql_num))
+
     # WRITE 1b: Navigation shortcut vs POS Billing Cart creation ("naya bill banana hai", "parchi kato", "2 kilo chini bill mein daalo")
     has_qty_or_item_for_bill = (
         any(k in ql_num for k in ("bill banao", "bill bana", "make bill", "create bill", "invoice banao", "naya bill", "bill mein daalo", "parchi mein daalo"))
+        or (re.search(r"\d", ql_num) and re.search(r"\b(?:add|put)\b.*\b(?:to|in|on)\s+(?:(?:the|this|my)\s+)?bill\b|\bbill\s+(?:mein|me)\b.*\b(?:jod|jodo|daal|daalo|dalo|add|likho|likh)\b", ql_num))
         or (any(k in ql_num for k in ("jodo", "daalo", "likho", "bill")) and bool(re.search(r"\b\d+(?:\.\d+)?\s*(?:kilo|kg|gram|gm|litre|ltr|pack|packet|pcs|rupaye|rs|amul|tata|fortune|chini|tel|aata|butter|milk)\b", ql_num)))
     )
     if re.fullmatch(r"(?:naya bill banana hai|parchi kato|parchi kaato|parchi kholo|bill banana hai|naya bill kholo)", ql):
@@ -404,7 +454,8 @@ def route_utterance(
             "prefix_stripped": prefix_stripped,
         }
 
-    if has_qty_or_item_for_bill and not any(k in ql_num for k in ("udhaar", "udhar", "kharcha", "chai", "bijli")):
+    says_bill = bool(re.search(r"\b(?:bill|parchi)\b", ql_num)) and "bijli" not in ql_num
+    if has_qty_or_item_for_bill and "kharcha" not in ql_num and (says_bill or not (names_khata or re.search(r"chai|bijli", ql_num))):
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_bill",
@@ -472,7 +523,7 @@ def route_utterance(
     # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "200 chai pani kharcha likho", "bijli ka bill 1500 kharcha daalo")
     is_daybook_out = any(k in ql_num for k in ("kharcha", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
     is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+", ql_num)) and any(k in ql_num for k in ("mile", "aaye", "received", "jama hue"))
-    if (is_daybook_out or is_daybook_in) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
+    if (is_daybook_out or is_daybook_in) and not (names_khata and khata_party(q)) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0
         direction = "in" if is_daybook_in else "out"
@@ -503,20 +554,18 @@ def route_utterance(
         }
 
     # WRITE 4: Khata debit/credit & vasooli ("Sharma ji ke 500 udhaar likh do", "Ramesh ka 250 baaki chadha do", "Verma ji se 500 vasooli aayi")
-    if (
-        any(k in ql_num for k in ("udhaar", "udhar", "baki", "likh do", "likho", "chadha", "jama", "credit", "vasooli"))
-        and any(k in ql_num for k in ("ko", "ke", "ka", "ne", "se", "likh", "lik", "chadha", "jama", "add", "vasooli"))
-        and bool(re.search(r"\d+", ql_num))
+    party = khata_party(q)
+    if bool(re.search(r"\d", ql_num)) and (
+        (
+            any(k in ql_num for k in ("udhaar", "udhar", "baki", "likh do", "likho", "likh lo", "chadha", "jama", "credit", "vasooli"))
+            and (party or re.search(r"\b(?:ko|ke|ka|ne|se|add|write|record)\b|lik|chadha|jama|vasooli", ql_num))
+        )
+        or (party and re.search(r"\b(?:paid|repaid|gave|received|chuka\w*|lauta\w*|wapas)\b", ql_num) and "supplier" not in ql_num)
     ):
-        dictated = extract_dictated_fields(q)
-        if not dictated.get("entity"):
-            m_ent2 = re.match(r"^([A-Za-z][A-Za-z\s]{1,30}?)\s+(?:ji\s+)?(?:ko|ke|ka|ne|se)\b", ql_num.strip(), flags=re.I)
-            if m_ent2:
-                dictated["entity"] = re.sub(r"\s+ji$", "", m_ent2.group(1).strip(), flags=re.I).title()
-        amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
-        amt = float(amt_m.group(1)) if amt_m else float(dictated.get("amount") or 0.0)
-        customer = dictated.get("entity") or ""
-        entry_type = "credit" if any(k in ql_num for k in ("jama", "received", "wapas", "diya", "payment", "vasooli", "aayi", "ne ")) else "debit"
+        amt = khata_amount(ql_num) or 0.0
+        customer = party
+        direction = khata_direction(ql_num)
+        entry_type = direction or "debit"
         item_m = re.search(
             r"(\d+(?:\.\d+)?\s*(?:kilo|kg|gram|gm|packet|pack|litre|ltr|dozen)\s+[a-z\u0900-\u097F]+)",
             ql_num,
@@ -528,6 +577,7 @@ def route_utterance(
             "amount_hint": amt,
             "customer_hint": customer,
             "entry_type_hint": entry_type,
+            "entry_type_unclear": direction is None,
             "target_id": "form.khata_add",
             "risk": "write_confirm",
             "allowed_roles": ["owner", "staff"],

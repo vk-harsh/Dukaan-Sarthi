@@ -6,6 +6,7 @@ Never picks the first fuzzy match silently; never exposes raw customer records t
 
 from __future__ import annotations
 
+import difflib
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -64,6 +65,49 @@ def find_matching_customers(ops: Any, query: str, limit: int = 5) -> List[Dict[s
     return matches[:limit]
 
 
+_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "ch", "ज": "j", "झ": "jh", "ञ": "n", "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh",
+    "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l",
+    "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h", "ं": "n", "ँ": "n",
+}
+
+
+def _sound(word: str) -> str:
+    """The consonants of a word, so शर्मा and Sharma compare equal. Good enough to ask a question, never to decide."""
+    if re.search(r"[\u0900-\u097f]", word):
+        return "".join(_CONSONANTS.get(ch, "") for ch in word)
+    s = word.lower().replace("w", "v").replace("ph", "f").replace("chh", "ch")
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiou]", "", s))
+
+
+def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, Any]], bool]:
+    """
+    Whose khata is `said`? Returns (name to use, people to choose from, whether it may also be someone new).
+    Khata entries belong together by name, so a wrong or half name would split one person's account in two.
+    """
+    key = re.sub(r"\s+", " ", str(said or "")).strip().lower()
+    people = [{"id": c["id"], "name": str(c["name"]), "mobile": c.get("mobile")} for c in ops.list_customers()]
+    listed = {p["name"].strip().lower() for p in people}
+    people += [{"id": None, "name": str(b["customer"]), "mobile": None} for b in ops.khata_balances() if str(b["customer"]).strip().lower() not in listed]
+
+    tokens = key.split()
+    exact = [p for p in people if p["name"].strip().lower() == key]
+    longer = [p for p in people if p not in exact and set(tokens) <= set(p["name"].lower().split())]
+    if exact and not longer:
+        return exact[0]["name"], [], False  # two customers with one name share one khata
+    if exact or longer:
+        found = sorted(exact + longer, key=lambda p: (p["name"].lower(), p["id"] or 0))
+        return None, found[:5], len(found) == 1
+    sounds = [_sound(t) for t in tokens]
+    near = [
+        p for p in people
+        if difflib.SequenceMatcher(None, key, p["name"].lower()).ratio() >= 0.8
+        or (all(len(x) > 1 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
+            and bool(re.search(r"[\u0900-\u097f]", key)) != bool(re.search(r"[\u0900-\u097f]", p["name"])))
+    ]
+    return (None, near[:4], True) if near else (said, [], False)
+
+
 def product_candidates(products: List[Dict[str, Any]]) -> List[ClarificationCandidate]:
     out: List[ClarificationCandidate] = []
     for idx, p in enumerate(products, start=1):
@@ -91,20 +135,19 @@ def product_candidates(products: List[Dict[str, Any]]) -> List[ClarificationCand
 def customer_candidates(customers: List[Dict[str, Any]]) -> List[ClarificationCandidate]:
     out: List[ClarificationCandidate] = []
     for idx, c in enumerate(customers, start=1):
-        cid = int(c["id"])
+        cid = int(c["id"]) if c.get("id") is not None else None  # None: a khata name without a customer record
         name = str(c.get("name") or "Customer")
         masked = _mask_phone(c.get("mobile"))
-        tag = f"{masked}" if masked else f"#{cid}"
-        label = f"{name} ({tag})"
+        label = f"{name} ({masked or f'#{cid}'})" if cid is not None else name
         out.append(ClarificationCandidate(
             index=idx,
-            stable_id=f"cust_{cid}",
+            stable_id=f"cust_{cid}" if cid is not None else f"khata_{idx}",
             label=label,
             kind="customer",
             payload={
-                "customer_id": cid,
+                **({"customer_id": cid} if cid is not None else {}),
                 "customer_name": name,
-                "aliases": [name.lower(), str(cid), masked.replace("•", "") if masked else ""],
+                "aliases": [name.lower(), str(cid or ""), masked.replace("•", "") if masked else ""],
             },
         ))
     return out

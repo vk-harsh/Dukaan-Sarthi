@@ -15,3 +15,10 @@
 
 Run from `backend/` with a temporary `DUKAAN_DATA_DIR` and `DUKAAN_DISABLE_OS_HOOKS=1`:
 `.venv/Scripts/python.exe tests/night7a_eval.py`
+
+## Checkpoint 2 — money correctness (`1923a95`)
+Lost-reply retries no longer save twice, undo no longer splits khata from daybook, day close is atomic and cannot be silently rewritten. Tests: `backend/tests/test_night7a_money.py`.
+
+## Checkpoint 3 — assistant understanding (backend)
+Held-out set 27/71 → 71/71, unsafe 14 → 0. A second set written after the changes scored 49/60 on its first run (0 unsafe, `eval_fresh_first_run.json`) and 60/60 after general fixes. Tests: `backend/tests/test_night7a_assistant.py`.
+Next: desktop form handling (append to cart, corrections, stay on the bill for questions, review card), then providers, browser matrix, reports.

@@ -22,6 +22,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from bi_engine.bill_draft import sizes_of, words_of
+from bi_engine.hinglish_lexicon import normalize_devanagari_text
 from asistent.contracts import (
     BoundConfirmation,
     ClarificationCandidate,
@@ -45,7 +47,51 @@ _ORDINAL_MAP = {
     "fourth": 4, "4th": 4, "four": 4, "4": 4, "chautha": 4, "चौथा": 4,
     "fifth": 5, "5th": 5, "five": 5, "5": 5, "panchwa": 5, "पांचवां": 5,
     "last": -1, "aakhri": -1, "akhiri": -1, "aakhiri": -1, "आखिरी": -1, "अंतिम": -1,
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5,
 }
+# Words that may come with a choice without making it a new request.
+_ANSWER_FILLERS = frozenset(
+    "wala wali wale vala vali the that this one option number no ko ka ki ke se hi please ji haan han yes woh wo yeh ye mera "
+    "select choose pick for of karo kar chahiye kiya kiye kiye liya liye diya diye".split()
+)
+
+
+def pick_candidate(candidates: List[ClarificationCandidate], reply: str, original_text: str = "") -> Tuple[Optional[ClarificationCandidate], bool]:
+    """
+    Read `reply` as an answer to a short list. Returns (choice, still_unclear).
+    A sentence that says anything beyond the choice is a new request, so nothing is picked from it.
+    """
+    text = normalize_devanagari_text(reply).lower()
+    tokens = re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", text)
+    if not tokens or len(tokens) > 8:
+        return None, False
+    if all(t in _ORDINAL_MAP or t in _ANSWER_FILLERS for t in tokens):
+        said = {_ORDINAL_MAP[t] for t in tokens if t in _ORDINAL_MAP and t != "one"} or {1 for t in tokens if t == "one"}
+        if not said and len(candidates) == 1 and {"haan", "han", "yes", "ji"} & set(tokens) and "no" not in tokens:
+            return candidates[0], False  # "Did you mean X?" "Haan."
+        if len(said) != 1:
+            return None, bool(said)
+        idx = said.pop()
+        if idx == -1:
+            return candidates[-1], False
+        return (candidates[idx - 1], False) if idx <= len(candidates) else (None, True)
+
+    same = [c for c in candidates if text.strip() == c.label.lower()]
+    if len(same) == 1:
+        return same[0], False
+    # Every word and size of the answer must belong to the choice.
+    sizes, words = sizes_of(text), [w for w in words_of(text) if w not in _ANSWER_FILLERS]
+    allowed = set(re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", normalize_devanagari_text(original_text).lower()))
+    hits = []
+    for cand in candidates:
+        spoken = " ".join([cand.label, *(str(a) for a in cand.payload.get("aliases") or [] if a)]).lower()
+        own = set(re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", spoken))
+        named = [w for w in words if w in own and w not in allowed]
+        if (sizes or named) and sizes <= sizes_of(spoken) and all(w in own or w in allowed for w in words):
+            hits.append(cand)
+    only_a_number = all(t.isdigit() or t in _ANSWER_FILLERS for t in tokens)  # "9" of a list of three
+    return (hits[0], False) if len(hits) == 1 else (None, len(hits) > 1 or only_a_number)
+
 
 _MATERIAL_DRAFT_KEYS = (
     "amount", "amount_paise", "customer", "customer_id", "customer_name",
@@ -65,6 +111,8 @@ class PendingClarification:
     shop_id: str = "default"
     original_text: str = ""
     context_version: int = 0
+    # The half-finished request to carry on with once the person has chosen. Never sent to the client.
+    resume: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -88,6 +136,8 @@ class ConversationMemory:
     last_tool_name: str = ""
     last_summary: str = ""
     recent_turns: List[Dict[str, str]] = field(default_factory=list)
+    # Sales periods asked about one after another ("today", then "yesterday"), so "how much did that change?" has two sides.
+    sales_periods: List[str] = field(default_factory=list)
     updated_at: float = 0.0
 
 
@@ -245,6 +295,7 @@ class AssistantContextStore:
         time_range: Optional[str] = None,
         measurement: Optional[str] = None,
         tool_name: Optional[str] = None,
+        sales_periods: Optional[List[str]] = None,
     ) -> None:
         now = time.time()
         with self._lock:
@@ -268,6 +319,7 @@ class AssistantContextStore:
                 mem.last_measurement = str(measurement)[:40]
             if tool_name is not None:
                 mem.last_tool_name = str(tool_name)[:64]
+            mem.sales_periods = list(sales_periods or [])[-2:]
             mem.last_summary = str(assistant_label or "")[:240]
             mem.updated_at = now
 
@@ -284,6 +336,7 @@ class AssistantContextStore:
                 last_tool_name=m.last_tool_name,
                 last_summary=m.last_summary,
                 recent_turns=list(m.recent_turns),
+                sales_periods=list(m.sales_periods),
                 updated_at=m.updated_at,
             )
 
@@ -355,6 +408,34 @@ class AssistantContextStore:
                 st.review_origin = None
                 st.pending_confirmation = None
             st.version += 1
+
+    def forget_topic(self, session_id: str, role: str, shop_id: str = "default") -> None:
+        """A new bill or khata entry was started, so "those" and "that" no longer mean the last answer."""
+        with self._lock:
+            mem = self._get_locked(session_id, role, time.time(), shop_id).memory
+            mem.last_product_ids, mem.sales_periods = [], []
+
+    def renew_review(self, session_id: str, role: str, shop_id: str = "default") -> None:
+        """Correcting the open draft is a fresh request, so the changed form may be reviewed again. It approves nothing."""
+        from dataclasses import replace
+
+        now = time.time()
+        with self._lock:
+            st = self._get_locked(session_id, role, now, shop_id)
+            if st.review_origin:
+                st.review_origin = replace(st.review_origin, expires_at=now + self.confirm_ttl)
+
+    def drop_draft(self, session_id: str, role: str, draft_id: str, shop_id: str = "default") -> bool:
+        """The form that held this draft closed or was saved. A newer draft or a review being prepared is left alone."""
+        with self._lock:
+            st = self._get_locked(session_id, role, time.time(), shop_id)
+            if not st.active_draft or st.active_draft.draft_id != draft_id:
+                return False
+            st.active_draft = None
+            if st.pending_confirmation and st.pending_confirmation.payload.get("_draft_id") == draft_id:
+                st.pending_confirmation = None
+            st.version += 1
+            return True
 
     # ── Bound One-Time Confirmation ────────────────────────────────────
     def bind_confirmation(
@@ -516,6 +597,7 @@ class AssistantContextStore:
         original_text: str = "",
         shop_id: str = "default",
         now: Optional[float] = None,
+        resume: Optional[Dict[str, Any]] = None,
     ) -> PendingClarification:
         ts = now if now is not None else time.time()
         with self._lock:
@@ -531,6 +613,7 @@ class AssistantContextStore:
                 shop_id=st.shop_id,
                 original_text=original_text,
                 context_version=st.version,
+                resume=dict(resume or {}),
             )
             st.pending_clarification = clr
             st.version += 1
@@ -550,39 +633,15 @@ class AssistantContextStore:
         now: Optional[float] = None,
     ) -> Optional[ClarificationCandidate]:
         ts = now if now is not None else time.time()
-        raw = str(reply_text or "").strip().lower()
-        clean = re.sub(r"[.!?,।\s]+", " ", raw).strip()
         with self._lock:
             st = self._get_locked(session_id, role, ts, shop_id)
             clr = st.pending_clarification
             if not clr or ts > clr.expires_at or not clr.candidates:
                 st.pending_clarification = None
                 return None
-
-            chosen: Optional[ClarificationCandidate] = None
-            # 1. Exact ordinal token ("first", "2nd", "pehla", "doosra", "last", "aakhri", "पहले", "दूसरा")
-            tokens = clean.split()
-            for tok in tokens:
-                if tok in _ORDINAL_MAP:
-                    idx = _ORDINAL_MAP[tok]
-                    if idx == -1:
-                        chosen = clr.candidates[-1]
-                    elif 1 <= idx <= len(clr.candidates):
-                        chosen = clr.candidates[idx - 1]
-                    break
-            # 2. Label substring match ONLY against the original ordered candidate list
-            if chosen is None:
-                for cand in clr.candidates:
-                    cl = cand.label.lower()
-                    if clean and (clean in cl or cl in clean):
-                        chosen = cand
-                        break
-                    aliases = cand.payload.get("aliases") or []
-                    if any(str(a).lower() in clean for a in aliases):
-                        chosen = cand
-                        break
-
-            if chosen is not None:
+            chosen, still_unclear = pick_candidate(clr.candidates, str(reply_text or ""), clr.original_text)
+            if not still_unclear:
+                # Answered, or the person moved on. An old question must not catch a later "do" or "last".
                 st.pending_clarification = None
                 st.version += 1
             return chosen

@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from asistent import phrasing
 from asistent.command_policy import evaluate_policy
 from asistent.context import AssistantContextStore
 from asistent.contracts import (
@@ -37,6 +38,7 @@ from asistent.contracts import (
     normalize_input_source,
     normalize_lang,
 )
+from asistent.drafting import DraftingMixin
 from asistent.entity_resolution import (
     customer_candidates,
     find_matching_customers,
@@ -47,6 +49,7 @@ from asistent.entity_resolution import (
 from asistent.planner import BoundedPlan, PlanStep, execute_plan
 from asistent.tool_registry import DEFAULT_TOOL_REGISTRY, ToolRegistry
 from bi_engine.hinglish_lexicon import (
+    join_digit_groups,
     normalize_devanagari_text,
     normalize_indian_numbers_and_units,
     normalize_phonetic_tokens,
@@ -56,22 +59,10 @@ from bi_engine.intent_router import route_utterance, strip_assistant_prefix
 
 # ── Patterns ───────────────────────────────────────────────────────────
 
-_HOW_TO_RE = re.compile(
-    r"^\s*(?:how\s+(?:do|can|to)\s+i|what\s+happens\s+if\s+i|can\s+you\s+(?:show|tell)\s+me\s+how\s+to|kaise\s+|kya\s+hoga\s+agar)\b",
-    flags=re.IGNORECASE,
-)
-
 _QUOTED_CMD_RE = re.compile(
     r"""^\s*(?:he|she|they|someone|customer|usne|kisi\s+ne)?\s*(?:said|asked|told|bol\s+raha|bola|kaha)\s+["'](.+?)["']""",
     flags=re.IGNORECASE,
 )
-
-_NEGATION_RE = re.compile(
-    r"(?:\b(?:do\s+not|don't|dont|never|stop\s+before|not\s+now|no\s+need\s+to)\b|\bmat\s+(?:karo|karna|kholo|banao|save|likho|daalo|jodo|cancel|delete|radd|hatao)\b|\b(?:nahi|nahin)\s+(?:karna|karo|chahiye|kholna|banana|likhna)\b|मत\s*(?:करो|करना|खोलो|बनाओ|सेव|लिखो|डालो|जोड़ो|रद्द|हटाओ|कैंसल)|अभी\s*नहीं)",
-    flags=re.IGNORECASE,
-)
-
-_COMPOUND_BUT_RE = re.compile(r"\b(?:lekin|magar|par|but|however)\b|लेकिन|मगर|पर", flags=re.IGNORECASE)
 
 _CONTRAST_RE_1 = re.compile(
     r"^(?:do\s+not|don't|dont)\s+(.+?)\s*,\s*(.+?)\s+(?:instead|rather)\s*[.!?]*$",
@@ -111,7 +102,7 @@ def _msg(lang: LangCode, en: str, hi: str, hinglish: str) -> str:
 
 def _normalize_text(text: str, assistant_name: str) -> Tuple[str, str, bool]:
     stripped, prefix_stripped = strip_assistant_prefix(text, assistant_name)
-    raw = re.sub(r"\s+", " ", stripped).strip()
+    raw = join_digit_groups(re.sub(r"\s+", " ", stripped).strip())
     hi = normalize_devanagari_text(raw)
     clean = strip_conversational_fillers(hi)
     phon = normalize_phonetic_tokens(clean)
@@ -237,11 +228,26 @@ def _detect_pref_command(ql: str, raw: str) -> Optional[Tuple[str, str, Dict[str
     return None
 
 
+_DAY_TOOLS: Dict[str, Tuple[str, Dict[str, Any]]] = {
+    "today": ("get_today_summary", {"metric": "all"}),
+    "yesterday": ("get_yesterday_sales", {}),
+    "tomorrow": ("get_sales_forecast", {"horizon": 1, "start_from_tomorrow": True}),
+}
+
+
 def _match_business_tool(ql: str, raw: str) -> Optional[Tuple[str, Dict[str, Any]]]:
     """Match deterministic prediction & business questions to allowlisted tools BEFORE generic NL2SQL."""
     # Prediction / forecast questions
     if re.search(r"\b(?:how\s+reliable|how\s+accurate|reliability|accuracy|kitna\s+bharosa|kitna\s+sahi|model\s+error|mae|wape|why\s+is\s+this\s+product\s+recommended)\b", ql):
         return "get_forecast_evaluation", {"horizon": 7}
+
+    if phrasing.asks_running_out(ql):
+        return "get_low_stock_products", {}
+    if phrasing.asks_cash_in_drawer(ql):
+        return "get_today_summary", {"metric": "cash"}
+    day = phrasing.sales_day(ql)
+    if day in _DAY_TOOLS:
+        return _DAY_TOOLS[day]
 
     if re.search(r"\b(?:tomorrow|kal)\b", ql) and re.search(r"\b(?:expected|forecast|predict|prediction|umeed|ho\s+sakti|hone\s+ki|andaza|kitni\s+bikri\s+ho)\b", ql):
         return "get_sales_forecast", {"horizon": 1, "start_from_tomorrow": True}
@@ -312,22 +318,9 @@ def _is_ambiguous_kal(ql: str, raw: str) -> bool:
     has_sales = bool(re.search(r"\b(?:bikri|sale|sales|galla|business|dhandha)\b", ql)) or ("बिक्री" in raw)
     if not has_sales:
         return False
-    has_past = bool(re.search(r"\b(?:hui|tha|thi|bika|the|yesterday|actual)\b", ql)) or any(k in raw for k in ("हुई", "था", "थी", "बिका"))
-    has_future = bool(re.search(r"\b(?:hogi|hoga|ho\s+sakti|hone|expected|forecast|predict|umeed|andaza|tomorrow)\b", ql)) or any(k in raw for k in ("होगी", "उम्मीद", "अनुमान", "अंदाज़ा", "हो सकती"))
+    has_past = phrasing.day_of(ql) == "yesterday" or bool(re.search(r"\bthe\b", ql)) or any(k in raw for k in ("हुई", "था", "थी", "बिका"))
+    has_future = phrasing.day_of(ql) in ("today", "tomorrow") or bool(re.search(r"\bhone\b", ql)) or any(k in raw for k in ("होगी", "उम्मीद", "अनुमान", "अंदाज़ा", "हो सकती"))
     return not has_past and not has_future
-
-
-def _extract_top_n(ql: str, default: int = 3) -> int:
-    m = re.search(r"\b(?:top|first|pehla|pehle|pahle)\s+(\d+|one|two|three|four|five|ten)\b", ql)
-    words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5}
-    if m:
-        raw = m.group(1)
-        return max(1, min(10, int(raw) if raw.isdigit() else words.get(raw, default)))
-    m2 = re.search(r"\b(\d+|one|two|three|four|five|teen|do|paanch)\s+(?:ki|items?|products?)\b", ql)
-    if m2:
-        raw = m2.group(1)
-        return max(1, min(10, int(raw) if raw.isdigit() else words.get(raw, default)))
-    return default
 
 
 def _is_forecast_plus_order_list(ql: str, raw: str) -> bool:
@@ -338,7 +331,7 @@ def _is_forecast_plus_order_list(ql: str, raw: str) -> bool:
 
 def _is_followup_fastest(ql: str, raw: str) -> bool:
     has_ref = bool(re.search(r"\b(?:those|them|these|unmein|unme|inmein|inme|of\s+these|of\s+those)\b", ql)) or any(k in raw for k in ("उनमें", "इनमें", "उनमे"))
-    has_fast = bool(re.search(r"\b(?:fastest|fast[\s-]*selling|sell\s+fastest|most\s+sold|tez|sabse\s+tez|zyada\s+bikta)\b", ql)) or any(k in raw for k in ("तेज़", "तेज"))
+    has_fast = bool(re.search(r"\b(?:fastest|fast[\s-]*selling|sell\s+fastest|most\s+sold|tez|sabse\s+tez|sabse\s+zyada|sabse\s+zyaada|zyada\s+bikta)\b", ql)) or any(k in raw for k in ("तेज़", "तेज"))
     return has_ref and has_fast
 
 
@@ -359,6 +352,8 @@ def _detect_ambiguous_entity_lookup(ql: str, raw: str, services_ctx: Any) -> Opt
     ops = getattr(services_ctx, "shop_ops", None) if services_ctx is not None else None
     if ops is None:
         return None
+    if re.search(r"\d", ql):
+        return None  # an amount or quantity makes it a draft, which asks its own questions
     # Customer credit/lookup phrasing ("add credit for Ramesh", "Ramesh ka udhaar likho")
     m_cust = re.search(r"\b(?:add\s+credit\s+for|credit\s+for|khata\s+of|balance\s+of)\s+([a-z][a-z\s]{1,28})$", raw.strip(), flags=re.I)
     if not m_cust:
@@ -385,6 +380,9 @@ def _detect_ambiguous_entity_lookup(ql: str, raw: str, services_ctx: Any) -> Opt
 
 def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     ql_num = normalize_indian_numbers_and_units(ql)
+    fix = phrasing.correction(ql_num)
+    if fix:
+        return {"op": "set_quantity", "quantity": fix["to"], **({"from_quantity": fix["from"]} if "from" in fix else {})}
     m_qty = re.search(r"\b(?:actually\s+)?(?:make\s+(?:it|that)|change\s+(?:qty|quantity)\s+to|set\s+(?:qty|quantity)\s+to)\s+(\d+(?:\.\d+)?)(?:\s*(?:packets?|pack|kg|kilo|pcs|pieces?|litres?|ltr))?\b", ql_num)
     if m_qty:
         return {"op": "set_quantity", "quantity": float(m_qty.group(1))}
@@ -406,7 +404,7 @@ def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-class AssistantCommandService:
+class AssistantCommandService(DraftingMixin):
     """Unified command processing service shared across typed, microphone, wake_word, and shortcut inputs."""
 
     def __init__(
@@ -449,6 +447,7 @@ class AssistantCommandService:
             )
 
         raw, ql, prefix_stripped = _normalize_text(raw_input, assistant_name)
+        said = normalize_devanagari_text(raw).lower().replace("’", "'")  # roman letters, nothing dropped
 
         # 1. Emergency stop / cancellation (ALWAYS immediate, never blocked, never sent to Gemini)
         if _STOP_RE.match(raw) or _STOP_RE.match(ql):
@@ -470,7 +469,11 @@ class AssistantCommandService:
 
         op_id, ctx_ver = self.context.begin_operation(session_id, safe_role, operation_id=operation_id, shop_id=safe_shop)
 
+        base = {"request_id": req_id, "operation_id": op_id, "input_source": src, "language": lk, "context_version": ctx_ver}
+        who = (session_id, safe_role, safe_shop)
+
         # 2. Pending clarification resolution (ordinals: first / second / last / pehla / doosra)
+        asked = self.context.get_clarification(session_id, safe_role, shop_id=safe_shop)
         chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
         if chosen_clar is not None:
             resolved_tool = chosen_clar.payload.get("tool_name")
@@ -489,6 +492,8 @@ class AssistantCommandService:
                         message=localized_error(ErrorCode.STALE_DRAFT, lk),
                         legacy_payload={"intent_type": "CONTROL", "sub_intent": "clarification_stale"},
                     )
+            if asked and asked.resume and services_ctx is not None:
+                return self._carry_on(base, who, asked.resume, chosen_clar, services_ctx)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="clarification_resolved", command_class=CommandClass.CLARIFICATION,
@@ -499,8 +504,12 @@ class AssistantCommandService:
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "clarification_resolved", "selected": chosen_clar.to_dict()},
             )
 
+        still_asking = self.context.get_clarification(session_id, safe_role, shop_id=safe_shop)
+        if still_asking is not None:
+            return self._ask_again(base, still_asking)
+
         # 3. Quoted commands — never execute reported speech!
-        if _QUOTED_CMD_RE.search(raw_input):
+        if _QUOTED_CMD_RE.search(raw_input) or phrasing.quotes_a_command(raw_input):
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="quoted_command_ignored", command_class=CommandClass.UNSUPPORTED,
@@ -512,18 +521,13 @@ class AssistantCommandService:
             )
 
         # 4. How-to / hypothetical questions — guide only, NEVER mutate!
-        if _HOW_TO_RE.search(raw_input):
+        if phrasing.is_how_to(said):
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="help_guidance", command_class=CommandClass.READ,
                 risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.SUCCEEDED,
                 allow_ai_fallback=False, context_version=ctx_ver,
-                message=_msg(
-                    lk,
-                    "To do that safely, open the matching screen and use its button directly. I have not changed any data.",
-                    "इसे सुरक्षित रूप से करने के लिए संबंधित स्क्रीन खोलकर बटन का उपयोग करें। मैंने कोई डेटा नहीं बदला है।",
-                    "Ise safely karne ke liye sahi screen kholkar button dabaiye. Maine koi data nahi badla hai.",
-                ),
+                message=_msg(lk, *phrasing.help_text(said)),
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "help_guidance"},
             )
 
@@ -542,9 +546,9 @@ class AssistantCommandService:
                 allow_ai_fallback=False, context_version=ctx_ver,
                 message=_msg(
                     lk,
-                    f"Got it — skip \"{m_c1.group(1).strip()}\" and prepare \"{positive_clause}\" instead. Please confirm on the open screen.",
-                    f"ठीक है — \"{m_c1.group(1).strip()}\" छोड़ें और \"{positive_clause}\" तैयार करें। कृपया स्क्रीन पर जाँचकर कन्फर्म करें।",
-                    f"Theek hai — \"{m_c1.group(1).strip()}\" chhodkar \"{positive_clause}\" taiyaar karein. Screen par check karke confirm karein.",
+                    f"I left out \"{m_c1.group(1).strip()}\" and changed nothing yet. Now say just: {positive_clause}",
+                    f"\"{m_c1.group(1).strip()}\" नहीं किया, और अभी कुछ नहीं बदला। अब सिर्फ़ यह बोलें: {positive_clause}",
+                    f"\"{m_c1.group(1).strip()}\" nahi kiya, aur abhi kuch nahi badla. Ab sirf yeh bolein: {positive_clause}",
                 ),
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "contrastive_edit"},
             )
@@ -556,27 +560,40 @@ class AssistantCommandService:
                 return _make_nav_cmd(req_id, op_id, src, lk, ctx_ver, *nav[:6], tab=nav[6])
 
         # 6. Scoped negation & compound ("Billing kholo, lekin bill save mat karna")
-        if _NEGATION_RE.search(raw_input) or _NEGATION_RE.search(ql):
-            parts = _COMPOUND_BUT_RE.split(raw_input, maxsplit=1)
-            if len(parts) == 2:
-                left, right = parts[0].strip(), parts[1].strip()
-                if not _NEGATION_RE.search(left) and _NEGATION_RE.search(right):
-                    nav = _match_safe_nav_clause(left)
-                    if nav:
-                        note = _msg(
-                            lk,
-                            f"{nav[3]}. I did not run the negated step (\"{right}\").",
-                            f"{nav[5]}। मैंने मना किया गया काम नहीं किया (\"{right}\")।",
-                            f"{nav[4]}. Maine mana kiya gaya kaam nahi kiya (\"{right}\").",
-                        )
-                        return _make_nav_cmd(req_id, op_id, src, lk, ctx_ver, *nav[:6], note=note, tab=nav[6])
+        if phrasing.is_negated(said):
+            rest = phrasing.allowed_clause(said)
+            nav = _match_safe_nav_clause(rest[0]) if rest else None
+            if nav:
+                if safe_role not in nav[2]:
+                    return self._refuse(base, nav[1], nav[2])
+                note = _msg(
+                    lk,
+                    f"{nav[3]}. I did not run the part you said not to.",
+                    f"{nav[5]}। जिस काम को मना किया, वह नहीं किया।",
+                    f"{nav[4]}. Jis kaam ko mana kiya, woh nahi kiya.",
+                )
+                return _make_nav_cmd(req_id, op_id, src, lk, ctx_ver, *nav[:6], note=note, tab=nav[6])
+            if rest and not rest[1]:
+                # A question, or a draft that only a click can save, may still go ahead.
+                out = self.process(
+                    rest[0], role, input_source=input_source, lang=lang, session_id=session_id, shop_id=shop_id,
+                    assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees,
+                    services_ctx=services_ctx, operation_id=op_id,
+                )
+                useful = out.command_class in (CommandClass.READ, CommandClass.CLARIFICATION) or out.normalized_intent in ("write_bill", "write_khata")
+                if useful and out.status != ExecutionStatus.FAILED:
+                    return out
+            open_draft = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="negated_command", command_class=CommandClass.CANCELLATION,
                 risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.CANCELLED,
                 cancelled=True, allow_ai_fallback=False, context_version=ctx_ver,
                 error_code=ErrorCode.NEGATED_COMMAND,
-                message=localized_error(ErrorCode.NEGATED_COMMAND, lk),
+                message=_msg(
+                    lk, "Okay, not saved. Your entry is still open.", "ठीक है, सेव नहीं किया। आपकी एंट्री खुली है।",
+                    "Theek hai, save nahi kiya. Aapki entry khuli hai.",
+                ) if open_draft else localized_error(ErrorCode.NEGATED_COMMAND, lk),
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "negated_command", "clean_text": raw},
             )
 
@@ -618,8 +635,27 @@ class AssistantCommandService:
         if pref is not None:
             return _build_pref_cmd(req_id, op_id, src, lk, ctx_ver, *pref)
 
-        # 9. Tense-aware `kal` disambiguation
-        if _is_ambiguous_kal(ql, raw_input):
+        # 9. Sales periods: "and yesterday?", "how much did that change?"
+        mem = self.context.get_memory(session_id, safe_role, shop_id=safe_shop)
+        if phrasing.asks_change(ql):
+            named = phrasing.named_periods(ql)
+            periods = named if len(named) == 2 else mem.sales_periods if not named else []
+            if len(periods) != 2:
+                return self._ask_what(base, _msg(
+                    lk, 'Which two should I compare? For example: "difference between today and yesterday sales".',
+                    'किन दो की तुलना करूँ? जैसे: "आज और कल की बिक्री में फर्क"।', 'Kin do ki tulna karoon? Jaise: "aaj aur kal ki bikri mein farak".'))
+            if services_ctx is not None:
+                return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input, "compare_sales_periods", {"periods": list(periods)}, services_ctx)
+        next_day = phrasing.bare_day(ql)
+        if next_day and not mem.sales_periods:
+            return self._ask_what(base, _msg(
+                lk, 'What would you like to know for that day? For example: "yesterday\'s sales".',
+                'उस दिन का क्या जानना है? जैसे: "कल की बिक्री"।', 'Us din ka kya jaanna hai? Jaise: "kal ki bikri".'))
+        if next_day in _DAY_TOOLS and services_ctx is not None:
+            return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input, *_DAY_TOOLS[next_day], services_ctx)
+
+        # 9a. Tense-aware `kal` disambiguation
+        if next_day == "kal" or _is_ambiguous_kal(ql, raw_input):
             cands = [
                 ClarificationCandidate(
                     index=1, stable_id="kal_yesterday",
@@ -652,7 +688,7 @@ class AssistantCommandService:
                 version=1,
                 steps=[
                     PlanStep(step_id="fc", tool="get_sales_forecast", args={"horizon": 1, "start_from_tomorrow": True}),
-                    PlanStep(step_id="ord", tool="prepare_purchase_list_draft", args={"top_n": _extract_top_n(ql, default=5)}),
+                    PlanStep(step_id="ord", tool="prepare_purchase_list_draft", args={"top_n": phrasing.top_n(ql, default=5)}),
                 ],
             )
             if services_ctx is None:
@@ -688,7 +724,6 @@ class AssistantCommandService:
             )
 
         # 9c. Conversational follow-ups powered by bounded offline memory (Checkpoint C)
-        mem = self.context.get_memory(session_id, safe_role, shop_id=safe_shop)
         if _is_why_followup(ql, raw_input):
             if not mem.last_summary:
                 return AssistantCommand(
@@ -746,8 +781,13 @@ class AssistantCommandService:
                     "rank_products_by_velocity", {"product_ids": mem.last_product_ids, "window_days": 30}, services_ctx,
                 )
 
-        if _is_purchase_list_request(ql, raw_input):
-            top_n = _extract_top_n(ql, default=3)
+        list_of_previous = phrasing.wants_list_of_previous(ql)
+        if list_of_previous and not mem.last_product_ids:
+            return self._ask_what(base, _msg(
+                lk, 'Which products should go on the list? Ask "Which items are about to run out?" first.',
+                'लिस्ट में कौन सा माल रखूँ? पहले पूछें "कौन सा माल खत्म होने वाला है?"', 'List mein kaunsa maal rakhoon? Pehle poochein "Kaunsa maal khatam hone wala hai?"'))
+        if list_of_previous or _is_purchase_list_request(ql, raw_input):
+            top_n = phrasing.top_n(ql, default=3)
             args_pl: Dict[str, Any] = {"top_n": top_n}
             if mem.last_product_ids:
                 args_pl["product_ids"] = mem.last_product_ids
@@ -771,7 +811,14 @@ class AssistantCommandService:
                 f"\"{ent_q}\" से कई विकल्प मिले। आप कौन सा चाहते हैं?",
                 f"\"{ent_q}\" se kai match mile. Kaun sa chahiye?",
             )
-            self.context.set_clarification(session_id, safe_role, f"{ent_kind}_ambiguity", prompt, cands, original_text=raw_input, shop_id=safe_shop)
+            if ent_kind == "customer":
+                writes = re.search(r"\b(?:add|likh\w*|write)\b", ql)
+                resume = {"kind": "khata", "legacy": self._blank_write("khata")} if writes else {"kind": "balance"}
+            elif re.match(r"\s*add\b", ql):
+                resume = {"kind": "bill", "legacy": self._blank_write("bill"), "state": {"items": [], "unclear": []}, "want": {"quantity": 1.0, "measure": None}, "at": 0}
+            else:
+                resume = {"kind": "stock"}
+            self.context.set_clarification(session_id, safe_role, f"{ent_kind}_ambiguity", prompt, cands, original_text=ent_q, shop_id=safe_shop, resume=resume)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent=f"clarify_{ent_kind}", command_class=CommandClass.CLARIFICATION,
@@ -823,16 +870,7 @@ class AssistantCommandService:
                     message=localized_error(ErrorCode.NO_ACTIVE_DRAFT, lk),
                     legacy_payload={"intent_type": "CONTROL", "sub_intent": "no_active_draft", "patch": dcorr},
                 )
-            new_data = {**active.data, **dcorr}
-            updated, _accepted = self.context.set_draft(session_id, safe_role, active.kind, new_data, shop_id=safe_shop)
-            return AssistantCommand(
-                request_id=req_id, operation_id=op_id, input_source=src, language=lk,
-                normalized_intent="update_draft", command_class=CommandClass.EDIT_DRAFT,
-                risk_category=RiskCategory.DRAFT_OR_UI, status=ExecutionStatus.SUCCEEDED,
-                arguments=dcorr, allow_ai_fallback=False, context_version=ctx_ver,
-                message=_msg(lk, "Draft updated. Please review before saving.", "ड्राफ़्ट अपडेट किया गया। सेव करने से पहले जाँच लें।", "Draft update ho gaya. Save karne se pehle check karein."),
-                legacy_payload={"intent_type": "CONTROL", "sub_intent": "update_khata_draft" if active.kind == "khata" else "update_bill_draft", "patch": dcorr, "draft_revision": updated.revision},
-            )
+            return self._correct_draft(base, who, active, dcorr, services_ctx)
 
         # 11b. Direct clean navigation phrases ("Show dashboard", "Show inventory", "Go to reports", "Go to customer credit")
         nav_direct = _match_safe_nav_clause(raw_input) or _match_safe_nav_clause(ql)
@@ -854,6 +892,16 @@ class AssistantCommandService:
 
         # 12. Existing deterministic router compatibility (wrapped cleanly in unified contract)
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
+        if services_ctx is not None and legacy.get("sub_intent") == "write_khata":
+            return self._draft_khata(base, who, legacy, services_ctx)
+        if services_ctx is not None and legacy.get("sub_intent") == "write_bill" and services_ctx.shop_ops.inventory.has_products():
+            built = services_ctx.shop_ops.build_bill_draft(raw)
+            draft = built["draft"]
+            if draft["items"] or built["unclear"]:
+                return self._draft_bill(base, who, legacy, {
+                    "items": draft["items"], "unclear": built["unclear"], "customer": draft["customer_name"],
+                    "payment_mode": draft["payment_mode"] if built["payment_said"] else None,
+                }, services_ctx)
         return self._wrap_legacy(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, legacy)
 
     def _run_tool_cmd(
@@ -876,10 +924,15 @@ class AssistantCommandService:
             )
         data = res.get("data") or {}
         pids = data.get("product_ids") if isinstance(data.get("product_ids"), list) else None
+        period = {"get_yesterday_sales": "yesterday", "get_last_week_sales": "last_7_days"}.get(tool_name)
+        if tool_name == "get_today_summary" and args.get("metric") != "cash":
+            period = "today"
+        before = self.context.get_memory(session_id, role, shop_id=shop_id).sales_periods
+        periods = before if tool_name == "compare_sales_periods" else [*(p for p in before if p != period), period] if period else []
         self.context.record_turn(
-            session_id, role, user_text, res["summary"], shop_id=shop_id,
+            session_id, role, user_text, res["summary"], shop_id=shop_id, sales_periods=periods,
             result_kind=str(data.get("kind") or tool_name),
-            product_ids=[int(x) for x in pids] if pids is not None else None,
+            product_ids=[int(x) for x in pids or []],  # "those" is always the last answer
             time_range=f"last_{data.get('window_days')}_days" if data.get("window_days") else None,
             measurement=str(data.get("measurement") or tool_name),
             tool_name=tool_name,

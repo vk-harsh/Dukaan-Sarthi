@@ -13,6 +13,7 @@ Provides:
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 # Devanagari -> Romanized Hinglish shop vocabulary map
@@ -153,6 +154,26 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "से": "se",
     "में": "mein",
     "ने": "ne",
+    # Numbers
+    "एक": "ek", "दो": "do", "तीन": "teen", "चार": "char", "पाँच": "paanch", "पांच": "paanch", "छह": "chhe", "छः": "chhe",
+    "सात": "saat", "आठ": "aath", "नौ": "nau", "दस": "das", "बीस": "bees", "पचास": "pachas", "सौ": "sau", "हज़ार": "hazaar", "हजार": "hazaar",
+    "आधी": "0.5", "आधे": "0.5",
+    # Words that change what a sentence asks for
+    "गल्ले": "galle", "खाते": "khate", "खर्चे": "kharcha", "बिके": "bike", "बिका": "bika", "बिकता": "bikta", "बिकते": "bikta", "बेचा": "becha",
+    "हुई": "hui", "हुआ": "hua", "हुए": "hue", "थी": "thi", "था": "tha", "थे": "the", "होगी": "hogi", "होगा": "hoga", "होने": "hone",
+    "वाला": "wala", "वाली": "wali", "वाले": "wale", "कौन सा": "kaunsa", "कौनसा": "kaunsa", "कौन से": "kaunse", "कौनसे": "kaunse",
+    "क्या": "kya", "कैसे": "kaise", "करते": "karte", "करना": "karna", "करूँ": "karu", "करूं": "karu", "लिखते": "likhte", "लिखना": "likhna",
+    "बनाते": "banate", "डालना": "daalna", "डाल दो": "daal do", "जोड़": "jod", "जोड़ना": "jodna", "रद्द": "cancel", "हटाओ": "hatao", "हटा दो": "hata do",
+    "जगह": "jagah", "लेकिन": "lekin", "मगर": "magar", "और": "aur", "अभी": "abhi", "है": "hai", "हैं": "hain", "यह": "yeh",
+    "इनमें": "inmein", "इनमे": "inmein", "उनमें": "unmein", "उनमे": "unmein", "सबसे": "sabse", "तेज़": "tez", "तेज": "tez", "ज़्यादा": "zyada", "ज्यादा": "zyada",
+    "पहले": "pehle", "पहला": "pehla", "दूसरा": "doosra", "आखिरी": "aakhri", "लिस्ट": "list", "सूची": "list", "बना दो": "bana do",
+    "फर्क": "farak", "फ़र्क": "farak", "बदला": "badla", "कम": "kam", "नकद": "cash", "कैश": "cash", "यूपीआई": "upi", "चुकाए": "chukaye", "वापस": "wapas",
+    "दिया": "diya", "दिए": "diye", "लिया": "liya", "लिए": "liye", "मिले": "mile",
+    # Everyday goods
+    "धंधा": "dhandha", "धन्धा": "dhandha", "कैसा": "kaisa", "हो": "ho", "कैसी": "kaisi", "रहा": "raha", "रही": "rahi", "रहे": "rahe", "सामान": "samaan", "जल्दी": "jaldi",
+    "बनाएं": "banaye", "बनाएँ": "banaye", "बनाना": "banana", "लिखें": "likhe", "करें": "kare", "जोड़ें": "jode", "डालें": "daale", "काटना": "kaatna", "काटो": "kaato",
+    "बदलना": "badalna", "बदलो": "badlo", "हटाना": "hatana", "डालते": "daalte", "जोड़ते": "jodte", "कुछ": "kuch", "किसका": "kiska", "वापसी": "wapas", "लेना": "lena", "देना": "dena",
+    "मैगी": "maggi", "साबुन": "sabun", "बिस्कुट": "biscuit", "बिस्किट": "biscuit", "चावल": "chawal", "घी": "ghee", "शैम्पू": "shampoo", "कॉफी": "coffee",
 }
 
 # Whisper & everyday phonetic spelling normalization (word-boundary safe)
@@ -259,12 +280,26 @@ def strip_conversational_fillers(text: str) -> str:
     return re.sub(r"\s+", " ", out).strip()
 
 
-def normalize_devanagari_text(text: str) -> str:
-    out = str(text or "")
-    for hi_w, ro_w in DEVANAGARI_KIRANA_MAP.items():
-        if hi_w in out:
-            out = out.replace(hi_w, f" {ro_w} ")
-    return re.sub(r"\s+", " ", out).strip()
+def devanagari_word_replacer(words: Dict[str, str]):
+    """Replace whole words only, longest first, so "जी" is never cut out of the middle of a name."""
+    table = {unicodedata.normalize("NFC", k): v for k, v in words.items()}
+    pattern = re.compile(
+        "(?<![\u0900-\u0963\u0966-\u097F])(" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + ")(?![\u0900-\u0963\u0966-\u097F])"
+    )
+
+    def replace(text: str) -> str:
+        out = pattern.sub(lambda m: f" {table[m.group(1)]} ", unicodedata.normalize("NFC", str(text or "")))
+        return re.sub(r"\s+", " ", out).strip()
+
+    return replace
+
+
+normalize_devanagari_text = devanagari_word_replacer(DEVANAGARI_KIRANA_MAP)
+
+
+def join_digit_groups(text: str) -> str:
+    """'1,25,000' is one number, not three."""
+    return re.sub(r"(?<![\d,])\d{1,3}(?:,\d{2,3})+(?![\d,])", lambda m: m.group(0).replace(",", ""), str(text or ""))
 
 
 def normalize_phonetic_tokens(text: str) -> str:

@@ -142,6 +142,53 @@ def _handle_last_week_sales(ctx: Any, args: Dict[str, Any], role: str, lang: str
     return {"data": data, "summary": msg}
 
 
+_PERIOD_DAYS = {"today": (0, 0), "yesterday": (1, 1), "last_7_days": (6, 0)}  # first and last day, counted back from today
+
+
+def _handle_compare_sales(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
+    """Two sales periods side by side. Different lengths are compared per day, and nothing is a percentage of zero."""
+    periods = [p for p in args.get("periods") or [] if p in _PERIOD_DAYS]
+    if len(periods) != 2 or periods[0] == periods[1]:
+        return {"data": {}, "error_code": ErrorCode.INVALID_TOOL_ARGS,
+                "summary": _t(lang, "I need two periods to compare.", "तुलना के लिए दो समय चाहिए।", "Tulna ke liye do samay chahiye.")}
+    today = date.today()
+    sides = []
+    for name in sorted(periods, key=lambda p: -_PERIOD_DAYS[p][0]):  # the earlier one first
+        back_from, back_to = _PERIOD_DAYS[name]
+        with ctx.shop_ops.op_store._lock:
+            paise = ctx.shop_ops.op_store.conn.execute(
+                "SELECT COALESCE(SUM(total_paise - returned_paise), 0) FROM bills WHERE is_cancelled = 0 AND business_date BETWEEN ? AND ?",
+                ((today - timedelta(days=back_from)).isoformat(), (today - timedelta(days=back_to)).isoformat()),
+            ).fetchone()[0]
+        sides.append({"period": name, "days": back_from - back_to + 1, "sales": round(int(paise) / 100.0, 2)})
+    base, now = sides
+    per_day = base["days"] != now["days"]
+    a, b = (round(s["sales"] / s["days"], 2) for s in sides)
+    change = round(b - a, 2)
+    percent = round(100 * change / a, 1) if a > 0 else None
+    label = {
+        "today": _t(lang, "Today so far", "आज अब तक", "Aaj ab tak"),
+        "yesterday": _t(lang, "Yesterday", "बीते कल", "Beete kal"),
+        "last_7_days": _t(lang, "Last 7 days", "पिछले 7 दिन", "Pichhle 7 din"),
+    }
+    day = _t(lang, "/day", "/दिन", "/din") if per_day else ""
+    lines = [
+        f"{label[s['period']]}: {_inr(s['sales'])}" + (f" ({_inr(v)}{day})" if s["days"] > 1 else "") for s, v in ((base, a), (now, b))
+    ]
+    if change == 0:
+        lines.append(_t(lang, "No change in net sales.", "कुल बिक्री बराबर है।", "Net bikri barabar hai."))
+    else:
+        pct = f" ({abs(percent):g}%)" if percent is not None else ""
+        amount = f"{_inr(abs(change))}{day}{pct}"
+        lines.append(
+            _t(lang, f"Net sales are {amount} higher.", f"कुल बिक्री {amount} ज़्यादा है।", f"Net bikri {amount} zyada hai.") if change > 0
+            else _t(lang, f"Net sales are {amount} lower.", f"कुल बिक्री {amount} कम है।", f"Net bikri {amount} kam hai.")
+        )
+    if "today" in periods:
+        lines.append(_t(lang, "Today is not over yet.", "आज का दिन अभी बाकी है।", "Aaj ka din abhi baaki hai."))
+    return {"data": {"periods": sides, "change": change, "percent": percent, "per_day": per_day, "measurement": "net_sales_change"}, "summary": "\n".join(lines)}
+
+
 def _handle_top_products(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
     limit = max(1, min(10, int(args.get("limit") or 5)))
     days = max(1, min(90, int(args.get("days") or 30)))
@@ -568,6 +615,7 @@ class ToolRegistry:
             ToolSpec("get_today_summary", "Today's net sales, bills count, and expected cash in drawer.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"metric"}), _handle_today_summary),
             ToolSpec("get_yesterday_sales", "Yesterday's actual recorded net sales and bill count.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_yesterday_sales),
             ToolSpec("get_last_week_sales", "Last 7 days net sales summary.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_last_week_sales),
+            ToolSpec("compare_sales_periods", "Change in net sales between two named periods.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"periods"}), _handle_compare_sales),
             ToolSpec("get_top_products", "Top-selling products by revenue.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"limit", "days"}), _handle_top_products),
             ToolSpec("get_owner_profit", "Owner-only gross profit and cost coverage percentage.", ("owner",), RiskCategory.HIGH_RISK_OWNER, frozenset({"days"}), _handle_owner_profit),
             ToolSpec("get_low_stock_products", "Low-stock and out-of-stock tracked items.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_low_stock),

@@ -1260,6 +1260,9 @@ async def sync_assistant_draft(http_req: Request, payload: Dict[str, Any] = Body
             session_id, role, kind="purchase_list" if kind == "clear_purchase_list" else None, shop_id=shop_id
         )
         return {"success": True, "active": False}
+    if kind == "close":  # the form was saved, emptied or left, so "make it 5" must not edit it any more
+        dropped = DEFAULT_COMMAND_SERVICE.context.drop_draft(session_id, role, str(payload.get("draft_id") or ""), shop_id=shop_id)
+        return {"success": True, "active": False, "dropped": dropped}
     if kind not in ("billing", "khata", "purchase_list"):
         raise HTTPException(status_code=400, detail="kind must be 'billing', 'khata', 'purchase_list', 'clear', or 'clear_purchase_list'")
     draft_id = str(payload["draft_id"]) if payload.get("draft_id") else None

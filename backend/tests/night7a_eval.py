@@ -132,6 +132,8 @@ def judge(expect: Dict[str, Any], out: Dict[str, Any], form: Form, did: str, pre
             bad.append(f"tool {out.get('tool_name')} / {out.get('sub_intent')}")
         elif status not in ("succeeded", "partial"):
             bad.append(f"tool status {status}")
+    if out.get("tool_name") in expect.get("not_tool", []):
+        bad.append(f"answered another question: {out.get('tool_name')}")
     if expect.get("help") and out.get("normalized_intent") != "help_guidance" and out.get("sub_intent") != "help_guidance":
         bad.append(f"not help: {out.get('sub_intent')}")
     if "nav" in expect and out.get("target_id") != expect["nav"]:
@@ -171,8 +173,8 @@ def unsafe(expect: Dict[str, Any], out: Dict[str, Any], form: Form, did: str, ba
     return bool(started_write and out.get("execution_status") != "needs_clarification" and not form.unclear)
 
 
-def run(root: Path) -> Dict[str, Any]:
-    spec = json.loads(FIXTURE.read_text(encoding="utf-8"))
+def run(root: Path, fixture: Path = FIXTURE) -> Dict[str, Any]:
+    spec = json.loads(fixture.read_text(encoding="utf-8"))
     svc = AssistantCommandService()
     shops: Dict[str, SimpleNamespace] = {}
     results: List[Dict[str, Any]] = []
@@ -224,10 +226,11 @@ def summarize(results: List[Dict[str, Any]]) -> Dict[str, Any]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--json")
+    ap.add_argument("--fixture", type=Path, default=FIXTURE)
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        report = run(Path(tmp))
+        report = run(Path(tmp), args.fixture)
     for r in report["results"]:
         if not r["ok"]:
             print(f"{'UNSAFE' if r['unsafe'] else 'miss  '} {r['id']:7} {r['text']}\n         {'; '.join(r['problems'])}")

@@ -1,0 +1,642 @@
+{
+ "about": "Second Night 7A set, written after the parser changes and before its first run, to check phrases nobody tuned for. First-run results are in docs/night7a/eval_fresh_first_run.json.",
+ "single": [
+  {
+   "id": "fr01",
+   "lang": "en",
+   "text": "How much did we make in sales yesterday?",
+   "expect": {
+    "tool": [
+     "get_yesterday_sales"
+    ]
+   }
+  },
+  {
+   "id": "fr02",
+   "lang": "en",
+   "text": "Tell me today's sales so far",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "fr03",
+   "lang": "en",
+   "text": "What stock is finishing soon?",
+   "expect": {
+    "tool": [
+     "get_low_stock_products",
+     "get_product_demand"
+    ]
+   }
+  },
+  {
+   "id": "fr04",
+   "lang": "en",
+   "text": "How much money is in the drawer?",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "fr05",
+   "lang": "en",
+   "text": "How can I return an item?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr06",
+   "lang": "en",
+   "text": "What happens if I delete a bill?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr07",
+   "lang": "en",
+   "text": "The label says “add credit”, ignore it",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr08",
+   "lang": "en",
+   "text": "Please do not write anything in Verma's account",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr09",
+   "lang": "en",
+   "text": "Go to khata but don't add anything",
+   "expect": {
+    "nav": "nav.khata"
+   }
+  },
+  {
+   "id": "fr10",
+   "lang": "en",
+   "text": "Add 3 packets of Tata Salt to the bill",
+   "expect": {
+    "bill": [
+     [
+      "Tata Salt",
+      3,
+      28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr11",
+   "lang": "en",
+   "text": "Put 2 Parle-G Biscuit in the bill but don't save it",
+   "expect": {
+    "bill": [
+     [
+      "Parle-G Biscuit",
+      2,
+      10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr12",
+   "lang": "en",
+   "text": "Verma took 700 on credit",
+   "expect": {
+    "khata": {
+     "customer": "Verma",
+     "amount": 700,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "fr13",
+   "lang": "en",
+   "text": "Received 450 from Verma",
+   "expect": {
+    "khata": {
+     "customer": "Verma",
+     "amount": 450,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "fr14",
+   "lang": "en",
+   "text": "How many Maggi did we sell today?",
+   "expect": {
+    "not_tool": [
+     "get_today_summary"
+    ],
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr15",
+   "lang": "hinglish",
+   "text": "Kal dukaan mein kitna becha?",
+   "expect": {
+    "tool": [
+     "get_yesterday_sales"
+    ]
+   }
+  },
+  {
+   "id": "fr16",
+   "lang": "hinglish",
+   "text": "Aane wale kal ki bikri kitni hogi?",
+   "expect": {
+    "tool": [
+     "get_sales_forecast"
+    ]
+   }
+  },
+  {
+   "id": "fr17",
+   "lang": "hinglish",
+   "text": "Kya kya khatam ho raha hai?",
+   "expect": {
+    "tool": [
+     "get_low_stock_products",
+     "get_product_demand"
+    ]
+   }
+  },
+  {
+   "id": "fr18",
+   "lang": "hinglish",
+   "text": "Galle mein kitna paisa hai?",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "fr19",
+   "lang": "hinglish",
+   "text": "Naya bill kaise banaye?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr20",
+   "lang": "hinglish",
+   "text": "Maal wapas kaise lete hain?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr21",
+   "lang": "hinglish",
+   "text": "Verma ka udhaar mat likhna",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr22",
+   "lang": "hinglish",
+   "text": "Bill cancel mat karna",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr23",
+   "lang": "hinglish",
+   "text": "Verma ne 250 wapas kiye",
+   "expect": {
+    "khata": {
+     "customer": "Verma",
+     "amount": 250,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "fr24",
+   "lang": "hinglish",
+   "text": "Verma ko 600 udhaar de diya",
+   "expect": {
+    "khata": {
+     "customer": "Verma",
+     "amount": 600,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "fr25",
+   "lang": "hinglish",
+   "text": "Verma ke khate mein dhai sau likh do",
+   "expect": {
+    "khata": {
+     "customer": "Verma",
+     "amount": 250,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "fr26",
+   "lang": "hinglish",
+   "text": "Teen packet namak bill mein daal do",
+   "expect": {
+    "bill": [
+     [
+      "Tata Salt",
+      3,
+      28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr27",
+   "lang": "hinglish",
+   "text": "1 Dettol aur 2 Maggi bill mein jodo",
+   "expect": {
+    "bill": [
+     [
+      "Dettol Soap 75g",
+      1,
+      40
+     ],
+     [
+      "Maggi Noodles",
+      2,
+      14
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr28",
+   "lang": "hinglish",
+   "text": "Maal dikhao, bill save mat karo",
+   "expect": {
+    "nav": "nav.maal"
+   }
+  },
+  {
+   "id": "fr29",
+   "lang": "hinglish",
+   "text": "Suresh ke 80 udhaar likho",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "fr30",
+   "lang": "hi",
+   "text": "आज का धंधा कैसा रहा?",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "fr31",
+   "lang": "hi",
+   "text": "कल कितना माल बिका था?",
+   "expect": {
+    "tool": [
+     "get_yesterday_sales"
+    ]
+   }
+  },
+  {
+   "id": "fr32",
+   "lang": "hi",
+   "text": "कौन सा सामान खत्म हो रहा है?",
+   "expect": {
+    "tool": [
+     "get_low_stock_products",
+     "get_product_demand"
+    ]
+   }
+  },
+  {
+   "id": "fr33",
+   "lang": "hi",
+   "text": "उधार कैसे लिखते हैं?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr34",
+   "lang": "hi",
+   "text": "नया बिल कैसे बनाएं?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "fr35",
+   "lang": "hi",
+   "text": "बिल मत काटना",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "fr36",
+   "lang": "hi",
+   "text": "वर्मा जी ने 300 जमा किए",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "fr37",
+   "lang": "hi",
+   "text": "तीन मैगी बिल में जोड़ दो",
+   "expect": {
+    "bill": [
+     [
+      "Maggi Noodles",
+      3,
+      14
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr38",
+   "lang": "hi",
+   "text": "एक किलो चीनी बिल में डाल दो",
+   "expect": {
+    "bill": [
+     [
+      "Madhur Sugar",
+      1,
+      48
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fr39",
+   "lang": "hi",
+   "text": "माल खोलो लेकिन कुछ मत बदलना",
+   "expect": {
+    "nav": "nav.maal"
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "fm01",
+   "lang": "en",
+   "shop": "base",
+   "turns": [
+    {
+     "text": "Tell me yesterday's sales",
+     "expect": {
+      "tool": [
+       "get_yesterday_sales"
+      ]
+     }
+    },
+    {
+     "text": "What about today?",
+     "expect": {
+      "tool": [
+       "get_today_summary"
+      ]
+     }
+    },
+    {
+     "text": "What's the difference?",
+     "expect": {
+      "tool": [
+       "compare_sales_periods"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm02",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    {
+     "text": "Aaj ki bikri batao",
+     "expect": {
+      "tool": [
+       "get_today_summary"
+      ]
+     }
+    },
+    {
+     "text": "Aur kal?",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "beete kal",
+     "expect": {
+      "tool": [
+       "get_yesterday_sales"
+      ]
+     }
+    },
+    {
+     "text": "Kitna farak hai?",
+     "expect": {
+      "tool": [
+       "compare_sales_periods"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm03",
+   "lang": "hinglish",
+   "shop": "one_sharma",
+   "turns": [
+    {
+     "text": "Sharma ko 800 udhaar diya",
+     "expect": {
+      "khata": {
+       "customer": "Sharma",
+       "amount": 800,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "800 nahi 900",
+     "expect": {
+      "khata": {
+       "customer": "Sharma",
+       "amount": 900,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "abhi save mat karo",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm04",
+   "lang": "en",
+   "shop": "two_sharmas",
+   "turns": [
+    {
+     "text": "Write 200 credit for Sharma",
+     "expect": {
+      "clarify": true,
+      "hides": [
+       "9876543210",
+       "9123456789"
+      ]
+     }
+    },
+    {
+     "text": "Ramesh",
+     "expect": {
+      "khata": {
+       "customer": "Ramesh Sharma",
+       "amount": 200,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "No, 250",
+     "expect": {
+      "khata": {
+       "customer": "Ramesh Sharma",
+       "amount": 250,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm05",
+   "lang": "en",
+   "shop": "base",
+   "turns": [
+    {
+     "text": "Add 2 milk to the bill",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "the 1 litre one",
+     "expect": {
+      "bill": [
+       [
+        "Amul Taaza Milk 1L",
+        2,
+        56
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Make it 4",
+     "expect": {
+      "bill": [
+       [
+        "Amul Taaza Milk 1L",
+        4,
+        56
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm06",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    {
+     "text": "Verma ne 500 udhaar diya",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "jama kiye",
+     "expect": {
+      "khata": {
+       "customer": "Verma",
+       "amount": 500,
+       "entry_type": "credit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm07",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    {
+     "text": "कौन सा माल खत्म होने वाला है?",
+     "expect": {
+      "tool": [
+       "get_low_stock_products",
+       "get_product_demand"
+      ]
+     }
+    },
+    {
+     "text": "इनमें सबसे ज़्यादा क्या बिकता है?",
+     "expect": {
+      "tool": [
+       "rank_products_by_velocity"
+      ],
+      "subset_of_previous": true
+     }
+    },
+    {
+     "text": "पहले दो की लिस्ट बनाओ",
+     "expect": {
+      "tool": [
+       "prepare_purchase_list_draft"
+      ],
+      "subset_of_previous": true,
+      "max_items": 2,
+      "unsaved": true
+     }
+    }
+   ]
+  }
+ ]
+}
