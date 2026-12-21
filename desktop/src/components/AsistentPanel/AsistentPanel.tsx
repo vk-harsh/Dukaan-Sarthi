@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FiMic, FiMicOff, FiSend, FiX } from 'react-icons/fi';
 import type { UILanguage } from '../../i18n/strings';
+import type { ClarificationOption, PurchaseListDraft } from '../../hooks/useApi';
 import { Button, Notice, pick } from '../../ui/kit';
 
 export type CopilotMode = 'guide' | 'approve' | 'handsfree';
@@ -43,6 +44,15 @@ interface AsistentPanelProps {
   onWakeCommandText: (command: string) => Promise<void>;
   aiProvider: 'local' | 'gemini';
   commandCategories: SpokenCommands[];
+  status?: 'idle' | 'working' | 'partial' | 'unavailable';
+  lastSource?: 'local' | 'gemini';
+  onStop?: () => void;
+  clarifications?: ClarificationOption[];
+  onSelectClarification?: (opt: ClarificationOption) => Promise<void>;
+  purchaseDraft?: PurchaseListDraft | null;
+  onUpdateDraftQty?: (productId: number, qty: number) => void;
+  onRemoveDraftItem?: (productId: number) => void;
+  onDiscardDraft?: () => void;
 }
 
 const MODES: Array<{ mode: CopilotMode; agent: string; sarthi: string; name: string; text: string; hi: string; en: string }> = [
@@ -143,6 +153,15 @@ export function AsistentPanel({
   onWakeCommandText,
   aiProvider,
   commandCategories,
+  status = 'idle',
+  lastSource = 'local',
+  onStop,
+  clarifications = [],
+  onSelectClarification,
+  purchaseDraft = null,
+  onUpdateDraftQty,
+  onRemoveDraftItem,
+  onDiscardDraft,
 }: AsistentPanelProps) {
   const [input, setInput] = useState('');
   const [showCheatSheet, setShowCheatSheet] = useState(false);
@@ -417,13 +436,24 @@ export function AsistentPanel({
       <div className="space-y-3 border-b border-slate-200 p-3 dark:border-slate-700">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Sarthi</h2>
-          <span data-testid="ai-provider-pill" className="ml-auto text-sm text-slate-600 dark:text-slate-400">
-            {aiProvider === 'gemini'
-              ? 'Gemini AI'
-              : localMode
-                ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
-                : t('Isi computer par', 'इसी कंप्यूटर पर', 'On this computer')}
+          <span data-testid="ai-provider-pill" className="ml-auto text-xs text-slate-600 dark:text-slate-400">
+            {status === 'working'
+              ? t('Kaam chal raha hai...', 'काम चल रहा है...', 'Working…')
+              : status === 'partial'
+                ? t('Aadhura jawab', 'आंशिक परिणाम', 'Partial')
+                : status === 'unavailable'
+                  ? t('Local jawab', 'लोकल जवाब', 'Fallback local')
+                  : lastSource === 'gemini' || aiProvider === 'gemini'
+                    ? t('Gemini-sahit', 'Gemini-सहायित', 'Gemini-assisted')
+                    : localMode
+                      ? t('Bina internet', 'बिना इंटरनेट', 'Offline')
+                      : t('Local', 'लोकल', 'Local')}
           </span>
+          {status === 'working' && onStop && (
+            <Button data-testid="assistant-stop-btn" onClick={onStop} className="min-h-[36px] px-2 text-xs">
+              {t('Roko', 'रोको', 'Stop')}
+            </Button>
+          )}
           <Button
             className="px-3"
             data-sarthi-id="assistant.close"
@@ -552,6 +582,80 @@ export function AsistentPanel({
             {msg.text}
           </p>
         ))}
+        {clarifications.length > 0 && onSelectClarification && (
+          <div data-testid="clarification-options" className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2.5 dark:border-amber-800 dark:bg-amber-950/30">
+            <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+              {t('Ek chunein:', 'एक चुनें:', 'Choose one:')}
+            </p>
+            {clarifications.map((opt) => (
+              <Button
+                key={opt.stable_id}
+                data-testid={`clarify-opt-${opt.index}`}
+                className="w-full justify-start text-left text-sm"
+                onClick={() => void onSelectClarification(opt)}
+              >
+                {opt.index}. {opt.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {purchaseDraft && purchaseDraft.items.length > 0 && (
+          <div data-testid="purchase-draft-card" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 dark:border-blue-800 dark:bg-blue-950/30">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+                {t('Unsaved Purchase Draft', 'असहेजी खरीद सूची', 'Unsaved Purchase Draft')}
+              </span>
+              {onDiscardDraft && (
+                <button
+                  type="button"
+                  data-testid="purchase-draft-discard"
+                  onClick={onDiscardDraft}
+                  className="text-xs text-red-700 underline dark:text-red-300"
+                >
+                  {t('Hatao', 'हटाओ', 'Discard')}
+                </button>
+              )}
+            </div>
+            <ul className="space-y-1.5">
+              {purchaseDraft.items.map((it) => (
+                <li
+                  key={it.product_id}
+                  data-testid={`draft-item-${it.product_id}`}
+                  className="flex items-center gap-1.5 rounded border border-blue-100 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <span className="min-w-0 flex-1 truncate font-medium" title={it.product_name}>
+                    {it.product_name}
+                  </span>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.5"
+                    aria-label={`${it.product_name} qty`}
+                    value={it.suggested_qty}
+                    onChange={(e) => onUpdateDraftQty?.(it.product_id, parseFloat(e.target.value))}
+                    className="w-14 rounded border border-slate-300 px-1 py-0.5 text-right text-xs dark:border-slate-600 dark:bg-slate-800"
+                  />
+                  <span className="shrink-0 text-slate-600 dark:text-slate-400">{it.unit}</span>
+                  {onRemoveDraftItem && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${it.product_name}`}
+                      onClick={() => onRemoveDraftItem(it.product_id)}
+                      className="px-1 text-slate-500 hover:text-red-600"
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {purchaseDraft.assumptions && (
+              <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                {purchaseDraft.assumptions}
+              </p>
+            )}
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 

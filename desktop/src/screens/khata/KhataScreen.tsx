@@ -28,6 +28,26 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [mobile, setMobile] = useState('');
   const [cash, setCash] = useState('');
   const [memo, setMemo] = useState('');
+  const khataDraftSeq = useRef(0);
+  const khataMounted = useRef(false);
+  useEffect(() => {
+    if (!khataMounted.current) {
+      khataMounted.current = true;
+      return;
+    }
+    if (!customer.trim() && !amount.trim()) return;
+    const seq = ++khataDraftSeq.current;
+    void request('post', '/api/assistant/draft', {
+      kind: 'khata',
+      client_seq: seq,
+      data: {
+        customer: customer.trim(),
+        amount: Number(amount) || 0,
+        entry_type: credit ? 'credit' : 'debit',
+        payment_mode: mode,
+      },
+    }).catch(() => {});
+  }, [customer, amount, credit, mode, request]);
   const [direction, setDirection] = useState('out');
   const [message, say] = useState('');
   const [error, fail] = useState('');

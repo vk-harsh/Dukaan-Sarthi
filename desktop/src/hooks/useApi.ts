@@ -298,11 +298,21 @@ export function useAsistent() {
 
   const routeIntent = useCallback(async (
     text: string,
-    opts?: { input_source?: 'typed' | 'microphone' | 'wake_word' | 'shortcut'; lang?: string; session_id?: string; operation_id?: string },
+    opts?: {
+      input_source?: 'typed' | 'microphone' | 'wake_word' | 'shortcut';
+      lang?: string;
+      session_id?: string;
+      operation_id?: string;
+      planner_mode?: 'bounded' | 'legacy';
+    },
   ) => {
     return request<{
       success: boolean;
       role?: 'owner' | 'staff';
+      ai_used?: 'local' | 'gemini';
+      effective_provider?: 'local' | 'gemini';
+      fallback_to_local?: boolean;
+      fallback_reason?: string;
       operation_id?: string;
       execution_status?: string;
       command_class?: string;
@@ -311,6 +321,12 @@ export function useAsistent() {
       tool_name?: string;
       spoken_confirm_allowed?: boolean;
       allow_ai_fallback?: boolean;
+      draft_preview?: PurchaseListDraft | null;
+      confirmation_token?: {
+        operation_id: string;
+        draft_revision: number;
+        target_id: string;
+      } | null;
       intent_type: 'READ' | 'WRITE' | 'CONTROL' | 'UNKNOWN';
       sub_intent: string;
       target_screen?: string;
@@ -329,7 +345,7 @@ export function useAsistent() {
       clean_text: string;
       requires_confirmation: boolean;
       message?: string;
-      clarification_options?: Array<{ index: number; stable_id: string; label: string; kind: string; payload?: Record<string, unknown> }>;
+      clarification_options?: ClarificationOption[];
       patch?: {
         customer?: string;
         amount?: number;
@@ -338,7 +354,31 @@ export function useAsistent() {
         replace_from?: string;
         replace_to?: string;
       };
-    }>('post', '/api/intent/route', { text, ...(opts || {}) });
+    }>('post', '/api/intent/route', { text, planner_mode: 'bounded', ...(opts || {}) });
+  }, [request]);
+
+  const cancelAssistant = useCallback(async (opts?: { session_id?: string; clear_memory?: boolean }) => {
+    return request<{ success: boolean }>('post', '/api/assistant/cancel', opts || {});
+  }, [request]);
+
+  const syncAssistantDraft = useCallback(async (payload: {
+    session_id?: string;
+    kind: 'billing' | 'khata' | 'purchase_list' | 'clear' | 'clear_purchase_list';
+    draft_id?: string;
+    client_seq?: number;
+    data?: Record<string, unknown>;
+  }) => {
+    return request<{ success: boolean; accepted?: boolean; draft_id?: string; revision?: number }>('post', '/api/assistant/draft', payload);
+  }, [request]);
+
+  const confirmAssistant = useCallback(async (payload: {
+    session_id?: string;
+    operation_id?: string;
+    draft_id?: string;
+    draft_revision?: number;
+    input_source?: 'typed' | 'microphone' | 'wake_word' | 'shortcut';
+  }) => {
+    return request<{ success: boolean; authorized: boolean; error_code?: string }>('post', '/api/assistant/confirm', payload);
   }, [request]);
 
   const getMode = useCallback(async () => {
@@ -384,9 +424,45 @@ export function useAsistent() {
     takeoverReset,
     listSkills,
     routeIntent,
+    cancelAssistant,
+    syncAssistantDraft,
+    confirmAssistant,
     wakeSpot,
     getCapabilities,
   };
+}
+
+export interface PurchaseDraftItem {
+  product_id: number;
+  product_name: string;
+  current_stock: number;
+  suggested_qty: number;
+  unit: string;
+  avg_daily_sold: number;
+  days_of_stock_left?: number | null;
+  lead_time_days?: number;
+  cover_days?: number;
+  note?: string;
+}
+
+export interface PurchaseListDraft {
+  draft_id: string;
+  kind: 'purchase_list';
+  unsaved: boolean;
+  mixed_units?: boolean;
+  assumptions?: string;
+  lead_time_days?: number;
+  cover_days?: number;
+  items: PurchaseDraftItem[];
+  product_ids?: number[];
+}
+
+export interface ClarificationOption {
+  index: number;
+  stable_id: string;
+  label: string;
+  kind: string;
+  payload?: Record<string, unknown>;
 }
 
 export function usePrivacy() {

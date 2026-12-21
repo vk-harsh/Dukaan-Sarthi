@@ -365,6 +365,14 @@ export interface SalesForecast {
   low_confidence: boolean;
   history: DayTotal[];
   days: ForecastDay[]; // empty when enough_data is false
+  today_date?: string;
+  tomorrow_date?: string;
+  tomorrow?: ForecastDay | null;
+  includes_today?: boolean;
+  selected_model?: string | null;
+  display_name?: string | null;
+  interval_method?: string;
+  cache_hit?: boolean;
 }
 
 export interface ForecastDay {
@@ -372,6 +380,7 @@ export interface ForecastDay {
   expected: number;
   low: number;
   high: number;
+  interval_available?: boolean;
 }
 
 // ---- Business packs

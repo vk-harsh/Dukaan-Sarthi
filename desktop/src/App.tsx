@@ -473,6 +473,15 @@ function Shop() {
         onClearChat={sarthi.clearMessages}
         onVoiceTranscriptAudio={sarthi.hear}
         busy={analysis.loading}
+        status={sarthi.assistantStatus}
+        lastSource={sarthi.lastSource}
+        onStop={sarthi.cancel}
+        clarifications={sarthi.clarifications}
+        onSelectClarification={sarthi.selectClarification}
+        purchaseDraft={sarthi.purchaseDraft}
+        onUpdateDraftQty={sarthi.updateDraftQty}
+        onRemoveDraftItem={sarthi.removeDraftItem}
+        onDiscardDraft={sarthi.discardDraft}
         wakeSignal={wakeSignal}
         wakeWordEnabled={wakeWordEnabled}
         onListeningChange={setListening}

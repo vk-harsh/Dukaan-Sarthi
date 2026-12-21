@@ -59,13 +59,31 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const modesRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const billKey = useRef<string>(draft?.key ?? newBillKey());
+  const billDraftSeq = useRef(0);
+  const billMounted = useRef(false);
   useEffect(() => {
     try {
       if (lines.length || payment.customer || payment.given) {
         localStorage.setItem(DRAFT, JSON.stringify({ lines, payment, key: billKey.current }));
       } else localStorage.removeItem(DRAFT);
     } catch { /* A full disk must not prevent billing. */ }
-  }, [lines, payment]);
+    if (!billMounted.current) {
+      billMounted.current = true;
+      return;
+    }
+    if (lines.length === 0 && !payment.customer) return;
+    const seq = ++billDraftSeq.current;
+    void request('post', '/api/assistant/draft', {
+      kind: 'billing',
+      draft_id: billKey.current,
+      client_seq: seq,
+      data: {
+        customer: payment.customer,
+        payment_mode: payment.mode,
+        items: lines.map((l) => ({ name: l.product_name, qty: num(l.quantity), price: num(l.rate) })),
+      },
+    }).catch(() => {});
+  }, [lines, payment, request]);
   const savingNow = useRef(false);
 
   const totals = billTotals(lines.map(toMoneyLine), gstInclusive);

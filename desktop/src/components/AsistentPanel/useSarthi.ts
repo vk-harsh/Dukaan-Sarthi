@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAsistent } from '../../hooks/useApi';
+import { type ClarificationOption, type PurchaseListDraft, useAsistent } from '../../hooks/useApi';
 import type { UILanguage } from '../../i18n/strings';
 import {
   SARTHI_ACTION_REGISTRY,
@@ -69,6 +69,10 @@ export function useSarthi({
   const api = useAsistent();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cursor, setCursor] = useState<VirtualCursorState>({ ...IDLE, mode: 'guide' });
+  const [assistantStatus, setAssistantStatus] = useState<'idle' | 'working' | 'partial' | 'unavailable'>('idle');
+  const [lastSource, setLastSource] = useState<'local' | 'gemini'>('local');
+  const [clarifications, setClarifications] = useState<ClarificationOption[]>([]);
+  const [purchaseDraft, setPurchaseDraft] = useState<PurchaseListDraft | null>(null);
   const plan = useRef<{
     steps: SarthiActionStep[];
     index: number;
@@ -85,6 +89,7 @@ export function useSarthi({
   });
   const opSeq = useRef(0);
   const cancelSeq = useRef(0);
+  const confirmingRef = useRef(false);
   const phase = useRef<VirtualCursorState['phase']>('idle');
   phase.current = cursor.phase;
   const timer = useRef<number>();
@@ -114,6 +119,7 @@ export function useSarthi({
 
   // Security invariant: changing Owner/Staff role immediately invalidates any pending confirmation or active plan.
   useEffect(() => {
+    setClarifications([]);
     if (plan.current.roleAtBind !== role && plan.current.steps.length > 0) {
       resetCursor();
     }
@@ -238,6 +244,8 @@ export function useSarthi({
   };
 
   const confirm = () => {
+    // Double-click / duplicate-callback guard: one confirmation executes at most once.
+    if (confirmingRef.current) return;
     const { steps, index, roleAtBind, operationId, spokenConfirmAllowed } = plan.current;
     const step = steps[index];
     if (!step) {
@@ -249,12 +257,19 @@ export function useSarthi({
       reply(t('Role badal gaya hai. Dobara check karke shuru karein.', 'भूमिका बदल गई है। कृपया दोबारा जाँचकर शुरू करें।', 'Role changed. Please review and start again.'));
       return;
     }
-    const el = findSarthiElement(step.target_id);
-    if (el) {
-      SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
-      reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
+    confirmingRef.current = true;
+    try {
+      const el = findSarthiElement(step.target_id);
+      if (el) {
+        SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
+        reply(t(`Aapne haan kaha: ${step.hinglish_label}`, `आपने हाँ कहा: ${step.hinglish_label}`, `Confirmed: ${stepText(step)}`));
+      }
+      continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
+    } finally {
+      window.setTimeout(() => {
+        confirmingRef.current = false;
+      }, 250);
     }
-    continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
   };
 
   const continueAfter = (
@@ -270,6 +285,9 @@ export function useSarthi({
   const cancel = () => {
     opSeq.current += 1;
     cancelSeq.current += 1;
+    setAssistantStatus('idle');
+    setClarifications([]);
+    void api.cancelAssistant({ clear_memory: false }).catch(() => {});
     resetCursor();
     reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।', 'Cancelled. Nothing was saved.'));
   };
@@ -277,6 +295,9 @@ export function useSarthi({
   const kill = () => {
     opSeq.current += 1;
     cancelSeq.current += 1;
+    setAssistantStatus('idle');
+    setClarifications([]);
+    void api.cancelAssistant({ clear_memory: false }).catch(() => {});
     resetCursor();
     reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।', 'Sarthi stopped immediately. Remaining steps cancelled.'));
   };
@@ -327,13 +348,20 @@ export function useSarthi({
     inputSource: 'typed' | 'microphone' | 'wake_word' | 'shortcut' = 'typed',
   ): Promise<{ handled: boolean; allowAiFallback: boolean }> => {
     const myCancel = cancelSeq.current;
+    setAssistantStatus('working');
     try {
-      const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang });
+      const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang, planner_mode: 'bounded' });
       if (myCancel !== cancelSeq.current) {
         return { handled: true, allowAiFallback: false };
       }
+      setLastSource(routed.ai_used === 'gemini' ? 'gemini' : 'local');
+      setAssistantStatus(routed.execution_status === 'partial' ? 'partial' : 'idle');
+      if (routed.draft_preview && routed.draft_preview.unsaved) {
+        setPurchaseDraft(routed.draft_preview);
+      }
       const { fallback_to_local, fallback_reason } = routed as { fallback_to_local?: boolean; fallback_reason?: string };
       if (fallback_to_local) {
+        setAssistantStatus('unavailable');
         onFallback(fallback_reason || t('Gemini nahi mila, isi computer se jawab diya.', 'Gemini नहीं मिला, इसी कंप्यूटर से जवाब दिया।', 'Gemini unavailable; answered locally on this computer.'));
       }
       const allowFb = routed.allow_ai_fallback !== false;
@@ -345,21 +373,34 @@ export function useSarthi({
         routed.sub_intent === 'help_guidance' ||
         routed.sub_intent === 'contrastive_edit' ||
         routed.sub_intent === 'no_active_draft' ||
-        routed.sub_intent === 'clarification_resolved'
+        routed.sub_intent === 'clarification_resolved' ||
+        routed.sub_intent === 'clarification_stale' ||
+        routed.sub_intent === 'edit_purchase_list_draft'
       ) {
+        setClarifications([]);
         if (routed.message) reply(routed.message);
         return { handled: true, allowAiFallback: false };
       }
 
-      // Ambiguous clarification (e.g., tense-ambiguous `kal ki bikri`)
+      // Ambiguous clarification (e.g., tense-ambiguous `kal ki bikri`, duplicate tea or customer)
       if (routed.execution_status === 'needs_clarification' && routed.clarification_options && routed.clarification_options.length > 0) {
+        setClarifications(routed.clarification_options);
         const opts = routed.clarification_options.map((o) => `${o.index}. ${o.label}`).join('\n');
         reply(`${routed.message || ''}\n${opts}`.trim());
         return { handled: true, allowAiFallback: false };
       }
+      setClarifications([]);
 
-      // Allowlisted business / prediction tools return exact structured answers right in chat!
-      if (routed.tool_name && routed.execution_status === 'succeeded' && routed.message) {
+      // Allowlisted business / prediction / bounded planner results return exact structured answers right in chat!
+      if (
+        routed.tool_name &&
+        (routed.execution_status === 'succeeded' || routed.execution_status === 'partial') &&
+        routed.message
+      ) {
+        reply(routed.message);
+        return { handled: true, allowAiFallback: false };
+      }
+      if (routed.sub_intent === 'forecast_and_order_list' && routed.message) {
         reply(routed.message);
         return { handled: true, allowAiFallback: false };
       }
@@ -453,6 +494,7 @@ export function useSarthi({
       return { handled: false, allowAiFallback: allowFb };
     } catch (err) {
       if (myCancel !== cancelSeq.current) return { handled: true, allowAiFallback: false };
+      setAssistantStatus('unavailable');
       if (err instanceof Error && /owner permission required|403/i.test(err.message)) {
         reply(t('Yeh sirf maalik kar sakte hain.', 'यह सिर्फ़ मालिक कर सकते हैं।', 'Only the owner can do this.'));
         return { handled: true, allowAiFallback: false };
@@ -534,9 +576,62 @@ export function useSarthi({
     if (!routeOut.handled) notUnderstood(command);
   };
 
+  const updateDraftQty = (productId: number, qty: number) => {
+    setPurchaseDraft((prev) => {
+      if (!prev) return prev;
+      const cleanQty = Math.max(0.1, Number.isFinite(qty) ? qty : 1);
+      const next = {
+        ...prev,
+        items: prev.items.map((it) => (it.product_id === productId ? { ...it, suggested_qty: cleanQty } : it)),
+      };
+      void api.syncAssistantDraft({ kind: 'purchase_list', draft_id: next.draft_id, data: next as unknown as Record<string, unknown> }).catch(() => {});
+      return next;
+    });
+  };
+
+  const removeDraftItem = (productId: number) => {
+    setPurchaseDraft((prev) => {
+      if (!prev) return prev;
+      const items = prev.items.filter((it) => it.product_id !== productId);
+      if (items.length === 0) {
+        void api.syncAssistantDraft({ kind: 'clear_purchase_list' }).catch(() => {});
+        return null;
+      }
+      const next = { ...prev, items, product_ids: items.map((i) => i.product_id) };
+      void api.syncAssistantDraft({ kind: 'purchase_list', draft_id: next.draft_id, data: next as unknown as Record<string, unknown> }).catch(() => {});
+      return next;
+    });
+  };
+
+  const discardDraft = () => {
+    setPurchaseDraft(null);
+    void api.syncAssistantDraft({ kind: 'clear_purchase_list' }).catch(() => {});
+    reply(t('Unsaved purchase list hata di. Koi stock ya kharid nahi badli.', 'असहेजी खरीद सूची हटा दी। कोई स्टॉक या खरीद नहीं बदली।', 'Discarded unsaved purchase list. No inventory or purchase changed.'));
+  };
+
+  const selectClarification = async (opt: ClarificationOption) => {
+    setClarifications([]);
+    await send(String(opt.index));
+  };
+
+  const clearMessages = () => {
+    setMessages([]);
+    setClarifications([]);
+    setAssistantStatus('idle');
+    void api.cancelAssistant({ clear_memory: true }).catch(() => {});
+  };
+
   return {
     messages,
-    clearMessages: () => setMessages([]),
+    clearMessages,
+    assistantStatus,
+    lastSource,
+    clarifications,
+    selectClarification,
+    purchaseDraft,
+    updateDraftQty,
+    removeDraftItem,
+    discardDraft,
     cursor,
     realignCursor,
     onCursorArrived,
