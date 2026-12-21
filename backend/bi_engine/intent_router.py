@@ -22,6 +22,7 @@ from bi_engine.hinglish_lexicon import (
     normalize_phonetic_tokens,
     strip_conversational_fillers,
 )
+from bi_engine.spoken import spoken_numbers
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
@@ -216,17 +217,20 @@ _DEVANAGARI_KEYWORD_MAP = {
 # Transliterate common Hindi Devanagari shop/UI words to Roman Hinglish for routing.
 _normalize_devanagari_keywords = devanagari_word_replacer(_DEVANAGARI_KEYWORD_MAP)
 
+_ASKS_WHETHER = r"(?:kya|is|are|was|were|did|does|do\s+we|has|have)\b"  # "Did Ramesh pay 500?" is a question, not an entry
 _CREDIT_WORD_RE = re.compile(r"\b(?:udhaar|udhar|baki|baaki|credit)\b")
 _PAID_RE = re.compile(
-    r"\b(?:jama|received|wapas|vasool\w*|wasool\w*|paid|repaid|payment|chuka\w*|lauta\w*|returned|mile|mila|aay[aei]|aa\s+gay[aei])\b"
+    r"\b(?:jama|received|wapas|vasool\w*|wasool\w*|paid|repaid|payment|chuka\w*|lauta\w*|returned|mile|mila|aay[aei]|aa\s+gay[aei]|settled)\b"
 )
 
 
 def khata_direction(ql: str) -> Optional[str]:
     """Who the money moved to: 'credit' = the customer paid, 'debit' = the customer owes more, None = it could be either."""
+    if re.search(r"\bko\b.*\bwapas\b.*\bdiy[ae]\b", ql):
+        return None  # money given back to a customer: neither a payment from them nor clearly new credit
     if _PAID_RE.search(ql):
         return "credit"
-    if re.search(r"\b(?:liya|liye|le\s+gay[aei]|took)\b", ql):
+    if re.search(r"\b(?:liya|liye|le\s+gay[aei]|took|borrowed|owes)\b", ql):
         return "debit"
     credit_word = bool(_CREDIT_WORD_RE.search(ql))
     if re.search(r"\b(?:diya|diye|gave)\b", ql):
@@ -260,7 +264,7 @@ def khata_party(text: str) -> str:
     s = re.sub(r"^(?:aaj|kal|abhi|and|aur|haan|ok)\s+", "", re.sub(r"\s+", " ", text).strip(), flags=re.I)
     m = (
         re.match(rf"^{name}\s+(?:ji\s+)?(?:ko|ke|ka|ki|ne|se)\b", s, flags=re.I)
-        or re.match(rf"^{name}\s+(?:has\s+)?(?:paid|repaid|gave|returned|took)\b", s, flags=re.I)
+        or re.match(rf"^{name}\s+(?:has\s+)?(?:paid|repaid|gave|returned|took|borrowed|owes)\b", s, flags=re.I)
         or re.search(rf"\b(?:for|from|to)\s+{name}(?=\s+(?:on|of|rs|as)\b|\s*\d|\s*$)", s, flags=re.I)
     )
     found = re.sub(r"\s+ji$", "", m.group(1).strip(), flags=re.I) if m else ""
@@ -455,7 +459,7 @@ def route_utterance(
         }
 
     says_bill = bool(re.search(r"\b(?:bill|parchi)\b", ql_num)) and "bijli" not in ql_num
-    if has_qty_or_item_for_bill and "kharcha" not in ql_num and (says_bill or not (names_khata or re.search(r"chai|bijli", ql_num))):
+    if has_qty_or_item_for_bill and not re.match(_ASKS_WHETHER, ql_num) and "kharcha" not in ql_num and (says_bill or not (names_khata or re.search(r"chai|bijli", ql_num))):
         return {
             "intent_type": "WRITE",
             "sub_intent": "write_bill",
@@ -555,12 +559,12 @@ def route_utterance(
 
     # WRITE 4: Khata debit/credit & vasooli ("Sharma ji ke 500 udhaar likh do", "Ramesh ka 250 baaki chadha do", "Verma ji se 500 vasooli aayi")
     party = khata_party(q)
-    if bool(re.search(r"\d", ql_num)) and (
+    if bool(re.search(r"\d", ql_num)) and not re.match(_ASKS_WHETHER, ql_num) and (
         (
             any(k in ql_num for k in ("udhaar", "udhar", "baki", "likh do", "likho", "likh lo", "chadha", "jama", "credit", "vasooli"))
             and (party or re.search(r"\b(?:ko|ke|ka|ne|se|add|write|record)\b|lik|chadha|jama|vasooli", ql_num))
         )
-        or (party and re.search(r"\b(?:paid|repaid|gave|received|chuka\w*|lauta\w*|wapas)\b", ql_num) and "supplier" not in ql_num)
+        or (party and re.search(r"\bne\b.*\bdiy[ae]\b|\b(?:paid|repaid|gave|received|borrowed|owes|chuka\w*|lauta\w*|wapas)\b", ql_num) and "supplier" not in ql_num)
     ):
         amt = khata_amount(ql_num) or 0.0
         customer = party
@@ -950,7 +954,7 @@ def normalize_hinglish_spoken_numbers(text: str) -> str:
     if re.search(r"\b(?:mobile|phone|number|no\.?)\b", raw, flags=re.IGNORECASE):
         return raw
 
-    out = raw
+    out = spoken_numbers(raw)
     # Handle multiplier forms like "panch sau", "do hazaar", "dedh sau"
     def _mult_repl(m: re.Match) -> str:
         w = m.group(1).lower()

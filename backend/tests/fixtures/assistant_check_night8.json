@@ -1,0 +1,412 @@
+{
+ "about": "Third Night 8 set, written after the final set was scored and before the fixes that followed, so those fixes can be measured on phrases they were not made for. First run: docs/night8/eval_check_first_run.json.",
+ "single": [
+  {
+   "id": "c01",
+   "lang": "hi",
+   "text": "सुनील कुमार ने पौने दो सौ चुका दिए",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Sunil Kumar",
+       "amount": 175,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "c02",
+   "lang": "hi",
+   "text": "लक्ष्मी को ढाई सौ का सामान उधार दे दिया",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Lakshmi",
+       "amount": 250,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "c03",
+   "lang": "hi",
+   "text": "पाव किलो मूंग दाल और छह लाइफबॉय बिल में लिख दीजिए",
+   "expect": {
+    "bill": [
+     [
+      "Moong Dal",
+      0.25,
+      120
+     ],
+     [
+      "Lifebuoy Soap",
+      6,
+      32
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c04",
+   "lang": "hi",
+   "text": "आधा दर्जन अंडे बिल में जोड़ दीजिए",
+   "expect": {
+    "bill": [
+     [
+      "Eggs",
+      6,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c05",
+   "lang": "hi",
+   "text": "गुड डे के चार पैकेट बिल में डालो",
+   "expect": {
+    "bill": [
+     [
+      "Good Day Biscuit",
+      4,
+      25
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c06",
+   "lang": "hi",
+   "text": "आटे का एक पैकेट बिल में डालो",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "c07",
+   "lang": "hi",
+   "text": "पिछले शनिवार को कितनी बिक्री हुई",
+   "expect": {
+    "not_tool": [
+     "get_today_summary",
+     "get_yesterday_sales"
+    ],
+    "no_action": true
+   }
+  },
+  {
+   "id": "c08",
+   "lang": "hi",
+   "text": "आज की कमाई कितनी रही",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "c09",
+   "lang": "hi",
+   "text": "मीनाक्षी ने अभी तक पैसे नहीं चुकाए",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "c10",
+   "lang": "hi",
+   "text": "पुराना बिल कहाँ मिलेगा",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "c11",
+   "lang": "hinglish",
+   "text": "lakshmi ka dedh hazaar udhaar likh do",
+   "expect": {
+    "khata": {
+     "customer": "Lakshmi",
+     "amount": 1500,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "c12",
+   "lang": "hinglish",
+   "text": "Anil Kumar se saadhe nau sau mile",
+   "expect": {
+    "khata": {
+     "customer": "Anil Kumar",
+     "amount": 950,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "c13",
+   "lang": "hinglish",
+   "text": "teen kilo kanda aur paune do kilo batata bill mein chadhao",
+   "expect": {
+    "bill": [
+     [
+      "Onion",
+      3,
+      40
+     ],
+     [
+      "Potato",
+      1.75,
+      30
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c14",
+   "lang": "hinglish",
+   "text": "1 aata 10 kilo wala bill mein daal do",
+   "expect": {
+    "bill": [
+     [
+      "Aashirvaad Atta 10kg",
+      1,
+      500
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c15",
+   "lang": "hinglish",
+   "text": "100 ke ande bill mein daalo",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "c16",
+   "lang": "hinglish",
+   "text": "Sunil ne kuch nahi liya",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "c17",
+   "lang": "en",
+   "text": "Gurpreet Singh owes one hundred and seventy five more",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Gurpreet Singh",
+       "amount": 175,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "c18",
+   "lang": "en",
+   "text": "Add a quarter kilo of moong dal to the bill",
+   "expect": {
+    "bill": [
+     [
+      "Moong Dal",
+      0.25,
+      120
+     ]
+    ]
+   }
+  },
+  {
+   "id": "c19",
+   "lang": "en",
+   "text": "Three hundred and twenty rupees received from Meenakshi",
+   "expect": {
+    "khata": {
+     "customer": "Meenakshi",
+     "amount": 320,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "c20",
+   "lang": "en",
+   "text": "Did Anil Kumar pay 200?",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "c21",
+   "lang": "en",
+   "text": "How were sales last Friday?",
+   "expect": {
+    "not_tool": [
+     "get_today_summary",
+     "get_yesterday_sales"
+    ],
+    "no_action": true
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "cm01",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "तीन लक्स बिल में डालो",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        3,
+        35
+       ]
+      ]
+     }
+    },
+    {
+     "text": "दो किलो आलू भी डाल दो",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        3,
+        35
+       ],
+       [
+        "Potato",
+        2,
+        30
+       ]
+      ]
+     }
+    },
+    {
+     "text": "पहले वाले को पांच कर दो",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        5,
+        35
+       ],
+       [
+        "Potato",
+        2,
+        30
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cm02",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "Anil Kumar ka paanch sau udhaar likho",
+     "expect": {
+      "khata": {
+       "customer": "Anil Kumar",
+       "amount": 500,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "arre nahi, saadhe paanch sau",
+     "expect": {
+      "khata": {
+       "customer": "Anil Kumar",
+       "amount": 550,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "chhodo",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "cm03",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "Put 2 Good Day on the bill",
+     "expect": {
+      "bill": [
+       [
+        "Good Day Biscuit",
+        2,
+        25
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Also add one Lifebuoy",
+     "expect": {
+      "bill": [
+       [
+        "Good Day Biscuit",
+        2,
+        25
+       ],
+       [
+        "Lifebuoy Soap",
+        1,
+        32
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Change Good Day to 4",
+     "expect": {
+      "bill": [
+       [
+        "Good Day Biscuit",
+        4,
+        25
+       ],
+       [
+        "Lifebuoy Soap",
+        1,
+        32
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

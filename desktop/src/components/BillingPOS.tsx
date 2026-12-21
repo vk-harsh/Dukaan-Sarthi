@@ -34,6 +34,8 @@ export interface BillPatch {
   op?: string;
   quantity?: number;
   from_quantity?: number;
+  /** Place on the bill, counted from 1. `item` is then the exact name on that line. */
+  line?: number;
   item?: string;
   payment_mode?: string;
   customer?: string;
@@ -338,7 +340,9 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     const hits = lines.filter((l) =>
       p.op === 'remove_item' ? l.product_name.toLowerCase().includes(said) : p.from_quantity === undefined || num(l.quantity) === p.from_quantity
     );
-    const line = p.op === 'set_quantity' && p.from_quantity === undefined
+    const line = p.line !== undefined
+      ? [lines[p.line - 1]].find((l) => l?.product_name === p.item) // only while the bill is still the one that was spoken about
+      : p.op === 'set_quantity' && p.from_quantity === undefined
       ? lines.find((l) => l.product_name === lastSpoken.current) ?? lines[lines.length - 1]
       : hits.length === 1 ? hits[0] : undefined;
     if (!line) {

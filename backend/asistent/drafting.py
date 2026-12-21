@@ -19,7 +19,7 @@ from asistent.contracts import (
     localized_error,
 )
 from asistent.entity_resolution import customer_candidates, product_candidates, resolve_party
-from bi_engine.bill_draft import fill_line
+from bi_engine.bill_draft import fill_line, match_products
 from bi_engine.intent_router import route_utterance
 
 Base = Dict[str, Any]  # request_id, operation_id, input_source, language, context_version
@@ -179,6 +179,36 @@ class DraftingMixin:
         legacy["ui_plan"][-1].update(label=f"Bill: {shown}", hinglish_label=f"Bill: {shown}")
         return self._wrap(base, who, legacy)
 
+    def _first_of_previous(self, base: Base, who: Who, keep: int, mem: Any, said: str, ctx: Any) -> AssistantCommand:
+        """The first few of the products just shown, in the order they were shown."""
+        session, role, shop = who
+        lk = base["language"]
+        if not mem.last_product_ids:
+            return self._ask_what(base, msg(
+                lk, 'The first of which list? Ask "Which items are about to run out?" first.', 'किस सूची में से? पहले पूछें "कौन सा माल खत्म होने वाला है?"',
+                'Kis list mein se? Pehle poochein "Kaunsa maal khatam hone wala hai?"'))
+        rows = {int(p["id"]): p for p in ctx.shop_ops.inventory.list_products(include_cost=False)}
+        ids = [i for i in mem.last_product_ids if i in rows][:keep]
+        text = ", ".join(rows[i]["product_name"] for i in ids)
+        self.context.record_turn(
+            session, role, said, text, shop_id=shop, result_kind=mem.last_result_kind, product_ids=ids, measurement=mem.last_measurement,
+            tool_name=mem.last_tool_name)
+        return AssistantCommand(
+            **base, normalized_intent="first_of_previous", command_class=CommandClass.READ, risk_category=RiskCategory.SAFE_READ_NAV,
+            status=ExecutionStatus.SUCCEEDED, allow_ai_fallback=False, message=text, result_data={"product_ids": ids},
+            legacy_payload={"intent_type": "READ", "sub_intent": "first_of_previous"},
+        )
+
+    @staticmethod
+    def _find_line(items: List[Dict[str, Any]], patch: Dict[str, Any], aliases: Dict[str, str]) -> Optional[int]:
+        """Which line of the open bill a correction names, or None when that is not certain."""
+        if "line" in patch:
+            at = len(items) if patch["line"] < 0 else int(patch["line"])
+            return at if 1 <= at <= len(items) else None
+        names = [str(i.get("product_name") or "") for i in items]
+        found, sure = match_products(str(patch["item"]), {n: {} for n in names}, aliases)
+        return names.index(found[0]) + 1 if sure and names.count(found[0]) == 1 else None
+
     # ── Answers and corrections ────────────────────────────────────────
     def _carry_on(self, base: Base, who: Who, resume: Dict[str, Any], chosen: ClarificationCandidate, ctx: Any) -> AssistantCommand:
         """The person answered the question, so finish the request it belonged to. Still only a draft or an answer."""
@@ -239,6 +269,8 @@ class DraftingMixin:
         """Tell the open form what to change. The form is the only copy that counts; it sends itself back for review."""
         lk, patch = base["language"], dict(change)
         if active.kind == "khata":
+            if "line" in patch or (patch.get("op") == "set_quantity" and "item" in patch):
+                return self._ask_what(base, localized_error(ErrorCode.NO_ACTIVE_DRAFT, lk))  # that is about a bill, and none is open
             if patch.get("op") == "set_quantity":  # a khata entry has one number: the amount
                 was = float(active.data.get("amount") or 0)
                 if patch.get("from_quantity") not in (None, was):
@@ -253,6 +285,16 @@ class DraftingMixin:
             elif patch.get("op") == "remove_item":
                 return self._ask_what(base, msg(
                     lk, 'Say "stop" to drop this entry.', 'यह एंट्री छोड़ने के लिए "रुको" बोलें।', 'Yeh entry chhodne ke liye "ruko" bolein.'))
+        elif "line" in patch or "item" in patch:
+            items = active.data.get("items") or []
+            if patch.get("quantity", 1) <= 0:
+                return self._ask_what(base, localized_error(ErrorCode.INVALID_QUANTITY, lk))
+            at = self._find_line(items, patch, ctx.shop_ops.product_aliases()) if ctx is not None else None
+            if at is None and ctx is not None:
+                return self._ask_what(base, msg(
+                    lk, "Which item on the bill? Nothing was changed.", "बिल में कौन सा माल? अभी कुछ नहीं बदला।", "Bill mein kaunsa maal? Abhi kuch nahi badla."))
+            if at is not None:
+                patch.update(line=at, item=str(items[at - 1]["product_name"]))
         elif patch.get("op") == "set_quantity":
             if patch["quantity"] <= 0:
                 return self._ask_what(base, localized_error(ErrorCode.INVALID_QUANTITY, lk))

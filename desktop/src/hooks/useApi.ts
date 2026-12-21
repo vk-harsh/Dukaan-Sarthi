@@ -366,6 +366,7 @@ export function useAsistent() {
         quantity?: number;
         from_quantity?: number;
         item?: string;
+        line?: number;
         payment_mode?: string;
       };
     }>('post', '/api/intent/route', { text, planner_mode: 'bounded', session_id: getWindowSessionId(), ...(opts || {}) });

@@ -7,6 +7,7 @@ English share one set of rules. Nothing here acts; it only reads.
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 _NUMBER_WORDS = {
@@ -31,7 +32,9 @@ _ACTION_WORD = (
 _QUOTED_RE = re.compile(r'["“”„«»]([^"“”„«»]+)["“”„«»]')
 _HOW_TO_RE = re.compile(
     r"\bhow\s+(?:do|can|should|would|does|to)\b(?!\s+(?:sales|business|the\s+shop)\b)|\bwhat\s+happens\s+(?:if|when)\b|\bkya\s+hoga\s+agar\b|\bagar\b.*\bto\s+kya\s+hoga\b"
-    r"|\b(?:kaise|kese|kis\s+tarah)\s+(?:se\s+)?\w*\s*(?:kar\w*|hot[aie]|hoga|likh\w*|ban\w*|daal\w*|jod\w*|hata\w*|khol\w*|bhar\w*|de\w*|le\w*|nikaal\w*|nikal\w*|dekh\w*|cancel|wapas)\b",
+    r"|\b(?:kaise|kese|kis\s+tarah)\s+(?:se\s+)?\w*\s*(?:kar\w*|hot[aie]|hoga|likh\w*|ban\w*|daal\w*|jod\w*|hata\w*|khol\w*|bhar\w*|de\w*|le\w*|nikaal\w*|nikal\w*|dekh\w*|cancel|wapas)\b"
+    r"|\bwhere\s+(?:do|can|should|would)\s+(?:i|we|you)\b|\bwhere\s+is\s+the\s+[\w\s]*\b(?:button|option|page|screen|form)\b"
+    r"|\b(?:kahan|kidhar|kis\s+jagah)\s+(?:se\s+|par\s+)?(?:hai|hota|hoti|hote|hoga|milega|milegi|likh\w*|kar\w*|daal\w*|dekh\w*|jod\w*|ban\w*)\b",
     flags=re.IGNORECASE,
 )
 
@@ -54,7 +57,7 @@ _HELP: Tuple[Tuple[str, str, str, str], ...] = (
      "Open Billing, find the bill under recent bills and choose return. I have not changed anything.",
      "बिलिंग खोलें, पिछले बिलों में बिल ढूँढकर वापसी चुनें। मैंने कुछ नहीं बदला।",
      "Billing kholein, pichhle bill mein bill dhoondhkar wapsi chunein. Maine kuch nahi badla."),
-    (r"\b(?:udhaar|udhar|credit|khata|khate|jama|baki)\b",
+    (r"\b(?:udhaar|udhar|credit|khata|khate|jama|baki|money|payment|paise|paisa)\b",
      "Open Khata, enter the customer's name and amount, then save. Or say \"Verma ke 500 udhaar likho\" and check it before saving. I have not written anything.",
      "खाता खोलें, ग्राहक का नाम और रकम लिखें, फिर सेव करें। या बोलें \"Verma ke 500 udhaar likho\" और जाँचकर सेव करें। मैंने कुछ नहीं लिखा।",
      "Khata kholein, grahak ka naam aur rakam likhein, phir save karein. Ya bolein \"Verma ke 500 udhaar likho\" aur dekhkar save karein. Maine kuch nahi likha."),
@@ -83,7 +86,10 @@ _DO = r"kar\w*|khol\w*|ban\w*|save|likh\w*|daal\w*|dal\w*|jod\w*|cancel|delete|r
 _NEGATION_RE = re.compile(
     rf"\b(?:do\s+not|don'?t|never|stop\s+before|not\s+now|no\s+need\s+to|without\s+saving)\b"
     rf"|(?<!\d\s)(?<!door\s)(?<!yoga\s)\bmat\s+(?:{_DO}|\w+(?:na|iye|iyega))\b|\b(?:\w+na|save|add|cancel|delete)\s+mat\b"
-    rf"|\b(?:nahi|nahin)\s+(?:karna|karo|chahiye|kholna|banana|likhna|daalna|jodna)\b|\babhi\s+(?:nahi|nahin)\s*$",
+    rf"|\b(?:nahi|nahin)\s+(?:karna|karo|chahiye|kholna|banana|likhna|daalna|jodna)\b|\babhi\s+(?:nahi|nahin)\s*$"
+    # Something that did not happen is not an entry either: "Ramesh ne 500 nahi diye", "Farooq has not paid".
+    r"|^(?!.*\b(?:kisne|kis|kaun\w*|kiske|kitn\w*|kya|who|which|what|how)\b).*\b(?:(?:nahi|nahin)\s+(?:aay[aei]|diy[ae]|mil[aei]|liy[ae]|kiy[ae]|chukay[ae]|lautay[ae]|likh[ae])"
+    r"|(?:did|has|have|was|were)\s*(?:not|n'?t)\s+(?:pay|paid|give|gave|given|take|taken|took|return\w*|buy|bought|borrow\w*|receive\w*))\b",
     flags=re.IGNORECASE,
 )
 _NEVER_BY_CLAUSE = re.compile(r"\b(?:cancel|delete|undo|radd|hata\w*|remove|clear|restore|reset|confirm)\b", flags=re.I)
@@ -121,7 +127,7 @@ def allowed_clause(text: str) -> Optional[Tuple[str, bool]]:
 # ── Sales periods ─────────────────────────────────────────────────────
 _PAST = r"\b(?:yesterday|beete|hui|hua|hue|tha|thi|raha|rahi|bika|bike|becha|kiya|sold|did|actual)\b"
 _FUTURE = r"\b(?:tomorrow|hogi|hoga|honge|aane|expected|forecast|predict\w*|umeed|andaza|sakti|sakta|bikega|bikegi|will)\b"
-_SALES_WORDS = frozenset("bikri sale sales sell sold selling business dhandha dhanda bika bike becha galla revenue turnover".split())
+_SALES_WORDS = frozenset("kamai bikri sale sales sell sold selling business dhandha dhanda bika bike becha galla revenue turnover".split())
 _SALES_TALK = _SALES_WORDS | frozenset(
     "what whats did do does done we i our my us you the a is was were are has have be been will would how much many net total overall "
     "make made so far till until now in of for on at from about and tell show me give please shop store dukaan today todays yesterday "
@@ -152,6 +158,48 @@ def sales_day(text: str) -> Optional[str]:
     return day_of(text)
 
 
+_WEEKDAYS = {
+    name: day for day, names in enumerate((
+        "monday somvar somwar", "tuesday mangalvar mangalwar mangal", "wednesday budhvar budhwar budh", "thursday guruvar guruwar brihaspativar",
+        "friday shukravar shukrawar jumma", "saturday shanivar shaniwar", "sunday ravivar raviwar itvar itwar")) for name in names.split()
+}
+_MONTHS = {name: n for n, names in enumerate((
+    "january jan", "february feb", "march", "april apr", "may", "june", "july", "august aug", "september sept sep", "october oct", "november nov", "december dec"), 1)
+    for name in names.split()}
+_DATE_TALK = _SALES_TALK | frozenset(_WEEKDAYS) | frozenset(_MONTHS) | frozenset(
+    "parson day before last pichhle pichle this month mahine is ko din tareekh date st nd rd th".split())
+
+
+def past_sales_date(text: str, today: date) -> Optional[Tuple[Optional[date], bool]]:
+    """
+    One earlier day whose sales are asked for: (that day, True). (None, True) when a day is named but not which one.
+    None when the sentence is about something else.
+    """
+    s = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", text)
+    said = words(s)
+    if not _SALES_WORDS & set(said) or not all(w in _DATE_TALK or w.isdigit() for w in said):
+        return None
+    if re.search(r"\bday before yesterday\b", s):
+        return today - timedelta(days=2), True
+    if "parson" in said:  # two days ago or two days ahead, like kal
+        return (None if re.search(_FUTURE, s) or not re.search(_PAST, s) else today - timedelta(days=2)), True
+    weekday = next((_WEEKDAYS[w] for w in said if w in _WEEKDAYS), None)
+    if weekday is not None:
+        return (None if re.search(_FUTURE, s) else today - timedelta(days=(today.weekday() - weekday - 1) % 7 + 1)), True
+    numbers = [int(w) for w in said if w.isdigit()]
+    month = next((_MONTHS[w] for w in said if w in _MONTHS), None)
+    this_month = bool(re.search(r"\bthis month\b|\bis mahine\b|\btareekh\b", s))
+    if len(numbers) != 1 or not (month or this_month):
+        return None
+    try:
+        day = date(today.year, month or today.month, numbers[0])
+        if month and day > today:
+            day = day.replace(year=today.year - 1)
+    except ValueError:
+        return None, True
+    return (day if day <= today else None), True
+
+
 def bare_day(text: str) -> Optional[str]:
     """'And yesterday?', 'aur kal?': a day and nothing else."""
     said = words(text)
@@ -180,7 +228,7 @@ def named_periods(text: str) -> List[str]:
 _RUN_OUT = r"\b(?:khatam|khatm|finish\w*|run\w*\s+(?:out|low)|low\s+(?:in|on)\s+stock|kam\s+(?:hai|ho|pad|bacha))\b"
 _RUN_OUT_TALK = frozenset(
     "what whats which kaunsa kaunse kaun kya sa si se items item things thing products product goods stock maal samaan saaman cheez cheezein "
-    "khatam khatm finish finishing finished run running out low about to are is be will soon going on in ho hone raha rahe rahi wala wale wali "
+    "kaunsi khatam khatm mangwana mangwani mangwane mangwaye mangwaya mangana padega padegi reorder order should i we need of these jaldi cheezon hoga hogi honge kis finish finishing finished run running out low about to are is be will soon going on in ho hone raha rahe rahi wala wale wali "
     "hai hain gaya gaye jaldi jayega jayenge kam pad bacha show tell me batao dikhao the my our dukaan mein ka ki ke sab abhi aaj now right".split()
 )
 _DRAWER_TALK = frozenset(
@@ -191,6 +239,10 @@ _DRAWER_TALK = frozenset(
 
 def asks_running_out(text: str) -> bool:
     return bool(re.search(_RUN_OUT, text)) and set(words(text)) <= _RUN_OUT_TALK
+
+
+def asks_what_to_order(text: str) -> bool:
+    return bool(re.search(r"\bmang[wv]?a\w*\b", text)) and set(words(text)) <= _RUN_OUT_TALK
 
 
 def asks_cash_in_drawer(text: str) -> bool:
@@ -213,8 +265,19 @@ def wants_list_of_previous(text: str) -> bool:
     )
 
 
+def previous_subset(text: str) -> Optional[int]:
+    """'Only the top two of those', 'inmein se upar ke do': how many to keep of the products just shown."""
+    said = words(text)
+    allowed = set("only just sirf bas keep show the top first of those them these from please in un inmein unmein inme unme inka inki unka unki se upar ke ka ki wale wala "
+                  "pehle pehla shuru dikhao batao rakho ones items products cheez cheezein maal ji and aur".split())
+    counts = [w for w in said if w not in allowed]
+    if len(counts) != 1 or not re.fullmatch(_NUM, counts[0]) or not {"top", "first", "upar", "pehle", "pehla", "shuru"} & set(said):
+        return None
+    return max(1, int(number(counts[0])))
+
+
 # ── Corrections to the open draft ─────────────────────────────────────
-_NO = r"(?:nahi|nahin|na|no|nope|arre|are|oops|sorry|galat|wrong)"
+_NO = r"(?:nahi|nahin|na|no|nope|arre|are|oops|sorry|galat|wrong|(?:i\s+)?mean[t]?|matlab|balki)"
 _MONEY = r"(?:rs\.?|₹|rupaye|rupay|rupees|inr)"
 _TAIL = r"(?:\s+(?:likho|likh\s+do|karo|kar\s+do|hai|hain|tha|the|hoga|chahiye|please|ji))*"
 
@@ -231,3 +294,67 @@ def correction(text: str) -> Optional[Dict[str, float]]:
         return {"from": number(m.group(2)), "to": number(m.group(1))}
     m = re.fullmatch(rf"{_NO}(?:\s+{_NO})*\s+(?:make\s+it\s+)?(?:{_MONEY}\s*)?{_NUM}(?:\s*{_MONEY})?{_TAIL}", s)
     return {"to": number(m.group(1))} if m else None
+
+
+_ORDINALS = {"first": 1, "pehla": 1, "pehle": 1, "pehli": 1, "second": 2, "doosra": 2, "dusra": 2, "doosre": 2, "third": 3, "teesra": 3, "fourth": 4, "chautha": 4,
+             "last": -1, "aakhri": -1, "akhri": -1}
+_ORD = "(" + "|".join(_ORDINALS) + ")"
+_THING = r"(?:\s+(?:one|item|line|wala|wale|wali|maal|cheez|ko|ka|ki|ke))*"
+_UNIT = r"(?:\s*(?:kilo|kg|kilos|gram|litres?|ltr|packets?|pack|pcs|pieces?|dozen|darjan))?"
+_SET = r"(?:make|change|set|update)\s+(?:the\s+)?"
+_DO_IT = r"(?:\s+(?:kar\s+do|karo|kariye|kar\s+lo|bana\s+do|banao|rakho|rakh\s+do|please|ji))"
+_IT = {"it", "that", "this", "usko", "isko", "use", "ise", "woh", "yeh", "iska", "uska"}
+_AMOUNT_WORDS = {"amount", "rakam", "paise", "udhaar"}
+
+
+def line_change(text: str) -> Optional[Dict[str, Any]]:
+    """
+    A change to one named line: {'line': 2, 'quantity': 6}, {'item': 'onion', 'quantity': 3}, or either with 'remove'.
+    Neither 'line' nor 'item' means the line spoken about last. `text` has its numbers written as digits.
+    """
+    s = re.sub(r"\s+", " ", re.sub(r"[,.!?।]+(?=\s|$)", " ", text.lower())).strip()
+    s = re.sub(rf"^(?:{_NO}\s+)+", "", s)
+    m = re.fullmatch(rf"{_SET}{_ORD}{_THING}\s+(?:to\s+)?{_NUM}{_UNIT}", s) or re.fullmatch(rf"(?:the\s+)?{_ORD}{_THING}\s+{_NUM}{_UNIT}{_DO_IT}", s)
+    if m:
+        return {"line": _ORDINALS[m.group(1)], "quantity": number(m.group(2))}
+    m = (re.fullmatch(rf"(?:remove|delete|drop|take\s+off)\s+(?:the\s+)?{_ORD}{_THING}", s)
+         or re.fullmatch(rf"(?:take\s+)?(?:the\s+)?{_ORD}{_THING}\s+(?:off|out|hatao|hata\s+do|nikaalo|nikaal\s+do|nikalo|nikal\s+do)", s))
+    if m:
+        return {"line": _ORDINALS[m.group(1)], "remove": True}
+    name = r"([a-z\u0900-\u097f][a-z0-9\u0900-\u097f\s-]{1,28}?)"
+    m = re.fullmatch(rf"{_SET}{name}\s+(?:to\s+)?{_NUM}{_UNIT}", s) or re.fullmatch(rf"{name}(?:\s+(?:ko|ki\s+matra))?\s+{_NUM}{_UNIT}{_DO_IT}", s)
+    if m:
+        said = m.group(1).strip()
+        if said in _AMOUNT_WORDS:
+            return {"amount": number(m.group(2))}
+        if re.search(r"\b(?:bill|khata|khate|udhaar|jama|ne|ka|ke|ki|rs|rupaye)\b", said):
+            return None
+        return {"quantity": number(m.group(2)), **({} if said in _IT else {"item": said})}
+    m = (re.fullmatch(rf"(?:remove|delete|drop|take\s+off)\s+(?:the\s+)?{name}", s) or re.fullmatch(rf"take\s+(?:the\s+)?{name}\s+(?:off|out)", s)
+         or re.fullmatch(rf"{name}(?:\s+ko)?\s+(?:hatao|hata\s+do|hataiye|nikaalo|nikaal\s+do|nikalo|nikal\s+do|remove\s+kar(?:o|\s+do))", s))
+    if m and m.group(1).strip() not in _IT | {"bill", "entry", "cart", "pichli entry", "last entry"} and not re.search(r"\b(?:pdf|excel|csv|report|print|bill|list)\b", m.group(1)):
+        return {"item": m.group(1).strip(), "remove": True}
+    return None
+
+
+def other_customer(text: str) -> Optional[str]:
+    """'Meenakshi ka likhna tha', 'I meant Meenakshi': the entry on the form belongs to someone else."""
+    s = re.sub(r"\s+", " ", re.sub(r"[,.!?।]+(?=\s|$)", " ", text.lower())).strip()
+    s = re.sub(rf"^(?:{_NO}\s+)*", "", s) if re.search(rf"^{_NO}\b", s) else s
+    name = r"([^\W\d_][^\d,.]{1,28}?)"
+    m = re.fullmatch(rf"{name}\s+(?:ji\s+)?(?:ka|ke|ki)\s+(?:naam\s+)?(?:likhna|naam|khata|udhaar|jama)?\s*(?:hai|tha|thi)", s)
+    if not m and re.match(rf"^(?:sorry\s+|no\s+)*i\s+meant?\s+", text.lower()):
+        m = re.fullmatch(name, s)
+    return m.group(1).strip() if m else None
+
+
+_ADD_TO_BILL = re.compile(
+    r"\b(?:bill|parchi|cart)\s+(?:mein|me|main|par|pe)\b|\b(?:on|in|into|to)\s+(?:(?:the|this|my)\s+)?(?:bill|cart)\b|\bbill\s+(?:banao|bana\s+do|banaiye|bana\s+lo)\b"
+)
+_NOT_ADDING = re.compile(r"\b(?:kitn\w*|kaun\w*|kya|kab|kahan|kaise|how|what|which|who|when|where|why|is|are|did|does|kholo|open|show|dikha\w*|kharcha|bijli|print|cancel|hata\w*|remove|delete|return|wapas)\b")
+
+
+def adds_to_bill(text: str, bill_open: bool = False) -> bool:
+    """`bill_open`: while a bill is being made, "ek sabun bhi jodo" is about that bill."""
+    says_so = _ADD_TO_BILL.search(text) or (bill_open and re.search(r"\b(?:add|put|jodo|jodiye|daalo|dalo|daaliye|(?:jod|daal|dal)\s+do)\b", text))
+    return bool(says_so) and not _NOT_ADDING.search(text)

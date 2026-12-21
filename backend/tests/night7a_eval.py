@@ -114,9 +114,16 @@ class Form:
             self._sync("khata", dict(self.khata))
             return "khata"
         if sub == "update_bill_draft" and self.bill:
-            if patch.get("op") == "set_quantity":
+            line = patch.get("line")
+            if line:
+                assert self.bill[line - 1]["product_name"] == patch["item"]
+                if patch["op"] == "remove_item":
+                    self.bill.pop(line - 1)
+                else:
+                    self.bill[line - 1]["quantity"] = patch["quantity"]
+            elif patch.get("op") == "set_quantity":
                 self.bill[-1]["quantity"] = patch["quantity"]
-            if patch.get("op") == "remove_item":
+            elif patch.get("op") == "remove_item":
                 self.bill = [i for i in self.bill if str(patch["item"]).lower() not in i["product_name"].lower()]
             self._sync("billing", {"items": [dict(i) for i in self.bill]})
             return "bill"

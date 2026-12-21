@@ -11,6 +11,7 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from bi_engine.hinglish_lexicon import join_digit_groups, normalize_devanagari_text, normalize_indian_numbers_and_units
+from bi_engine.spoken import is_hindi, same_goods, sounds_same, spoken_numbers
 
 _MEASURES: Dict[str, Tuple[str, float]] = {
     **{u: ("g", 1000.0) for u in ("kg", "kgs", "kilo", "kilos", "kilogram")},
@@ -18,6 +19,7 @@ _MEASURES: Dict[str, Tuple[str, float]] = {
     "quintal": ("g", 100000.0),
     **{u: ("ml", 1000.0) for u in ("l", "ltr", "ltrs", "liter", "litre", "liters", "litres")},
     "ml": ("ml", 1.0),
+    **{u: ("pc", 12.0) for u in ("dozen", "dozens", "darjan")},
 }
 _PACKS = "packets|packet|pack|pkt|pieces|piece|pcs|pc|bottles|bottle|boxes|box|bags|bag|nos"
 _SIZE_RE = re.compile(rf"(\d+(?:\.\d+)?)\s*({'|'.join(sorted(_MEASURES, key=len, reverse=True))})\b")
@@ -28,8 +30,8 @@ _START_NUMBER = {"ek": "1", "do": "2", "teen": "3", "char": "4", "chaar": "4", "
 _COMMAND_RE = re.compile(
     r"\b(?:(?:ka|ke|ki)\s+(?=bill\b)|(?:naya|new)\s+(?=bill\b)|(?:make|create|prepare|start)\s+(?:a\s+)?(?:new\s+)?bill(?:\s+(?:for|with|of))?"
     r"|(?:in|into|to|on)\s+(?:(?:the|this|my)\s+)?(?:bill|cart)|(?:bill|cart|parchi)\s+(?:mein|me|main|par|pe)|bill"
-    r"|add|put|jodo|jod\s+do|jod\s+dena|daalo|dalo|daal\s+do|dal\s+do|likho|likh\s+do|likh\s+lo|chadhao|chadha\s+do|rakho|banao|bana\s+do|bana"
-    r"|kar\s+do|karo|ke\s+liye|please|ji|aur\s+ek\s+baar|cash|upi|udhaar|mein)\b"
+    r"|add|put|jodo|(?:jod|daal|dal|likh|chadha|bana|rakh)\s+(?:do|dena|lo|dijiye)|(?:de\s+(?:do|dena|dijiye))|jodiye|daaliye|jod|daalo|daal|dalo|likho|likhiye|likh|chadhao|rakho|banao|banaiye|bana"
+    r"|kar\s+do|karo|ke\s+liye|please|ji|also|too|bhi|aur\s+ek\s+baar|cash|upi|udhaar|mein)\b"
 )
 _NOISE = {"ka", "ke", "ki", "ko", "se", "the", "of", "wala", "wali", "wale", "for", "a", "an", "bhi", "hai", "more", "aur"}
 
@@ -61,7 +63,10 @@ def match_products(said: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[
         return exact, True
 
     # Everyday words that point at the same product are the same word: soap and sabun, milk and doodh.
-    same = {w: {k for k, v in aliases.items() if v == aliases[w]} for w in words if w in aliases}
+    same = {
+        w: {k for k, v in aliases.items() if w in aliases and v == aliases[w]} | set(same_goods(w))
+        for w in words if w in aliases or same_goods(w)
+    }
     if len(words) == 1 and words[0] in same and not sizes:
         named = [n for n in catalog if " ".join(_tokens(n)) in same[words[0]]]
         if len(named) == 1:
@@ -72,8 +77,11 @@ def match_products(said: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[
             return True
         if len(word) >= 4 and any(t.startswith(word) for t in tokens):
             return True
+        # लक्स and Lux are one word in two scripts, not two similar names.
+        if any(is_hindi(word) != is_hindi(t) and sounds_same(word, t) for t in tokens):
+            return True
         group = same.get(word)
-        return bool(group) and (bool(group & tokens) or set(_tokens(aliases[word])) <= tokens)
+        return bool(group) and (bool(group & tokens) or (word in aliases and set(_tokens(aliases[word])) <= tokens))
 
     found = []
     for name in catalog:
@@ -92,6 +100,7 @@ def match_products(said: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[
 
 def _split_quantity(seg: str) -> Tuple[Optional[float], Optional[Tuple[str, float]], str]:
     """Quantity, its measure if one was said, and what is left as the item name."""
+    seg = re.sub(r"^(dozen|darjan)\b", r"1 \1", seg)
     first = seg.split(" ", 1)
     if len(first) == 2 and first[0] in _START_NUMBER:
         seg = f"{_START_NUMBER[first[0]]} {first[1]}"
@@ -114,6 +123,8 @@ def _measured(amount: float, measure: Optional[Tuple[str, float]], name: str, un
     if measure is None:
         return amount
     kind, scale = measure
+    if kind == "pc" and unit.strip().lower() not in _MEASURES:
+        return amount * scale  # a dozen eggs is 12 pieces, a dozen Maggi is 12 packets
     sold = _MEASURES.get(unit.strip().lower())
     if sold:
         return round(amount * scale / sold[1], 3) if sold[0] == kind else None
@@ -147,7 +158,7 @@ def fill_line(name: str, meta: Dict[str, Any], want: Dict[str, Any]) -> Optional
 
 def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str]) -> Dict[str, Any]:
     q = join_digit_groups(normalize_devanagari_text(text)).lower()
-    q = re.sub(r"[!?।]+", " ", q)
+    q = spoken_numbers(re.sub(r"[!?।]+", " ", q))
     customer = "Walk-in Customer"
     who = re.search(r"\bbill\s+for\s+([a-z][a-z\s]*?)(?=\s+\d|\s*$)", q) or re.match(r"^\s*([^\d,]+?)\s+(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
     if who and not re.search(r"\b(?:bill|add|make|create|jodo|daalo)\b", who.group(1)) and not any(
@@ -166,7 +177,11 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             continue
         want: Dict[str, Any]
         money = re.search(rf"(?:(?:rs\.?|₹|inr)\s*({_NUM})|({_NUM})\s*(?:rupaye|rupay|rupees|rs|inr))\s+(?:ka|ke|ki|of|worth\s+of)\s+(.+)$", seg)
-        if money:
+        price_first = None if money else re.match(rf"^({_NUM})\s+(?:ka|ke|ki)\s+(.+)$", seg)  # "200 ka chawal" is a price
+        money = money or price_first
+        if price_first:
+            want, said = {"rupees": float(price_first.group(1))}, price_first.group(2).strip()
+        elif money:
             want, said = {"rupees": float(money.group(1) or money.group(2))}, money.group(3).strip()
         else:
             quantity, measure, said = _split_quantity(seg)

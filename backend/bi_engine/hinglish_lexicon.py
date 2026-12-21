@@ -16,6 +16,8 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
+from bi_engine.spoken import spoken_numbers
+
 # Devanagari -> Romanized Hinglish shop vocabulary map
 DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "बिलिंग": "billing",
@@ -135,9 +137,9 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "ग्राम": "gram",
     "लीटर": "litre",
     "पैकेट": "packet",
-    "डेढ़": "1.5",
-    "ढाई": "2.5",
-    "आधा": "0.5",
+    "डेढ़": "dedh",
+    "ढाई": "dhai",
+    "आधा": "aadha",
     "गाइड": "guide",
     "अप्रूव": "approve",
     "ऑटो": "auto",
@@ -157,7 +159,22 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     # Numbers
     "एक": "ek", "दो": "do", "तीन": "teen", "चार": "char", "पाँच": "paanch", "पांच": "paanch", "छह": "chhe", "छः": "chhe",
     "सात": "saat", "आठ": "aath", "नौ": "nau", "दस": "das", "बीस": "bees", "पचास": "pachas", "सौ": "sau", "हज़ार": "hazaar", "हजार": "hazaar",
-    "आधी": "0.5", "आधे": "0.5",
+    "आधी": "aadha", "आधे": "aadha", "सवा": "sava", "पौने": "paune", "पौन": "paun", "साढ़े": "saadhe", "पाव": "paav", "दर्जन": "darjan", "लाख": "lakh",
+    "ग्यारह": "gyarah", "बारह": "barah", "तेरह": "terah", "चौदह": "chaudah", "पंद्रह": "pandrah", "पन्द्रह": "pandrah", "सोलह": "solah", "सत्रह": "satrah",
+    "अठारह": "atharah", "उन्नीस": "unnis", "इक्कीस": "ikkis", "बाईस": "bais", "तेईस": "teis", "चौबीस": "chaubis", "पच्चीस": "pachchis", "तीस": "tees",
+    "पैंतीस": "paintis", "चालीस": "chalis", "पैंतालीस": "paintalis", "पचपन": "pachpan", "साठ": "saath", "पैंसठ": "painsath", "सत्तर": "sattar",
+    "पचहत्तर": "pachhattar", "अस्सी": "assi", "पचासी": "pachasi", "नब्बे": "nabbe", "पचानवे": "pachanave", "छः": "chhe", "छै": "chhe",
+    # Days, places and lists
+    "परसों": "parson", "हफ्ते": "hafte", "हफ़्ते": "hafte", "हफ्ता": "hafte", "सप्ताह": "hafte", "दिन": "din", "तारीख": "tareekh", "बीते": "beete", "आने": "aane",
+    "सोमवार": "somvar", "मंगलवार": "mangalvar", "बुधवार": "budhvar", "गुरुवार": "guruvar", "शुक्रवार": "shukravar", "शनिवार": "shanivar", "रविवार": "ravivar", "इतवार": "ravivar",
+    "कहाँ": "kahan", "कहां": "kahan", "किधर": "kahan", "कब": "kab", "किस": "kis", "किसने": "kisne", "कौन": "kaun", "कौन सी": "kaunsi", "कौनसी": "kaunsi",
+    "चीज़": "cheez", "चीज़ें": "cheezein", "चीज़ों": "cheezein", "बचा": "bacha", "बची": "bacha", "बचे": "bacha", "मंगवाना": "mangwana", "मंगवानी": "mangwana", "मंगवाने": "mangwana",
+    "मँगवाना": "mangwana", "मंगाना": "mangwana", "मंगाने": "mangwana", "मंगानी": "mangwana", "पड़ेगा": "padega", "पड़ेगी": "padega", "चाहिए": "chahiye", "अंदाज़ा": "andaza", "अनुमान": "andaza",
+    "से": "se", "इनमें से": "inmein se", "इनकी": "inki", "उनकी": "unki", "इनका": "inka", "उनका": "unka", "सिर्फ": "sirf", "बस": "bas", "पर": "par", "भी": "bhi", "बाद": "baad",
+    # Changing what is on the form
+    "दूसरे": "doosre", "दूसरी": "doosri", "पहली": "pehli", "तीसरा": "teesra", "तीसरे": "teesre", "तीसरी": "teesri", "उसको": "usko", "उसे": "usko", "इसको": "isko", "इसे": "isko",
+    "रकम": "rakam", "नाम": "naam", "मतलब": "matlab", "बल्कि": "balki", "एंट्री": "entry", "बटन": "button", "मिलने": "milne", "मिलेगा": "milega", "मिलेगी": "milegi", "करवाए": "karwaye", "करवाये": "karwaye",
+    "छोड़ो": "chhodo", "छोड़ दो": "chhodo", "जाने दो": "jaane do", "रहने दो": "rehne do", "आए": "aaye", "आया": "aaya", "लौटाए": "lautaye", "रुपयों": "rupaye", "ज़रा": "zara",
     # Words that change what a sentence asks for
     "गल्ले": "galle", "खाते": "khate", "खर्चे": "kharcha", "बिके": "bike", "बिका": "bika", "बिकता": "bikta", "बिकते": "bikta", "बेचा": "becha",
     "हुई": "hui", "हुआ": "hua", "हुए": "hue", "थी": "thi", "था": "tha", "थे": "the", "होगी": "hogi", "होगा": "hoga", "होने": "hone",
@@ -175,6 +192,15 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "बदलना": "badalna", "बदलो": "badlo", "हटाना": "hatana", "डालते": "daalte", "जोड़ते": "jodte", "कुछ": "kuch", "किसका": "kiska", "वापसी": "wapas", "लेना": "lena", "देना": "dena",
     "मैगी": "maggi", "साबुन": "sabun", "बिस्कुट": "biscuit", "बिस्किट": "biscuit", "चावल": "chawal", "घी": "ghee", "शैम्पू": "shampoo", "कॉफी": "coffee",
 }
+
+# The polite and plain forms of the same request: "जोड़ दो", "जोड़ दीजिए", "जोड़िए" and "जोड़ें" all ask to add.
+_ASK_FORMS = {"दो": "do", "दीजिए": "do", "दीजिये": "do", "देना": "do", "दे": "do", "लो": "lo", "लीजिए": "lo", "लेना": "lo"}
+_VERBS = {"लिख": "likh", "डाल": "daal", "जोड़": "jod", "बना": "bana", "हटा": "hata", "चढ़ा": "chadha", "कर": "kar", "निकाल": "nikaal", "बता": "bata", "दिखा": "dikha", "बदल": "badal", "रख": "rakh"}
+for _hi, _latin in _VERBS.items():
+    for _form, _ask in _ASK_FORMS.items():
+        DEVANAGARI_KIRANA_MAP.setdefault(f"{_hi} {_form}", f"{_latin} {_ask}")
+    DEVANAGARI_KIRANA_MAP.setdefault(_hi + ("ओ" if _hi[-1] == "ा" else "ो"), _latin + "o")
+    DEVANAGARI_KIRANA_MAP.setdefault(_hi + "इए" if _hi[-1] == "ा" else _hi + "िए", _latin + "iye")
 
 # Whisper & everyday phonetic spelling normalization (word-boundary safe)
 PHONETIC_TYPO_MAP: Dict[str, str] = {
@@ -218,6 +244,18 @@ PHONETIC_TYPO_MAP: Dict[str, str] = {
     "kharche": "kharcha",
     "munafa": "munafa",
     "faayda": "munafa",
+    "khaate": "khate",
+    "saamaan": "samaan",
+    "hafta": "hafte",
+    "haftey": "hafte",
+    "doosre": "doosra",
+    "doosri": "doosra",
+    "dusra": "doosra",
+    "dusre": "doosra",
+    "dusri": "doosra",
+    "teesre": "teesra",
+    "teesri": "teesra",
+    "pehli": "pehla",
     "fayda": "munafa",
 }
 
@@ -281,14 +319,24 @@ def strip_conversational_fillers(text: str) -> str:
 
 
 def devanagari_word_replacer(words: Dict[str, str]):
-    """Replace whole words only, longest first, so "जी" is never cut out of the middle of a name."""
-    table = {unicodedata.normalize("NFC", k): v for k, v in words.items()}
+    """
+    Replace whole words only, longest first, so "जी" is never cut out of the middle of a name.
+    The dot under a letter (ज़, ड़) and the two nasal signs are often left out or swapped, so they do not have to match.
+    """
+    def plain(word: str) -> str:
+        return unicodedata.normalize("NFD", word).replace("\u093c", "").replace("ँ", "ं")
+
+    def loose(word: str) -> str:
+        return "".join("[ंँ]" if ch == "ं" else r"\s+" if ch == " " else re.escape(ch) + "\u093c?" for ch in word)
+
+    table = {plain(k): v for k, v in words.items()}
     pattern = re.compile(
-        "(?<![\u0900-\u0963\u0966-\u097F])(" + "|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)) + ")(?![\u0900-\u0963\u0966-\u097F])"
+        "(?<![\u0900-\u0963\u0966-\u097F])(" + "|".join(loose(k) for k in sorted(table, key=len, reverse=True)) + ")(?![\u0900-\u0963\u0966-\u097F])"
     )
 
     def replace(text: str) -> str:
-        out = pattern.sub(lambda m: f" {table[m.group(1)]} ", unicodedata.normalize("NFC", str(text or "")))
+        source = unicodedata.normalize("NFC", str(text or ""))
+        out = pattern.sub(lambda m: f" {table[' '.join(plain(m.group(1)).split())]} ", source)
         return re.sub(r"\s+", " ", out).strip()
 
     return replace
@@ -314,7 +362,7 @@ def normalize_indian_numbers_and_units(text: str) -> str:
     Convert Indian spoken numbers & fractions ("do kilo", "paanch sau", "dedh litre", "do hazaar")
     safely into canonical numeric tokens for downstream billing/khata/daybook parsing.
     """
-    out = str(text or "")
+    out = spoken_numbers(text)
     # "<small> hazaar" -> N*1000
     for w, d in _SPOKEN_NUM_TOKENS.items():
         if d.isdigit():

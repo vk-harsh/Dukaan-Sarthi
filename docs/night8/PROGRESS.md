@@ -7,8 +7,8 @@ Branch `codex/night8-opus-final`, started from `codex/night7b-release` at `f63e3
 | Baseline at `f63e3ef` | 501 passed, 1 failed (the Night 7B report says 502). `test_demo_seed` compared a shop that ends on 21 Dec with today's report, so it only passed on 21 Dec |
 | A. Uncertain saves, backup, restore | done |
 | B. Owner Restore screen | done |
-| C. Unfamiliar language | next: freeze the evaluation before touching the parser |
-| D. Full test run, builds, demo | pending |
+| C. Unfamiliar language | done. Numbers in ASSISTANT_EVAL.md |
+| D. Full test run, builds, demo | running |
 
 ## Resume
 

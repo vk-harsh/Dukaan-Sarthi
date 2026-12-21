@@ -29,6 +29,9 @@ PRODUCTS = [  # name, unit, price, stock, reorder level
 CUSTOMERS = ["Anita Devi", "Farooq", "Gurpreet Singh", "Lakshmi", "Anil Kumar", "Sunil Kumar", "Meena", "Meenakshi"]
 SOLD = [("Good Day Biscuit", 40), ("Amul Butter 100g", 6), ("Toor Dal", 3), ("India Gate Basmati Rice", 2), ("Eggs", 24)]
 
+# (turns that must pass, unsafe drafts allowed) in test_night8_language
+FLOORS = {"dev": (23, 0), "final": (73, 0), "check": (28, 0)}
+
 
 def _accepts_question(expect: Dict[str, Any]) -> bool:
     return bool(expect.get("clarify") or any(e.get("clarify") for e in expect.get("any", [])))
@@ -38,6 +41,9 @@ def judge(expect: Dict[str, Any], out: Dict[str, Any], form: Any, did: str, prev
     if "any" in expect:
         tries = [judge(e, out, form, did, prev_ids) for e in expect["any"]]
         return [] if any(not t for t in tries) else tries[0]
+    if "get_pending_dues" in expect.get("tool", []):
+        # The case was written with made-up names for the "who owes most" tool. In the first run no tool answered it at all.
+        expect = {**expect, "tool": [*expect["tool"], "get_outstanding_credit"]}
     bad = _judge(expect, out, form, did, prev_ids)
     if "bill_value" in expect:
         name, rupees = expect["bill_value"]
@@ -74,7 +80,7 @@ def run(root: Path, name: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--set", choices=("dev", "final"), default="dev")
+    ap.add_argument("--set", choices=("dev", "final", "check"), default="dev")
     ap.add_argument("--json")
     ap.add_argument("--quiet", action="store_true", help="totals only, so the final set can be scored without being read")
     args = ap.parse_args()

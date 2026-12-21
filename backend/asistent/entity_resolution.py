@@ -76,8 +76,14 @@ def _sound(word: str) -> str:
     """The consonants of a word, so शर्मा and Sharma compare equal. Good enough to ask a question, never to decide."""
     if re.search(r"[\u0900-\u097f]", word):
         return "".join(_CONSONANTS.get(ch, "") for ch in word)
-    s = word.lower().replace("w", "v").replace("ph", "f").replace("chh", "ch")
+    s = word.lower().replace("w", "v").replace("ph", "f").replace("chh", "ch").replace("q", "k")
     return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiou]", "", s))
+
+
+def _sounds_close(said: List[str], name: List[str]) -> bool:
+    """फारूक, Farukh and Farooq; गुरप्रीत सिंह and Gurpreet Singh. A question costs one tap, a second khata for one person costs money."""
+    a, b = "".join(_sound(t) for t in said), "".join(_sound(t) for t in name)
+    return len(said) == len(name) and min(len(a), len(b)) >= 3 and a[0] == b[0] and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
 def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, Any]], bool]:
@@ -102,10 +108,17 @@ def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, An
     near = [
         p for p in people
         if difflib.SequenceMatcher(None, key, p["name"].lower()).ratio() >= 0.8
+        or _sounds_close(tokens, p["name"].lower().split())
         or (all(len(x) > 1 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
             and bool(re.search(r"[\u0900-\u097f]", key)) != bool(re.search(r"[\u0900-\u097f]", p["name"])))
     ]
     return (None, near[:4], True) if near else (said, [], False)
+
+
+def has_khata(ops: Any, said: str) -> bool:
+    """Whether `said` is, or may be, someone already on the customer list or in the khata."""
+    name, _people, _new = resolve_party(ops, said)
+    return name is None or name.lower() in {str(c["name"]).lower() for c in ops.list_customers()} | {str(b["customer"]).lower() for b in ops.khata_balances()}
 
 
 def product_candidates(products: List[Dict[str, Any]]) -> List[ClarificationCandidate]:

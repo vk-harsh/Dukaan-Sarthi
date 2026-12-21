@@ -846,13 +846,14 @@ class ShopOperationsService:
             for k, v in sorted(cmap.items(), key=lambda kv: kv[0].lower())
         ]
 
+    @staticmethod
+    def product_aliases() -> Dict[str, str]:
+        path = CONFIG_DIR / "product_aliases.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
     def build_bill_draft(self, text: str, active_table: Optional[str] = None) -> Dict[str, Any]:
-        aliases = {}
-        ap = CONFIG_DIR / "product_aliases.json"
-        if ap.exists():
-            aliases = json.loads(ap.read_text(encoding="utf-8"))
         catalog = self._load_product_catalog_map(active_table)
-        parsed = parse_bill_text(text, catalog, aliases)
+        parsed = parse_bill_text(text, catalog, self.product_aliases())
         items_out = parsed["items"]
         return {
             "draft": {

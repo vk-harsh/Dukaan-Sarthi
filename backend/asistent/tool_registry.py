@@ -23,6 +23,7 @@ from bi_engine.home_summary import hisaab, home_summary
 PLANNER_SAFE_TOOLS = frozenset({
     "get_today_summary",
     "get_yesterday_sales",
+    "get_sales_on_date",
     "get_last_week_sales",
     "get_top_products",
     "get_low_stock_products",
@@ -129,6 +130,25 @@ def _handle_yesterday_sales(ctx: Any, args: Dict[str, Any], role: str, lang: str
         f"Beete kal ({ydate}): {bills} bill se {_inr(sales)} ki bikri hui.",
     )
     return {"data": data, "summary": msg}
+
+
+def _handle_sales_on_date(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
+    try:
+        day = date.fromisoformat(str(args.get("business_date")))
+    except ValueError:
+        return {"data": {}, "error_code": ErrorCode.INVALID_TOOL_ARGS, "summary": _t(lang, "Which date?", "कौन सी तारीख?", "Kaunsi tareekh?")}
+    with ctx.shop_ops.op_store._lock:
+        row = ctx.shop_ops.op_store.conn.execute(
+            "SELECT COALESCE(SUM(total_paise - returned_paise), 0) AS p, COUNT(*) AS c FROM bills WHERE is_cancelled = 0 AND business_date = ?",
+            (day.isoformat(),),
+        ).fetchone()
+    sales, bills, shown = round(int(row["p"] or 0) / 100.0, 2), int(row["c"] or 0), day.strftime("%d-%m-%Y")
+    return {"data": {"business_date": day.isoformat(), "sales": sales, "bills": bills}, "summary": _t(
+        lang,
+        f"{shown}: {_inr(sales)} net sales from {bills} {'bill' if bills == 1 else 'bills'}.",
+        f"{shown}: {bills} बिलों से {_inr(sales)} की बिक्री।",
+        f"{shown}: {bills} bill se {_inr(sales)} ki bikri.",
+    )}
 
 
 def _handle_last_week_sales(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
@@ -590,7 +610,7 @@ def _handle_product_demand(ctx: Any, args: Dict[str, Any], role: str, lang: str)
         else:
             desc = ", ".join(f"{x['product_name']} (order {x['suggested_order_qty']:g} {x['unit']})" for x in sel[:5])
             msg = _t(lang, f"Suggested reorders: {desc}.", f"ऑर्डर सुझाव: {desc}।", f"Reorder sujhav: {desc}.")
-    return {"data": {"focus": focus, "counts": res.get("counts", {}), "items": sel, "lead_time_note": res.get("lead_time_note", "")}, "summary": msg}
+    return {"data": {"focus": focus, "product_ids": [x["product_id"] for x in sel], "counts": res.get("counts", {}), "items": sel, "lead_time_note": res.get("lead_time_note", "")}, "summary": msg}
 
 
 def _handle_business_insights(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
@@ -619,6 +639,7 @@ class ToolRegistry:
         specs = [
             ToolSpec("get_today_summary", "Today's net sales, bills count, and expected cash in drawer.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"metric"}), _handle_today_summary),
             ToolSpec("get_yesterday_sales", "Yesterday's actual recorded net sales and bill count.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_yesterday_sales),
+            ToolSpec("get_sales_on_date", "Recorded net sales and bill count of one earlier date.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"business_date"}), _handle_sales_on_date),
             ToolSpec("get_last_week_sales", "Last 7 days net sales summary.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_last_week_sales),
             ToolSpec("compare_sales_periods", "Change in net sales between two named periods.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"periods"}), _handle_compare_sales),
             ToolSpec("get_top_products", "Top-selling products by revenue.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"limit", "days"}), _handle_top_products),

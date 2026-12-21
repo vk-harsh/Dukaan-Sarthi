@@ -19,6 +19,7 @@ ONE deterministic pipeline before any AI fallback or execution:
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from asistent import phrasing
@@ -43,6 +44,7 @@ from asistent.entity_resolution import (
     customer_candidates,
     find_matching_customers,
     find_matching_products,
+    has_khata,
     product_candidates,
     verify_entity_exists,
 )
@@ -55,7 +57,7 @@ from bi_engine.hinglish_lexicon import (
     normalize_phonetic_tokens,
     strip_conversational_fillers,
 )
-from bi_engine.intent_router import route_utterance, strip_assistant_prefix
+from bi_engine.intent_router import khata_party, route_utterance, strip_assistant_prefix
 
 # ── Patterns ───────────────────────────────────────────────────────────
 
@@ -74,7 +76,7 @@ _CONTRAST_RE_2 = re.compile(
 )
 
 _STOP_RE = re.compile(
-    r"^\s*(?:stop|stop\s+everything|cancel\s+everything|abort|halt|ruk\s+jao|ruko|rehne\s+do|bas|band\s+karo|sab\s+band\s+karo|cancel\s+that|cancel\s+it|never\s+mind|nevermind|रुक\s+जाओ|रुको|रहने\s+दो|बंद\s+करो|सब\s+बंद\s+करो|अभी\s+नहीं)\s*[.!?।]*\s*$",
+    r"^\s*(?:stop|stop\s+everything|cancel\s+everything|abort|halt|ruk\s+jao|ruko|rehne\s+do|bas|band\s+karo|sab\s+band\s+karo|cancel\s+that|cancel\s+it|never\s+mind|nevermind|forget\s+(?:it|that)|leave\s+it|chhodo|chodo|chhod\s+do|jaane\s+do|jane\s+do|रुक\s+जाओ|रुको|रहने\s+दो|बंद\s+करो|सब\s+बंद\s+करो|अभी\s+नहीं)\s*[.!?।]*\s*$",
     flags=re.IGNORECASE,
 )
 
@@ -238,16 +240,24 @@ _DAY_TOOLS: Dict[str, Tuple[str, Dict[str, Any]]] = {
 def _match_business_tool(ql: str, raw: str) -> Optional[Tuple[str, Dict[str, Any]]]:
     """Match deterministic prediction & business questions to allowlisted tools BEFORE generic NL2SQL."""
     # Prediction / forecast questions
+    looks_back = bool(re.search(r"\b(?:ago|last|past|previous|pichh?le|beete)\b", ql))
     if re.search(r"\b(?:how\s+reliable|how\s+accurate|reliability|accuracy|kitna\s+bharosa|kitna\s+sahi|model\s+error|mae|wape|why\s+is\s+this\s+product\s+recommended)\b", ql):
         return "get_forecast_evaluation", {"horizon": 7}
 
     if phrasing.asks_running_out(ql):
         return "get_low_stock_products", {}
+    if phrasing.asks_what_to_order(ql):
+        return "get_product_demand", {"focus": "reorder"}
     if phrasing.asks_cash_in_drawer(ql):
         return "get_today_summary", {"metric": "cash"}
     day = phrasing.sales_day(ql)
     if day in _DAY_TOOLS:
         return _DAY_TOOLS[day]
+    earlier = phrasing.past_sales_date(ql, date.today())
+    if earlier and earlier[0]:
+        return "get_sales_on_date", {"business_date": earlier[0].isoformat()}
+    if re.search(r"\b(?:kisne|kis\s+kis\s+ne|who)\b.*\b(?:nahi\s+(?:diy[ae]|chukay[ae])|not\s+paid|hasn'?t\s+paid|owes?)\b|\budhaar\s+(?:sabse\s+zyada\s+)?(?:kiska|kis\s+par|kispe|kiske)\b", ql):
+        return "get_outstanding_credit", {}
 
     if re.search(r"\b(?:tomorrow|kal)\b", ql) and re.search(r"\b(?:expected|forecast|predict|prediction|umeed|ho\s+sakti|hone\s+ki|andaza|kitni\s+bikri\s+ho)\b", ql):
         return "get_sales_forecast", {"horizon": 1, "start_from_tomorrow": True}
@@ -256,7 +266,7 @@ def _match_business_tool(ql: str, raw: str) -> Optional[Tuple[str, Dict[str, Any
 
     if re.search(r"\b(?:30[\s-]*day|next\s+30\s+days|agle\s+30\s+din|next\s+month\s+forecast)\b", ql) and re.search(r"\b(?:forecast|predict|prediction|expected|sales|bikri|andaza)\b", ql):
         return "get_sales_forecast", {"horizon": 30, "start_from_tomorrow": True}
-    if re.search(r"\b(?:14[\s-]*day|next\s+14\s+days|agle\s+14\s+din|two\s+weeks?)\b", ql) and re.search(r"\b(?:forecast|predict|prediction|expected|sales|bikri|andaza)\b", ql):
+    if re.search(r"\b(?:14[\s-]*day|next\s+14\s+days|agle\s+14\s+din|two\s+weeks?)\b", ql) and not looks_back and re.search(r"\b(?:forecast|predict|prediction|expected|sales|bikri|andaza)\b", ql):
         return "get_sales_forecast", {"horizon": 14, "start_from_tomorrow": True}
     if re.search(r"\b(?:next\s+week|is\s+hafte|agle\s+hafte|7[\s-]*day|next\s+7\s+days)\b", ql) and re.search(r"\b(?:forecast|predict|prediction|expected|sales|bikri|andaza)\b", ql):
         return "get_sales_forecast", {"horizon": 7, "start_from_tomorrow": True}
@@ -290,7 +300,7 @@ def _match_business_tool(ql: str, raw: str) -> Optional[Tuple[str, Dict[str, Any
         return "get_owner_profit", {"days": days}
 
     # Yesterday / last week / top products / today
-    if re.search(r"\b(?:yesterday|beete\s+kal|kal\s+ki\s+bikri\s+hui|kal\s+kitni\s+bikri\s+hui|kal\s+ka\s+galla)\b", ql) or ("कल" in raw and any(k in raw for k in ("हुई", "था", "थी", "बिका"))):
+    if re.search(r"\b(?:yesterday|beete\s+kal|kal\s+ki\s+bikri\s+hui|kal\s+kitni\s+bikri\s+hui|kal\s+ka\s+galla)\b", ql) and not re.search(r"\d", ql) or ("कल" in raw and any(k in raw for k in ("हुई", "था", "थी", "बिका"))):
         return "get_yesterday_sales", {}
     if re.search(r"\b(?:last\s+week|pichle\s+hafte|pichhle\s+hafte|7\s+days\s+sales)\b", ql) and re.search(r"\b(?:sales|bikri|revenue|show|batao|dikhao)\b", ql):
         return "get_last_week_sales", {}
@@ -380,12 +390,20 @@ def _detect_ambiguous_entity_lookup(ql: str, raw: str, services_ctx: Any) -> Opt
 
 def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     ql_num = normalize_indian_numbers_and_units(ql)
+    line = phrasing.line_change(ql_num)
+    if line and ("line" in line or "item" in line or "amount" in line):
+        if "amount" in line:
+            return {"op": "set_quantity", "quantity": line["amount"]}
+        where = {k: line[k] for k in ("line", "item") if k in line}
+        return {"op": "remove_item", **where} if line.get("remove") else {"op": "set_quantity", "quantity": line["quantity"], **where}
     fix = phrasing.correction(ql_num)
     if fix:
         return {"op": "set_quantity", "quantity": fix["to"], **({"from_quantity": fix["from"]} if "from" in fix else {})}
     m_qty = re.search(r"\b(?:actually\s+)?(?:make\s+(?:it|that)|change\s+(?:qty|quantity)\s+to|set\s+(?:qty|quantity)\s+to)\s+(\d+(?:\.\d+)?)(?:\s*(?:packets?|pack|kg|kilo|pcs|pieces?|litres?|ltr))?\b", ql_num)
     if m_qty:
         return {"op": "set_quantity", "quantity": float(m_qty.group(1))}
+    if line:
+        return {"op": "set_quantity", "quantity": line["quantity"]}
     m_rem = re.search(r"\b(?:remove|hatao|hata\s+do)\s+([a-z][a-z0-9\s]{1,25})$", ql_num)
     if m_rem and m_rem.group(1).strip() not in ("it", "this", "that", "bill", "entry", "cart"):
         return {"op": "remove_item", "item": m_rem.group(1).strip()}
@@ -401,6 +419,9 @@ def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     m_sw = re.match(r"^([a-z][a-z\s]{1,20})\s+nahi\s+([a-z][a-z\s]{1,20})$", ql_num)
     if m_sw:
         return {"op": "replace_party", "replace_from": m_sw.group(1).strip().title(), "replace_to": m_sw.group(2).strip().title()}
+    someone = phrasing.other_customer(raw if re.match(r"^[\x00-\x7f]+$", raw) else ql)
+    if someone:
+        return {"op": "set_customer", "customer": someone.title(), "guessed": True}
     return None
 
 
@@ -509,7 +530,7 @@ class AssistantCommandService(DraftingMixin):
             return self._ask_again(base, still_asking)
 
         # 3. Quoted commands — never execute reported speech!
-        if _QUOTED_CMD_RE.search(raw_input) or phrasing.quotes_a_command(raw_input):
+        if _QUOTED_CMD_RE.search(raw_input) or phrasing.quotes_a_command(raw_input) or phrasing.quotes_a_command(said):
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="quoted_command_ignored", command_class=CommandClass.UNSUPPORTED,
@@ -654,6 +675,12 @@ class AssistantCommandService(DraftingMixin):
         if next_day in _DAY_TOOLS and services_ctx is not None:
             return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input, *_DAY_TOOLS[next_day], services_ctx)
 
+        earlier = phrasing.past_sales_date(ql, date.today())
+        if earlier and earlier[0] is None:
+            return self._ask_what(base, _msg(
+                lk, 'Which past date? For example: "sales on 3 December".',
+                'कौन सी पिछली तारीख? जैसे: "3 दिसंबर की बिक्री"।', 'Kaunsi pichhli tareekh? Jaise: "3 December ki bikri".'))
+
         # 9a. Tense-aware `kal` disambiguation
         if next_day == "kal" or _is_ambiguous_kal(ql, raw_input):
             cands = [
@@ -781,6 +808,10 @@ class AssistantCommandService(DraftingMixin):
                     "rank_products_by_velocity", {"product_ids": mem.last_product_ids, "window_days": 30}, services_ctx,
                 )
 
+        keep = phrasing.previous_subset(normalize_indian_numbers_and_units(ql))
+        if keep and services_ctx is not None:
+            return self._first_of_previous(base, who, keep, mem, raw_input, services_ctx)
+
         list_of_previous = phrasing.wants_list_of_previous(ql)
         if list_of_previous and not mem.last_product_ids:
             return self._ask_what(base, _msg(
@@ -860,6 +891,9 @@ class AssistantCommandService(DraftingMixin):
         dcorr = _detect_draft_correction(ql, raw_input)
         if dcorr is not None:
             active = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
+            if dcorr.pop("guessed", False) and (active is None or active.kind != "khata"):
+                dcorr = None  # "Verma ka khata hai" is a correction only while an entry is open
+        if dcorr is not None:
             if active is None:
                 return AssistantCommand(
                     request_id=req_id, operation_id=op_id, input_source=src, language=lk,
@@ -899,8 +933,27 @@ class AssistantCommandService(DraftingMixin):
                 cmd.error_code = ErrorCode.NO_ACTIVE_DRAFT
                 return cmd
             self.context.renew_review(session_id, safe_role, shop_id=safe_shop)
+        if services_ctx is not None and legacy.get("sub_intent") == "write_daybook" and legacy.get("direction") == "in":
+            # Money from someone with a khata pays their dues. As plain cash it would leave the dues as they were.
+            payer = khata_party(said)
+            if payer and has_khata(services_ctx.shop_ops, payer):
+                amount = legacy.get("amount")
+                legacy = self._blank_write("khata")
+                legacy.update(customer_hint=payer, amount_hint=amount, entry_type_hint="credit", entry_type_unclear=False)
         if services_ctx is not None and legacy.get("sub_intent") == "write_khata":
             return self._draft_khata(base, who, legacy, services_ctx)
+        if (
+            services_ctx is not None and legacy.get("intent_type") in ("UNKNOWN", "READ") and phrasing.adds_to_bill(said, bill_open=getattr(self.context.get_draft(session_id, safe_role, shop_id=safe_shop), "kind", "") == "billing")
+            and services_ctx.shop_ops.inventory.has_products()
+        ):
+            # Plainly about adding to the bill. It counts when it names something this shop sells.
+            built = services_ctx.shop_ops.build_bill_draft(raw)
+            if built["unclear"] or any(i["unit_price"] > 0 for i in built["draft"]["items"]):
+                legacy = self._blank_write("bill")
+        if legacy.get("sub_intent") == "safe_fail":
+            legacy["message"] = _msg(
+                lk, "I did not understand that. You can ask about sales, make a bill, or write a khata entry.",
+                "यह समझ नहीं आया। बिक्री पूछें, बिल बनाएं या खाते में लिखवाएं।", "Samajh nahi aaya. Bikri poochein, bill banayein ya khate mein likhwayein.")
         if services_ctx is not None and legacy.get("sub_intent") == "write_bill" and services_ctx.shop_ops.inventory.has_products():
             built = services_ctx.shop_ops.build_bill_draft(raw)
             draft = built["draft"]
