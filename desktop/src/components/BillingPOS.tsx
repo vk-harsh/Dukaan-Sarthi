@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillDraft, BillDraftItem, BillSaved, CatalogItem } from '../api/contract';
 import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
-import { isUncertainSaveError, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
-import { BILL_DRAFT, readDraft, SAVE_SETTLED, type SettledSave, writeDraft } from '../hooks/shopDrafts';
+import { hasChangedPending, isUncertainSaveError, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
+import { BILL_DRAFT, readDraft, SAVE_SETTLED, settleSave, useDraftRevision, type SettledSave, writeDraft } from '../hooks/shopDrafts';
 import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
@@ -84,10 +84,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const prefillSeq = useRef(0);
   const lastSpoken = useRef('');
   const [prefillReady, setPrefillReady] = useState(true);
-  useEffect(() => {
-    const started = lines.length || payment.customer || payment.given;
-    writeDraft(BILL_DRAFT, started ? { lines, payment, key: billKey.current } : null);
-  }, [lines, payment]);
+  const revision = useDraftRevision(BILL_DRAFT, lines.length || payment.customer || payment.given
+    ? { lines, payment, gstInclusive, key: billKey.current } : null);
   const savingNow = useRef(false);
 
   const totals = billTotals(lines.map(toMoneyLine), gstInclusive);
@@ -112,6 +110,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
 
   const clear = () => {
+    billKey.current = newBillKey();
     changeLines(() => []);
     setPayment(NEW_PAYMENT);
     focusSearch();
@@ -214,11 +213,15 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       say('error', problem);
       return;
     }
+    const submitted = { key: billKey.current, revision: revision.current, kind: 'bill' as const };
+    if (hasChangedPending(submitted.kind, submitted.key, submitted.revision)) {
+      say('warning', pick(uiLang, 'Pehle pichhla save jaanchein.', 'पहले पिछला सेव जाँचें।', 'Check the previous save before saving changes.'));
+      return;
+    }
     savingNow.current = true;
     setSaving(true);
     const saveKey = startPendingSave({
-      key: billKey.current,
-      kind: 'bill',
+      ...submitted,
       customer: transaction.customer_name,
       amount: totals.total / 100,
       role,
@@ -248,14 +251,15 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         return;
       }
       resolvePendingSave(saveKey, 'saved', { reference: bill.invoice_no });
-      writeDraft(BILL_DRAFT, null);
-      billKey.current = newBillKey();
-      clear();
+      settleSave({ ...submitted, same: true });
       setMessages(describeSaved(bill));
       setLastInvoice(bill.invoice_no);
       void refresh();
       return bill.invoice_no;
     } catch (e) {
+      if ((e as Error).message.includes('SAVE_CONFLICT:')) {
+        settleSave({ ...submitted, same: false });
+      }
       if (isUncertainSaveError(e)) {
         resolvePendingSave(saveKey, 'uncertain');
         say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
@@ -390,7 +394,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       const settled = (ev as CustomEvent<SettledSave>).detail;
       if (settled.kind !== 'bill' || settled.key !== billKey.current) return;
       billKey.current = newBillKey();
-      if (settled.same) latest.current.clear();
+      if (settled.same && settled.revision === revision.current) latest.current.clear();
       void latest.current.refresh();
     };
     const onKey = (e: KeyboardEvent) => {

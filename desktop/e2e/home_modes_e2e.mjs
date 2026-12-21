@@ -97,7 +97,25 @@ page.on('request', (r) => {
 });
 
 const at = (id) => page.locator(`[data-sarthi-id="${id}"]`);
+// waitForLoadState can be satisfied by the previous page's idle event.
+// Drain reads started by mode switches before navigating away, keeping requestfailed strict.
+const reads = new Set();
+page.on('request', r => {
+  if (r.method() === 'GET' && r.url().includes('/api/')) reads.add(r);
+});
+page.on('requestfinished', r => reads.delete(r));
+page.on('requestfailed', r => reads.delete(r));
+async function drainReads() {
+  const deadline = Date.now() + 10000;
+  do {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    if (!reads.size) return;
+    if (Date.now() > deadline) throw new Error('Unfinished reads: ' + [...reads].map(r => new URL(r.url()).pathname).join(', '));
+    await page.waitForTimeout(25);
+  } while (true);
+}
 const openHome = async () => {
+  await drainReads();
   await page.goto(url.href, { waitUntil: 'networkidle' });
   await at('section.dashboard_kpis').waitFor();
 };
@@ -365,6 +383,7 @@ const runFlows = async () => {
     await delayGate;
     await route.fulfill({ response: resp });
   });
+  await drainReads();
   const navPromise = page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-testid="home-sales"]').waitFor();
   const duringDelay = (await page.locator('[data-testid="home-sales"]').innerText()).trim();

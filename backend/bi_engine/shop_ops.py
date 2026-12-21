@@ -595,6 +595,9 @@ class ShopOperationsService:
             if key:
                 done = conn.execute("SELECT * FROM daybook_entries WHERE idempotency_key = ?", (key,)).fetchone()
                 if done:
+                    prior = tuple(done[k] for k in ("direction", "amount_paise", "mode", "category", "party_name", "note"))
+                    if prior != (dir_c, amt_p, mode_c, cat_c, party, text) or (business_date and done["business_date"] != business_date):
+                        raise ValueError("SAVE_CONFLICT: This key already belongs to another entry.")
                     return {**self._daybook_saved(done), "idempotent_replay": True}
             # Customers still pay after the day is closed. That money goes to the next day, as bills do.
             bdate = self.next_open_date() if pays_udhaar and not business_date else self._today_str(business_date)
@@ -988,6 +991,10 @@ class ShopOperationsService:
             if idempotency_key:
                 existing = conn.execute("SELECT * FROM bills WHERE idempotency_key = ?", (str(idempotency_key),)).fetchone()
                 if existing:
+                    if (existing["customer_name"] != customer or existing["payment_mode"] != pm
+                            or existing["paid_paise"] != paid_p or existing["total_paise"] != total_p
+                            or json.loads(existing["items_json"]) != computed_items):
+                        raise ValueError("SAVE_CONFLICT: This key already belongs to another bill.")
                     return self._bill_result(existing, replay=True)
             seq_row = conn.execute("SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (fy,)).fetchone()
             seq_num = int(seq_row["next_seq"]) if seq_row else 1

@@ -5,6 +5,8 @@
  * idempotency key of its own records, so with other records it must not be opened again.
  */
 
+import { useLayoutEffect, useRef } from 'react';
+
 export const BILL_DRAFT = 'dukaan.bill.v2';
 export const KHATA_DRAFT = 'dukaan.khata.v1';
 export const PURCHASE_DRAFT = 'maal.purchase.v1';
@@ -34,6 +36,22 @@ export function writeDraft(store: string, draft: object | null) {
   }
 }
 
+/** A key identifies a retry. A revision identifies exactly what was on screen. */
+export function useDraftRevision<T extends { key: string }>(store: string, draft: T | null) {
+  const revision = useRef('');
+  const data = JSON.stringify(draft);
+  useLayoutEffect(() => {
+    const previous = readDraft<{ revision?: string }>(store);
+    const saved = previous?.revision;
+    const fields: Record<string, unknown> = { ...previous };
+    delete fields.revision;
+    delete fields.scope;
+    revision.current = saved && JSON.stringify(fields) === data ? saved : crypto.randomUUID();
+    writeDraft(store, draft && { ...draft, revision: revision.current });
+  }, [store, data]);
+  return revision;
+}
+
 /** The server refused this window's work, because the records were restored after it was opened. */
 export const SHOP_CHANGED = 'dukaan:shop-changed';
 
@@ -57,6 +75,7 @@ export const SAVE_SETTLED = 'dukaan:save-settled';
 export interface SettledSave {
   kind: 'bill' | 'khata' | 'payment';
   key: string;
+  revision: string;
   /** false: what was saved is an earlier version of what the form shows now. */
   same: boolean;
 }
@@ -64,7 +83,10 @@ export interface SettledSave {
 /** The saved form is done with; a form changed since then needs a key of its own, or it could never be saved. */
 export function settleSave(settled: SettledSave) {
   const store = settled.kind === 'bill' ? BILL_DRAFT : KHATA_DRAFT;
-  const draft = readDraft<{ key?: string }>(store);
-  if (draft?.key === settled.key) writeDraft(store, settled.same ? null : { ...draft, key: crypto.randomUUID() });
+  const draft = readDraft<{ key?: string; revision?: string }>(store);
+  if (draft?.key === settled.key) {
+    const exact = settled.same && draft.revision === settled.revision;
+    writeDraft(store, exact ? null : { ...draft, key: crypto.randomUUID() });
+  }
   window.dispatchEvent(new CustomEvent<SettledSave>(SAVE_SETTLED, { detail: settled }));
 }

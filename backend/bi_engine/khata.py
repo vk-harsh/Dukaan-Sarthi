@@ -313,6 +313,11 @@ class KhataSkill:
         safe_customer = str(customer or "").strip() or "Walk-in Customer"
         safe_item = str(item or "").strip() or "Item"
 
+        def check_replay(row):
+            prior = tuple(row[k] for k in ("customer", "item", "quantity", "unit", "action", "amount_paise"))
+            if prior != (safe_customer, safe_item, float(quantity), norm_u, action, amount_paise):
+                raise ValueError("SAVE_CONFLICT: This key already belongs to another credit entry.")
+
         with self.op_store._lock:
             try:
                 if idempotency_key:
@@ -321,6 +326,7 @@ class KhataSkill:
                         (idempotency_key,),
                     ).fetchone()
                     if dup:
+                        check_replay(dup)
                         if confirmation_id:
                             self._pending_confirmations.pop(confirmation_id, None)
                         return {
@@ -367,6 +373,10 @@ class KhataSkill:
                     (now, entry_id, details),
                 )
                 self.op_store.conn.execute("COMMIT")
+            except ValueError:
+                if self.op_store.conn.in_transaction:
+                    self.op_store.conn.rollback()
+                raise
             except sqlite3.IntegrityError:
                 try:
                     self.op_store.conn.execute("ROLLBACK")
@@ -378,6 +388,7 @@ class KhataSkill:
                         (idempotency_key,),
                     ).fetchone()
                     if dup:
+                        check_replay(dup)
                         return {"saved": True, "idempotent_replay": True, "entry": self._row_to_entry_dict(dup)}
                 raise
             except Exception as exc:

@@ -60,7 +60,7 @@ export function PendingSavesBanner({
       }
       // The key was kept while the form was being changed, so what was saved can be an earlier version of it.
       const same = sameName(res.customer ?? '', r.customer) && Math.round((res.amount ?? 0) * 100) === Math.round(r.amount * 100);
-      settleSave({ kind: r.kind, key: r.key, same: same && !res.cancelled });
+      settleSave({ kind: r.kind, key: r.key, revision: r.revision, same: same && !res.cancelled });
       const saved = `${res.reference}, ${res.customer}, ${rupees(res.amount ?? 0)}`;
       if (res.cancelled) {
         resolvePendingSave(id, 'failed', { checkedAt, error: t(

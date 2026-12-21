@@ -94,12 +94,23 @@ def create_backups_router(services: Callable[[], Any], require_owner: Callable[[
             raise HTTPException(status_code=403, detail=str(e))
 
         def work():
+            try:
+                return restore_and_refresh()
+            except RestoreRecoveryError as exc:
+                # The HTTP caller may have gone away before rollback failed.
+                s.close_shop(str(exc))
+                raise
+
+        def restore_and_refresh():
             done = restore_duckdb(
                 folder(), request.filename, s.ingestion_skill, s.op_store, set_id=request.set_id,
                 # Creates any table or column an older backup does not have, while it is still only a copy.
                 upgrade=lambda store: ShopOperationsService(store, s.ingestion_skill),
             )
-            s.after_restore()
+            try:
+                s.after_restore()
+            except Exception as exc:
+                raise RestoreRecoveryError("Restored data needs a restart before use.") from exc
             return done
 
         try:
@@ -107,7 +118,6 @@ def create_backups_router(services: Callable[[], Any], require_owner: Callable[[
         except ShopBusy as e:
             raise HTTPException(status_code=409, detail=str(e))
         except RestoreRecoveryError as e:
-            s.close_shop(str(e))
             raise HTTPException(status_code=409, detail=f"UNSAFE: {e}")
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))

@@ -972,7 +972,7 @@ async def khata_commit(http_req: Request, request: KhataCommitRequest):
             ),
         }
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=409 if str(e).startswith("SAVE_CONFLICT:") else 400, detail=str(e))
 
 
 @app.post("/api/khata/undo", response_model=Dict[str, Any])
@@ -1755,7 +1755,7 @@ async def daybook_add(http_req: Request, payload: Dict[str, Any] = Body(...)):
             ),
         }
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=409 if str(e).startswith("SAVE_CONFLICT:") else 400, detail=str(e))
 
 
 @app.get("/api/daybook/summary")
@@ -1849,7 +1849,7 @@ async def bills_commit(http_req: Request, payload: Dict[str, Any] = Body(...)):
         live_analytics.sync(bill["invoice_no"], [i["product_id"] for i in bill["items"] if i.get("product_id")])
         return {"success": True, **bill}
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=409 if str(e).startswith("SAVE_CONFLICT:") else 400, detail=str(e))
 
 
 @app.post("/api/bills/{invoice_no}/cancel")

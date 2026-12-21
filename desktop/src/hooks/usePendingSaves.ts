@@ -6,6 +6,7 @@ export type SaveStatus = 'saving' | 'saved' | 'failed' | 'uncertain' | 'not_foun
 
 export interface PendingSaveRecord {
   key: string;
+  revision: string;
   kind: SaveKind;
   customer: string;
   amount: number;
@@ -20,6 +21,7 @@ export interface PendingSaveRecord {
 }
 
 const STORAGE_KEY = 'dukaan.pending_saves.v1';
+const PREFIX = 'dukaan.unresolved.v2.';
 const listeners = new Set<() => void>();
 
 /** Credit and payment live in different books, so one form key can stand for one save in each. */
@@ -28,8 +30,12 @@ const isOpen = (r: PendingSaveRecord) => r.status === 'saving' || r.status === '
 
 function loadSaved(): PendingSaveRecord[] {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]');
-    if (!Array.isArray(raw)) return [];
+    const raw: PendingSaveRecord[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(PREFIX)) continue;
+      try { raw.push(JSON.parse(localStorage.getItem(key) || 'null')); } catch { /* skip one damaged record */ }
+    }
     return raw
       .filter(
         (r): r is PendingSaveRecord =>
@@ -48,15 +54,32 @@ function loadSaved(): PendingSaveRecord[] {
 let records: PendingSaveRecord[] = loadSaved();
 
 function change(next: PendingSaveRecord[]) {
-  records = next;
+  // One entry per unresolved operation. A separate window must not overwrite the entire queue.
   try {
-    // In-flight and unanswered saves survive a reload (never credentials or tokens).
-    if (records.length) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-    else sessionStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // sessionStorage unavailable
-  }
+    for (const r of records) {
+      if (isOpen(r) && !next.some(n => isOpen(n) && saveId(n) === saveId(r)))
+        localStorage.removeItem(PREFIX + saveId(r));
+    }
+    for (const r of next) {
+      if (isOpen(r) && !records.includes(r)) localStorage.setItem(PREFIX + saveId(r), JSON.stringify(r));
+    }
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch { /* The live window can still reconcile when storage is unavailable. */ }
+  records = next;
   listeners.forEach((fn) => fn());
+}
+
+window.addEventListener('storage', event => {
+  if (!event.key?.startsWith(PREFIX)) return;
+  const id = event.key.slice(PREFIX.length);
+  const updated = loadSaved().filter(r => saveId(r) === id);
+  records = [...updated, ...records.filter(r => saveId(r) !== id)];
+  listeners.forEach(fn => fn());
+});
+
+export function hasChangedPending(kind: SaveKind, key: string, revision: string) {
+  return records.some(r => r.scope === shopScope() && r.kind === kind && r.key === key &&
+    (r.status === 'saving' || (r.status === 'uncertain' && r.revision !== revision)));
 }
 
 export function isUncertainSaveError(err: unknown): boolean {
@@ -89,7 +112,7 @@ export function dismissPendingSave(id: string) {
 
 export const clearPendingSaves = () => change([]);
 /** Of either role: a restore must not hide a save that nobody has checked. */
-export const rolesWithOpenSaves = () => new Set(records.filter(isOpen).map((r) => r.role));
+export const rolesWithOpenSaves = () => new Set(records.filter(r => isOpen(r) && r.scope === shopScope()).map((r) => r.role));
 /** The server tidies spaces in a name, so names are compared without minding them. */
 export const sameName = (a: string, b: string) =>
   a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -104,5 +127,5 @@ function subscribe(fn: () => void) {
 export function usePendingSaves(role: 'owner' | 'staff'): PendingSaveRecord[] {
   const all = useSyncExternalStore(subscribe, () => records);
   // Strict role isolation: never leak another role's save outcomes after switching Owner <-> Staff.
-  return all.filter((r) => r.role === role);
+  return all.filter((r) => r.role === role && r.scope === shopScope());
 }

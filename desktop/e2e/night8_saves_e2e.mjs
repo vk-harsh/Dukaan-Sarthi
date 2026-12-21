@@ -57,12 +57,11 @@ try {
   await loseAnswer('/api/bills/commit', () => id('billing.save').click());
   await id('billing.clear').click();
   await add('Next Soap');
-  const replay = await answered('/api/bills/commit', () => id('billing.save').click());
-  check('The server answers with the first bill', replay.idempotent_replay === true);
-  await page.getByText(/The one on screen is not saved/).first().waitFor();
-  check('The new bill is still on screen, not thrown away', (await id('billing.total').innerText()).includes('30'));
+  await checkRecords();
+  await page.getByText(/^Saved \(DS-/).first().waitFor();
+  check('Checking the old bill leaves the new one on screen', (await id('billing.total').innerText()).includes('30'));
   const second = await answered('/api/bills/commit', () => id('billing.save').click());
-  check('Saving again saves the new bill', second.idempotent_replay === false && second.total === 30, second);
+  check('First explicit save records the new bill', second.idempotent_replay === false && second.total === 30, second);
   check('Exactly two bills exist', (await bills()).map((b) => b.total).join() === '30,100', await bills());
 
   // ── 2. "Check records" on a mounted form: the saved bill leaves the screen, so the next sale has its own number ──
@@ -75,14 +74,20 @@ try {
   const same = await answered('/api/bills/commit', () => id('billing.save').click());
   check('The next customer buying the same thing gets a bill', same.idempotent_replay === false && (await bills()).length === 4, same);
 
-  // ── 3. The form was changed and the second answer is lost too: the banner must not call the change saved ──
+  // ── 3. An edited version of an unresolved bill must be checked before a second submission ──
   await add('Lost Tea');
   await loseAnswer('/api/bills/commit', () => id('billing.save').click());
   await add('Next Soap');
-  await loseAnswer('/api/bills/commit', () => id('billing.save').click());
+  const sent = [];
+  const observe = r => { if (r.url().endsWith('/api/bills/commit')) sent.push(r); };
+  page.on('request', observe);
+  await id('billing.save').click();
+  await page.getByText(/Check the previous save/).first().waitFor();
+  page.off('request', observe);
+  check('Changing an uncertain bill cannot submit another sale', sent.length === 0);
   await checkRecords();
-  await page.getByText(/An earlier version was saved/).first().waitFor();
-  check('Banner names what was really saved', /₹100/.test(await banner()) && /The changed one was not/.test(await banner()), await banner());
+  await page.getByText(/^Saved \(DS-/).first().waitFor();
+  check('Banner only confirms the original bill', /₹100/.test(await banner()) && !/₹130/.test(await banner()), await banner());
   check('The changed bill is still there to save', (await id('billing.total').innerText()).includes('130'));
   await id('billing.clear').click();
   await tid('pending-save-dismiss-btn').first().click();
@@ -166,6 +171,32 @@ try {
   const stock = (await get('/api/products')).products.reduce((all, p) => ({ ...all, [p.product_name]: p.stock }), {});
   const sold = (await bills()).reduce((n, b) => n + b.total, 0);
   check('Stock agrees with the bills', (50 - stock['Lost Tea']) * 100 + (50 - stock['Next Soap']) * 30 === sold, { stock, sold });
+  await other.close();
+  // New sale at the same price, same customer. Never replay the preceding invoice.
+  await post('/api/products', { product_name: 'Equal Coffee', unit_price: 100, opening_stock: 20 });
+  await open(page);
+  await id('nav.billing').click();
+  const beforeEqual = (await bills()).length;
+  await add('Lost Tea');
+  await loseAnswer('/api/bills/commit', () => id('billing.save').click());
+  await id('billing.clear').click();
+  await add('Equal Coffee');
+  const coffee = await answered('/api/bills/commit', () => id('billing.save').click());
+  check('Same price, different product is a distinct sale', !coffee.idempotent_replay &&
+    coffee.items[0].product_name === 'Equal Coffee' && (await bills()).length === beforeEqual + 2);
+  await checkRecords();
+  await tid('pending-save-check-btn').waitFor({ state: 'detached' });
+  await add('Lost Tea');
+  await loseAnswer('/api/bills/commit', () => id('billing.save').click());
+  await page.close();
+  const restarted = await context.newPage();
+  await open(restarted);
+  await id('nav.billing', restarted).click();
+  await tid('pending-save-check-btn', restarted).waitFor();
+  check('A new session can check the lost reply', await id('billing.line', restarted).count() === 1);
+  await tid('pending-save-check-btn', restarted).click();
+  await id('billing.line', restarted).waitFor({ state: 'detached' });
+  check('Check after reopening does not add a duplicate', (await bills()).length === beforeEqual + 3);
   check('No page errors', errors.length === 0, errors);
 } finally {
   await browser.close();

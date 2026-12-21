@@ -26,6 +26,7 @@ class MaintenanceGate:
         self.drain_s, self.wait_s = drain_s, wait_s
         self.running: Optional[str] = None
         self._active = 0
+        self._worker: Optional[asyncio.Task] = None
 
     @asynccontextmanager
     async def request(self, writes: bool) -> AsyncIterator[None]:
@@ -51,9 +52,19 @@ class MaintenanceGate:
                 if time.monotonic() > deadline:
                     raise ShopBusy("BUSY: Other work is still being saved. Nothing was changed. Try again in a moment.")
                 await asyncio.sleep(POLL_S)
-            # Shielded: if the window closes now, the work still ends properly before anything else may start.
-            return await asyncio.shield(self._finish(work))
-        finally:
+            # The worker owns the gate once dispatched, even if the HTTP task goes away.
+            self._worker = asyncio.create_task(self._finish(work))
+        except BaseException:
+            self.running = None
+            raise
+        self._worker.add_done_callback(self._done)
+        return await asyncio.shield(self._worker)
+
+    def _done(self, task: asyncio.Task) -> None:
+        if not task.cancelled():
+            task.exception()  # Observe failures even after the caller disconnected.
+        if self._worker is task:
+            self._worker = None
             self.running = None
 
     @staticmethod

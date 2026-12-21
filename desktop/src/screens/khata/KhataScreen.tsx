@@ -3,8 +3,8 @@ import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/co
 import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
-import { isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
-import { KHATA_DRAFT, readDraft, SAVE_SETTLED, type SettledSave, writeDraft } from '../../hooks/shopDrafts';
+import { hasChangedPending, isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
+import { KHATA_DRAFT, readDraft, SAVE_SETTLED, settleSave, useDraftRevision, type SettledSave } from '../../hooks/shopDrafts';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
@@ -70,10 +70,8 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   // Sarthi started this entry, so its review can say what is still missing.
   const [asked, setAsked] = useState(false);
 
-  useEffect(() => {
-    const started = customer.trim() || amount.trim() || note.trim();
-    writeDraft(KHATA_DRAFT, started ? { key: key.current, customer, amount, note, mode, credit } : null);
-  }, [customer, amount, note, mode, credit]);
+  const revision = useDraftRevision(KHATA_DRAFT, customer.trim() || amount.trim() || note.trim()
+    ? { key: key.current, customer, amount, note, mode, credit } : null);
 
   // "Check records" found what became of the save this form is still showing.
   useEffect(() => {
@@ -82,7 +80,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       if (save.key !== key.current || save.kind !== (credit ? 'payment' : 'khata')) return;
       key.current = crypto.randomUUID();
       fail('');
-      if (save.same) {
+      if (save.same && save.revision === revision.current) {
         sum('');
         describe('');
         setAsked(false);
@@ -204,9 +202,12 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
 
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
+        const submitted = { key: key.current, revision: revision.current, kind: credit ? 'payment' as const : 'khata' as const };
+        if (hasChangedPending(submitted.kind, submitted.key, submitted.revision)) {
+          throw new Error(t('Pehle pichhla save jaanchein.', 'पहले पिछला सेव जाँचें।', 'Check the previous save before saving changes.'));
+        }
         const saveKey = startPendingSave({
-          key: key.current,
-          kind: credit ? 'payment' : 'khata',
+          ...submitted,
           customer: customer.trim(),
           amount: Number(amount),
           role: owner ? 'owner' : 'staff',
@@ -217,6 +218,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
           res = await request<{ idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry>(
             'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
         } catch (e) {
+          if ((e as Error).message.includes('SAVE_CONFLICT:')) settleSave({ ...submitted, same: false });
           if (isUncertainSaveError(e)) {
             resolvePendingSave(saveKey, 'uncertain');
             fail(t(
@@ -247,12 +249,12 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         }
         const id = res.entry?.id ?? res.id;
         reference = id ? (credit ? 'DB-' : 'KH-') + id : '';
-        if (reference) resolvePendingSave(saveKey, 'saved', { reference });
-        else resolvePendingSave(saveKey, 'uncertain');
-        writeDraft(KHATA_DRAFT, null);
-        sum('');
-        describe('');
-        setAsked(false);
+        if (!reference) {
+          resolvePendingSave(saveKey, 'uncertain');
+          return;
+        }
+        resolvePendingSave(saveKey, 'saved', { reference });
+        settleSave({ ...submitted, same: true });
         say(t('Khata likh diya', 'खाता लिख दिया', 'Credit entry saved'));
       } else if (tab === 'customers') {
         await request('post', '/api/customers', { ...base, name: person, mobile });
@@ -272,7 +274,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         setMemo('');
         say(t('Roznamcha likh diya', 'रोज़नामचा लिख दिया', 'Daybook entry saved'));
       }
-      key.current = crypto.randomUUID();
+      if (tab !== 'khata') key.current = crypto.randomUUID();
       refresh((v) => v + 1);
       return reference;
     } catch (e) {
