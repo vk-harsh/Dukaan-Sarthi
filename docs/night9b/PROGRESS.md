@@ -5,7 +5,7 @@ Branch `codex/night9b-intelligence`, from `codex/night9a-save-recovery` at `b7b1
 | Checkpoint | State | Commit |
 |---|---|---|
 | Baseline at `b7b1088`, full backend in a disposable worktree | 626 passed | |
-| A. Night 9A boundaries | done: 2 defects found and fixed, see below | A_COMMIT |
+| A. Night 9A boundaries | done: 2 defects found and fixed, see below | bebd21c |
 | B. Assistant evaluation frozen before tuning | next | |
 | C. Shop language | | |
 | D. Forecast evaluation | dated cancellations, dated product demand and empty-shelf days done; benchmark pending | |
