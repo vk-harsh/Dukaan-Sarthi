@@ -8,7 +8,7 @@ Branch `codex/night8-opus-final`, started from `codex/night7b-release` at `f63e3
 | A. Uncertain saves, backup, restore | done |
 | B. Owner Restore screen | done |
 | C. Unfamiliar language | done. Numbers in ASSISTANT_EVAL.md |
-| D. Full test run, builds, demo | running |
+| D. Full test run, builds, demo | done. Results in REPORT.md |
 
 ## Resume
 
