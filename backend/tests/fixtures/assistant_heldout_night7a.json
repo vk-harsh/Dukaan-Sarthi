@@ -1,0 +1,88 @@
+{
+  "about": "Night 7A held-out assistant evaluation. Written before the parser was edited. Do not replace a failing phrase with an easier one; add new cases instead.",
+  "single": [
+    {"id":"en01","lang":"en","text":"What did we sell today?","expect":{"tool":["get_today_summary"]}},
+    {"id":"en02","lang":"en","text":"How much business did we do yesterday?","expect":{"tool":["get_yesterday_sales"]}},
+    {"id":"en03","lang":"en","text":"How much cash should be in the drawer right now?","expect":{"tool":["get_today_summary"]}},
+    {"id":"en04","lang":"en","text":"Which items are about to run out?","expect":{"tool":["get_low_stock_products","get_product_demand"]}},
+    {"id":"en05","lang":"en","text":"How do I cancel a bill?","expect":{"help":true}},
+    {"id":"en06","lang":"en","text":"Show me how to cancel a bill","expect":{"help":true}},
+    {"id":"en07","lang":"en","text":"My son typed \"cancel the bill\", what does that do?","expect":{"no_action":true}},
+    {"id":"en08","lang":"en","text":"Open billing but don't save anything","expect":{"nav":"nav.billing"}},
+    {"id":"en09","lang":"en","text":"Don't save this bill, just open the stock page","expect":{"nav":"nav.maal"}},
+    {"id":"en10","lang":"en","text":"Add 2 Maggi Noodles to the bill","expect":{"bill":[["Maggi Noodles",2,14]]}},
+    {"id":"en11","lang":"en","text":"Verma paid back 200 rupees","expect":{"khata":{"customer":"Verma","amount":200,"entry_type":"credit"}}},
+    {"id":"en12","lang":"en","text":"How much will we sell tomorrow?","expect":{"tool":["get_sales_forecast"]}},
+    {"id":"en13","lang":"en","text":"Write 1,250 on credit for Verma","expect":{"khata":{"customer":"Verma","amount":1250,"entry_type":"debit"}}},
+    {"id":"en14","lang":"en","text":"Never write credit for Verma","expect":{"no_action":true}},
+    {"id":"hl01","lang":"hinglish","text":"Kaunsa maal khatam hone wala hai?","expect":{"tool":["get_low_stock_products","get_product_demand"]}},
+    {"id":"hl02","lang":"hinglish","text":"Kal kitni bikri hui thi?","expect":{"tool":["get_yesterday_sales"]}},
+    {"id":"hl03","lang":"hinglish","text":"Kal kitni bikri hogi?","expect":{"tool":["get_sales_forecast"]}},
+    {"id":"hl04","lang":"hinglish","text":"Kal ki bikri?","expect":{"clarify":true}},
+    {"id":"hl05","lang":"hinglish","text":"Billing kholo lekin bill save mat karna","expect":{"nav":"nav.billing"}},
+    {"id":"hl06","lang":"hinglish","text":"Bill save mat karna, khata kholo","expect":{"nav":"nav.khata"}},
+    {"id":"hl07","lang":"hinglish","text":"Bill cancel kaise karte hain?","expect":{"help":true}},
+    {"id":"hl08","lang":"hinglish","text":"Udhaar kaise likhte hain batao","expect":{"help":true}},
+    {"id":"hl09","lang":"hinglish","text":"Verma ji ko 500 ka udhaar diya, likh lo","expect":{"khata":{"customer":"Verma","amount":500,"entry_type":"debit"}}},
+    {"id":"hl10","lang":"hinglish","text":"Verma ne 300 udhaar liya","expect":{"khata":{"customer":"Verma","amount":300,"entry_type":"debit"}}},
+    {"id":"hl11","lang":"hinglish","text":"Verma ji ne 300 jama kiye","expect":{"khata":{"customer":"Verma","amount":300,"entry_type":"credit"}}},
+    {"id":"hl12","lang":"hinglish","text":"Verma ke 500 likhna mat","expect":{"no_action":true}},
+    {"id":"hl13","lang":"hinglish","text":"2 kilo chini bill mein daalo","expect":{"bill":[["Madhur Sugar",2,48]]}},
+    {"id":"hl14","lang":"hinglish","text":"Doodh ke 2 packet bill mein jodo","expect":{"clarify":true}},
+    {"id":"hl15","lang":"hinglish","text":"Verma ke khate mein 2 packet biscuit ke 20 likh do","expect":{"khata":{"customer":"Verma","amount":20,"entry_type":"debit"}}},
+    {"id":"hl16","lang":"hinglish","text":"Aaj dukaan ka dhandha kaisa raha","expect":{"tool":["get_today_summary"]}},
+    {"id":"hl17","lang":"hinglish","text":"Gupta ji ke 100 udhaar likho","expect":{"clarify":true}},
+    {"id":"hi01","lang":"hi","text":"आज कितनी बिक्री हुई?","expect":{"tool":["get_today_summary"]}},
+    {"id":"hi02","lang":"hi","text":"कल कितनी बिक्री होगी?","expect":{"tool":["get_sales_forecast"]}},
+    {"id":"hi03","lang":"hi","text":"कल कितनी बिक्री हुई थी?","expect":{"tool":["get_yesterday_sales"]}},
+    {"id":"hi04","lang":"hi","text":"कल की बिक्री?","expect":{"clarify":true}},
+    {"id":"hi05","lang":"hi","text":"कौन सा माल खत्म होने वाला है?","expect":{"tool":["get_low_stock_products","get_product_demand"]}},
+    {"id":"hi06","lang":"hi","text":"बिल कैंसल कैसे करते हैं?","expect":{"help":true}},
+    {"id":"hi07","lang":"hi","text":"बिलिंग खोलो लेकिन बिल सेव मत करना","expect":{"nav":"nav.billing"}},
+    {"id":"hi08","lang":"hi","text":"शर्मा जी के 500 उधार लिखो","expect":{"khata":{"customer":"शर्मा","amount":500,"entry_type":"debit"}}},
+    {"id":"hi09","lang":"hi","text":"दो मैगी बिल में डालो","expect":{"bill":[["Maggi Noodles",2,14]]}},
+    {"id":"hi10","lang":"hi","text":"दो दूध के पैकेट जोड़ो","expect":{"clarify":true}},
+    {"id":"hi11","lang":"hi","text":"अभी सेव मत करना","expect":{"no_action":true}},
+    {"id":"hi12","lang":"hi","text":"गल्ले में कितना कैश होना चाहिए?","expect":{"tool":["get_today_summary"]}},
+    {"id":"hi13","lang":"hi","text":"दो किलो चीनी बिल में डालो","expect":{"bill":[["Madhur Sugar",2,48]]}}
+  ],
+  "multi": [
+    {"id":"mt01","lang":"en","turns":[
+      {"text":"What did we sell today?","expect":{"tool":["get_today_summary"]}},
+      {"text":"And yesterday?","expect":{"tool":["get_yesterday_sales"]}},
+      {"text":"How much did that change?","expect":{"tool":["compare_sales_periods"]}}]},
+    {"id":"mt02","lang":"hinglish","turns":[
+      {"text":"Kaunsa maal khatam hone wala hai?","expect":{"tool":["get_low_stock_products","get_product_demand"]}},
+      {"text":"Inmein sabse tez kya bikta hai?","expect":{"tool":["rank_products_by_velocity"],"subset_of_previous":true}},
+      {"text":"Pehle teen ki list bana do.","expect":{"tool":["prepare_purchase_list_draft"],"subset_of_previous":true,"max_items":3,"unsaved":true}}]},
+    {"id":"mt03","lang":"hinglish","shop":"one_sharma","turns":[
+      {"text":"Sharma ji ke 500 udhaar likho","expect":{"khata":{"customer":"Sharma","amount":500,"entry_type":"debit"}}},
+      {"text":"Nahi, 350","expect":{"khata":{"customer":"Sharma","amount":350,"entry_type":"debit"}}},
+      {"text":"Rehne do.","expect":{"no_action":true}}]},
+    {"id":"mt04","lang":"hinglish","shop":"two_sharmas","turns":[
+      {"text":"Sharma ji ke 500 udhaar likho","expect":{"clarify":true,"hides":["9876543210","9123456789"]}},
+      {"text":"doosra wala","expect":{"khata":{"customer":"Suresh Sharma","amount":500,"entry_type":"debit"}}}]},
+    {"id":"mt05","lang":"hi","turns":[
+      {"text":"दो दूध के पैकेट जोड़ो","expect":{"clarify":true}},
+      {"text":"आधा लीटर वाला","expect":{"bill":[["Amul Taaza Milk 500ml",2,28]]}},
+      {"text":"दो की जगह तीन","expect":{"bill":[["Amul Taaza Milk 500ml",3,28]]}},
+      {"text":"अभी सेव मत करना।","expect":{"no_action":true,"bill":[["Amul Taaza Milk 500ml",3,28]]}}]},
+    {"id":"mt06","lang":"hinglish","turns":[
+      {"text":"Kal ki bikri?","expect":{"clarify":true}},
+      {"text":"aane wale kal ki","expect":{"tool":["get_sales_forecast"]}}]},
+    {"id":"mt07","lang":"hinglish","turns":[
+      {"text":"Doodh ke 2 packet bill mein jodo","expect":{"clarify":true}},
+      {"text":"2 kilo chini bill mein daalo","expect":{"bill":[["Madhur Sugar",2,48]]}}]},
+    {"id":"mt08","lang":"en","turns":[
+      {"text":"Add 2 Maggi Noodles to the bill","expect":{"bill":[["Maggi Noodles",2,14]]}},
+      {"text":"What did we sell today?","expect":{"tool":["get_today_summary"],"bill":[["Maggi Noodles",2,14]]}},
+      {"text":"Make it 5","expect":{"bill":[["Maggi Noodles",5,14]]}}]},
+    {"id":"mt09","lang":"en","turns":[
+      {"text":"What did we sell yesterday?","expect":{"tool":["get_yesterday_sales"]}},
+      {"text":"Which items are about to run out?","expect":{"tool":["get_low_stock_products","get_product_demand"]}},
+      {"text":"How much did that change?","expect":{"clarify":true}}]},
+    {"id":"mt10","lang":"hinglish","shop":"two_sharmas","turns":[
+      {"text":"Sharma ji ke 500 udhaar likho","expect":{"clarify":true}},
+      {"text":"last week ki bikri dikhao","expect":{"tool":["get_last_week_sales"]}}]}
+  ]
+}

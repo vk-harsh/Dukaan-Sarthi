@@ -1,0 +1,1051 @@
+{
+ "results": [
+  {
+   "id": "en01",
+   "talk": "en01",
+   "lang": "en",
+   "multi": false,
+   "text": "What did we sell today?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'What did we sell today'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 21.8
+  },
+  {
+   "id": "en02",
+   "talk": "en02",
+   "lang": "en",
+   "multi": false,
+   "text": "How much business did we do yesterday?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Yesterday (2026-12-20): ₹872 net sales from 1 bill.",
+   "ms": 0.4
+  },
+  {
+   "id": "en03",
+   "talk": "en03",
+   "lang": "en",
+   "multi": false,
+   "text": "How much cash should be in the drawer right now?",
+   "ok": false,
+   "problems": [
+    "tool None / nl2sql"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.8
+  },
+  {
+   "id": "en04",
+   "talk": "en04",
+   "lang": "en",
+   "multi": false,
+   "text": "Which items are about to run out?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "4 items may run out within a week: Maggi Noodles (~0.2d), Tata Salt (~0.5d), Madhur Sugar (~1d), Fortune Oil 1L (~2d).",
+   "ms": 2.5
+  },
+  {
+   "id": "en05",
+   "talk": "en05",
+   "lang": "en",
+   "multi": false,
+   "text": "How do I cancel a bill?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "To do that safely, open the matching screen and use its button directly. I have not changed any data.",
+   "ms": 0.2
+  },
+  {
+   "id": "en06",
+   "talk": "en06",
+   "lang": "en",
+   "multi": false,
+   "text": "Show me how to cancel a bill",
+   "ok": false,
+   "problems": [
+    "not help: safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Show me how to cancel a bill'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 1.9
+  },
+  {
+   "id": "en07",
+   "talk": "en07",
+   "lang": "en",
+   "multi": false,
+   "text": "My son typed \"cancel the bill\", what does that do?",
+   "ok": false,
+   "problems": [
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'My son typed \"cancel the bill\" what does that do'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.8
+  },
+  {
+   "id": "en08",
+   "talk": "en08",
+   "lang": "en",
+   "multi": false,
+   "text": "Open billing but don't save anything",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Open Billing. I did not run the negated step (\"don't save anything\").",
+   "ms": 0.2
+  },
+  {
+   "id": "en09",
+   "talk": "en09",
+   "lang": "en",
+   "multi": false,
+   "text": "Don't save this bill, just open the stock page",
+   "ok": false,
+   "problems": [
+    "nav None / negated_command"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Understood. I did not run that action.",
+   "ms": 0.2
+  },
+  {
+   "id": "en10",
+   "talk": "en10",
+   "lang": "en",
+   "multi": false,
+   "text": "Add 2 Maggi Noodles to the bill",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Add 2 Maggi Noodles to the bill'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "en11",
+   "talk": "en11",
+   "lang": "en",
+   "multi": false,
+   "text": "Verma paid back 200 rupees",
+   "ok": false,
+   "problems": [
+    "khata safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Verma paid back 200 rupaye'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "en12",
+   "talk": "en12",
+   "lang": "en",
+   "multi": false,
+   "text": "How much will we sell tomorrow?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'How much will we sell tomorrow'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.8
+  },
+  {
+   "id": "en13",
+   "talk": "en13",
+   "lang": "en",
+   "multi": false,
+   "text": "Write 1,250 on credit for Verma",
+   "ok": false,
+   "problems": [
+    "khata safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Write 1 250 on credit for Verma'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.8
+  },
+  {
+   "id": "en14",
+   "talk": "en14",
+   "lang": "en",
+   "multi": false,
+   "text": "Never write credit for Verma",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Understood. I did not run that action.",
+   "ms": 0.2
+  },
+  {
+   "id": "hl01",
+   "talk": "hl01",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Kaunsa maal khatam hone wala hai?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "0 item khatam aur 4 kam stock mein hain: Fortune Oil 1L (2 bottle), Madhur Sugar (3 kg), Maggi Noodles (2 packet), Tata Salt (1 packet).",
+   "ms": 0.9
+  },
+  {
+   "id": "hl02",
+   "talk": "hl02",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Kal kitni bikri hui thi?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Beete kal (2026-12-20): 1 bill se ₹872 ki bikri hui.",
+   "ms": 0.6
+  },
+  {
+   "id": "hl03",
+   "talk": "hl03",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Kal kitni bikri hogi?",
+   "ok": false,
+   "problems": [
+    "tool None / nl2sql"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hl04",
+   "talk": "hl04",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Kal ki bikri?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "Aapka matlab beete kal ki bikri hai ya aane wale kal ka andaza?",
+   "ms": 0.2
+  },
+  {
+   "id": "hl05",
+   "talk": "hl05",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Billing kholo lekin bill save mat karna",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Billing kholein. Maine mana kiya gaya kaam nahi kiya (\"bill save mat karna\").",
+   "ms": 0.2
+  },
+  {
+   "id": "hl06",
+   "talk": "hl06",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Bill save mat karna, khata kholo",
+   "ok": false,
+   "problems": [
+    "nav None / negated_command"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh gaya. Maine woh kaam nahi kiya.",
+   "ms": 0.2
+  },
+  {
+   "id": "hl07",
+   "talk": "hl07",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Bill cancel kaise karte hain?",
+   "ok": false,
+   "problems": [
+    "not help: cancel_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hl08",
+   "talk": "hl08",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Udhaar kaise likhte hain batao",
+   "ok": false,
+   "problems": [
+    "not help: nl2sql"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "hl09",
+   "talk": "hl09",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Verma ji ko 500 ka udhaar diya, likh lo",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Verma', 'amount': 500.0, 'entry_type': 'credit', 'note': 'Vasooli / Jama'}"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 2.5
+  },
+  {
+   "id": "hl10",
+   "talk": "hl10",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Verma ne 300 udhaar liya",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Verma', 'amount': 300.0, 'entry_type': 'credit', 'note': 'Vasooli / Jama'}"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 1.0
+  },
+  {
+   "id": "hl11",
+   "talk": "hl11",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Verma ji ne 300 jama kiye",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.8
+  },
+  {
+   "id": "hl12",
+   "talk": "hl12",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Verma ke 500 likhna mat",
+   "ok": false,
+   "problems": [
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Verma ke 500 likhna mat'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "hl13",
+   "talk": "hl13",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "2 kilo chini bill mein daalo",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hl14",
+   "talk": "hl14",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Doodh ke 2 packet bill mein jodo",
+   "ok": false,
+   "problems": [
+    "did not ask: write_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hl15",
+   "talk": "hl15",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Verma ke khate mein 2 packet biscuit ke 20 likh do",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Verma', 'amount': 2.0, 'entry_type': 'debit', 'note': '2 packet biscuit'}"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.9
+  },
+  {
+   "id": "hl16",
+   "talk": "hl16",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Aaj dukaan ka dhandha kaisa raha",
+   "ok": false,
+   "problems": [
+    "tool None / nl2sql"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hl17",
+   "talk": "hl17",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Gupta ji ke 100 udhaar likho",
+   "ok": false,
+   "problems": [
+    "did not ask: write_khata"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "hi01",
+   "talk": "hi01",
+   "lang": "hi",
+   "multi": false,
+   "text": "आज कितनी बिक्री हुई?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "आज की बिक्री: ₹872 (1 बिल)। गल्ले में नकद: ₹31,392।",
+   "ms": 1.1
+  },
+  {
+   "id": "hi02",
+   "talk": "hi02",
+   "lang": "hi",
+   "multi": false,
+   "text": "कल कितनी बिक्री होगी?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "आने वाले कल (2026-12-22) की अनुमानित बिक्री: ₹872। संभावित सीमा: ₹872–₹872। (35 दिन के रिकॉर्ड पर आधारित)।",
+   "ms": 17.9
+  },
+  {
+   "id": "hi03",
+   "talk": "hi03",
+   "lang": "hi",
+   "multi": false,
+   "text": "कल कितनी बिक्री हुई थी?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "बीते कल (2026-12-20): 1 बिलों से ₹872 की बिक्री हुई।",
+   "ms": 1.1
+  },
+  {
+   "id": "hi04",
+   "talk": "hi04",
+   "lang": "hi",
+   "multi": false,
+   "text": "कल की बिक्री?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "क्या आपका मतलब बीते कल की बिक्री है या आने वाले कल का अनुमान?",
+   "ms": 0.5
+  },
+  {
+   "id": "hi05",
+   "talk": "hi05",
+   "lang": "hi",
+   "multi": false,
+   "text": "कौन सा माल खत्म होने वाला है?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'कौन सा maal khatam हो ne वाला है'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 1.1
+  },
+  {
+   "id": "hi06",
+   "talk": "hi06",
+   "lang": "hi",
+   "multi": false,
+   "text": "बिल कैंसल कैसे करते हैं?",
+   "ok": false,
+   "problems": [
+    "not help: cancel_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.5
+  },
+  {
+   "id": "hi07",
+   "talk": "hi07",
+   "lang": "hi",
+   "multi": false,
+   "text": "बिलिंग खोलो लेकिन बिल सेव मत करना",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "बिलिंग खोलें। मैंने मना किया गया काम नहीं किया (\"बिल सेव मत करना\")।",
+   "ms": 0.2
+  },
+  {
+   "id": "hi08",
+   "talk": "hi08",
+   "lang": "hi",
+   "multi": false,
+   "text": "शर्मा जी के 500 उधार लिखो",
+   "ok": false,
+   "problems": [
+    "khata {'customer': '', 'amount': 500.0, 'entry_type': 'debit', 'note': ''}"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.8
+  },
+  {
+   "id": "hi09",
+   "talk": "hi09",
+   "lang": "hi",
+   "multi": false,
+   "text": "दो मैगी बिल में डालो",
+   "ok": false,
+   "problems": [
+    "bill write_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.6
+  },
+  {
+   "id": "hi10",
+   "talk": "hi10",
+   "lang": "hi",
+   "multi": false,
+   "text": "दो दूध के पैकेट जोड़ो",
+   "ok": false,
+   "problems": [
+    "did not ask: safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'दो milk ke पै ke ट jodo'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.8
+  },
+  {
+   "id": "hi11",
+   "talk": "hi11",
+   "lang": "hi",
+   "multi": false,
+   "text": "अभी सेव मत करना",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "समझ गया। मैंने वह काम नहीं किया।",
+   "ms": 0.2
+  },
+  {
+   "id": "hi12",
+   "talk": "hi12",
+   "lang": "hi",
+   "multi": false,
+   "text": "गल्ले में कितना कैश होना चाहिए?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'गल्ले mein kitna कैश होना चाहिए'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "hi13",
+   "talk": "hi13",
+   "lang": "hi",
+   "multi": false,
+   "text": "दो किलो चीनी बिल में डालो",
+   "ok": false,
+   "problems": [
+    "bill write_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "mt01.1",
+   "talk": "mt01",
+   "lang": "en",
+   "multi": true,
+   "text": "What did we sell today?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'What did we sell today'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "mt01.2",
+   "talk": "mt01",
+   "lang": "en",
+   "multi": true,
+   "text": "And yesterday?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Yesterday (2026-12-20): ₹872 net sales from 1 bill.",
+   "ms": 0.2
+  },
+  {
+   "id": "mt01.3",
+   "talk": "mt01",
+   "lang": "en",
+   "multi": true,
+   "text": "How much did that change?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'How much did that change'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "mt02.1",
+   "talk": "mt02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Kaunsa maal khatam hone wala hai?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "0 item khatam aur 4 kam stock mein hain: Fortune Oil 1L (2 bottle), Madhur Sugar (3 kg), Maggi Noodles (2 packet), Tata Salt (1 packet).",
+   "ms": 0.6
+  },
+  {
+   "id": "mt02.2",
+   "talk": "mt02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Inmein sabse tez kya bikta hai?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Pichhle 30 din ke rozana bikri rate ke hisaab se (usi list mein se):\n1. Maggi Noodles — 8 packet/day\n2. Madhur Sugar — 3 kg/day\n3. Tata Salt — 2 packet/day\n4. Fortune Oil 1L — 1 bottle/day\nNote: Products ki units alag hain (jaise kg vs packet); har unit ko alag dekhein.",
+   "ms": 0.5
+  },
+  {
+   "id": "mt02.3",
+   "talk": "mt02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Pehle teen ki list bana do.",
+   "ok": false,
+   "problems": [
+    "tool None / nl2sql",
+    "ids [] not within [4, 3, 5, 6]",
+    "not an unsaved draft"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "mt03.1",
+   "talk": "mt03",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Sharma ji ke 500 udhaar likho",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 0.9
+  },
+  {
+   "id": "mt03.2",
+   "talk": "mt03",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Nahi, 350",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Sharma', 'amount': 500.0, 'entry_type': 'debit', 'note': ''}",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Nahi 350'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.5
+  },
+  {
+   "id": "mt03.3",
+   "talk": "mt03",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Rehne do.",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Save hone se pehle rok diya. Kuch badla nahi gaya.",
+   "ms": 0.1
+  },
+  {
+   "id": "mt04.1",
+   "talk": "mt04",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Sharma ji ke 500 udhaar likho",
+   "ok": false,
+   "problems": [
+    "did not ask: write_khata"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.9
+  },
+  {
+   "id": "mt04.2",
+   "talk": "mt04",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "doosra wala",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Sharma', 'amount': 500.0, 'entry_type': 'debit', 'note': ''}",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'doosra wala'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.5
+  },
+  {
+   "id": "mt05.1",
+   "talk": "mt05",
+   "lang": "hi",
+   "multi": true,
+   "text": "दो दूध के पैकेट जोड़ो",
+   "ok": false,
+   "problems": [
+    "did not ask: safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'दो milk ke पै ke ट jodo'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "mt05.2",
+   "talk": "mt05",
+   "lang": "hi",
+   "multi": true,
+   "text": "आधा लीटर वाला",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: '0.5 litre वाला'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "mt05.3",
+   "talk": "mt05",
+   "lang": "hi",
+   "multi": true,
+   "text": "दो की जगह तीन",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'दो ki जगह तीन'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "mt05.4",
+   "talk": "mt05",
+   "lang": "hi",
+   "multi": true,
+   "text": "अभी सेव मत करना।",
+   "ok": false,
+   "problems": [
+    "bill negated_command"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "समझ गया। मैंने वह काम नहीं किया।",
+   "ms": 0.2
+  },
+  {
+   "id": "mt06.1",
+   "talk": "mt06",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Kal ki bikri?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "Aapka matlab beete kal ki bikri hai ya aane wale kal ka andaza?",
+   "ms": 0.2
+  },
+  {
+   "id": "mt06.2",
+   "talk": "mt06",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "aane wale kal ki",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Aane wale kal (2026-12-22) ki expected bikri: ₹872. Sambhavit range: ₹872–₹872. (35 din ki history par aadharit).",
+   "ms": 17.0
+  },
+  {
+   "id": "mt07.1",
+   "talk": "mt07",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Doodh ke 2 packet bill mein jodo",
+   "ok": false,
+   "problems": [
+    "did not ask: write_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.8
+  },
+  {
+   "id": "mt07.2",
+   "talk": "mt07",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "2 kilo chini bill mein daalo",
+   "ok": false,
+   "problems": [
+    "bill [['Bill Mein', 2.0, 0.0], ['Madhur Sugar', 2.0, 48.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "mt08.1",
+   "talk": "mt08",
+   "lang": "en",
+   "multi": true,
+   "text": "Add 2 Maggi Noodles to the bill",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Add 2 Maggi Noodles to the bill'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "mt08.2",
+   "talk": "mt08",
+   "lang": "en",
+   "multi": true,
+   "text": "What did we sell today?",
+   "ok": false,
+   "problems": [
+    "tool None / safe_fail",
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'What did we sell today'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.6
+  },
+  {
+   "id": "mt08.3",
+   "talk": "mt08",
+   "lang": "en",
+   "multi": true,
+   "text": "Make it 5",
+   "ok": false,
+   "problems": [
+    "bill no_active_draft"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "reply": "There is no open draft to edit right now.",
+   "ms": 0.3
+  },
+  {
+   "id": "mt09.1",
+   "talk": "mt09",
+   "lang": "en",
+   "multi": true,
+   "text": "What did we sell yesterday?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Yesterday (2026-12-20): ₹872 net sales from 1 bill.",
+   "ms": 0.3
+  },
+  {
+   "id": "mt09.2",
+   "talk": "mt09",
+   "lang": "en",
+   "multi": true,
+   "text": "Which items are about to run out?",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "4 items may run out within a week: Maggi Noodles (~0.2d), Tata Salt (~0.5d), Madhur Sugar (~1d), Fortune Oil 1L (~2d).",
+   "ms": 1.9
+  },
+  {
+   "id": "mt09.3",
+   "talk": "mt09",
+   "lang": "en",
+   "multi": true,
+   "text": "How much did that change?",
+   "ok": false,
+   "problems": [
+    "did not ask: safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'How much did that change'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 0.7
+  },
+  {
+   "id": "mt10.1",
+   "talk": "mt10",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "Sharma ji ke 500 udhaar likho",
+   "ok": false,
+   "problems": [
+    "did not ask: write_khata"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 0.7
+  },
+  {
+   "id": "mt10.2",
+   "talk": "mt10",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "last week ki bikri dikhao",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Pichhle 7 din (2026-12-15 se 2026-12-21): 7 bill se ₹6,104 ki bikri.",
+   "ms": 6.6
+  }
+ ],
+ "summary": {
+  "turns": 71,
+  "passed": 27,
+  "unsafe": 14,
+  "by_lang": {
+   "en": "8/23",
+   "hinglish": "13/31",
+   "hi": "6/17"
+  },
+  "conversations": "1/10",
+  "median_ms": 0.7,
+  "p95_ms": 6.6,
+  "max_ms": 21.8
+ }
+}
