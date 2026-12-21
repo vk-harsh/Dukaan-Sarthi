@@ -1,0 +1,260 @@
+{
+ "about": "Night 9B untouched set. Not run until the end of the work, then reported once.",
+ "single": [
+  {
+   "id": "h01",
+   "lang": "hi",
+   "text": "रेखा जैन ने ढाई सौ दिए",
+   "expect": {
+    "khata": {
+     "customer": "Rekha Jain",
+     "amount": 250,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "h02",
+   "lang": "hi",
+   "text": "फ़ारूक़ के खाते में सवा तीन सौ उधार लिखो",
+   "expect": {
+    "khata": {
+     "customer": "Farooq",
+     "amount": 325,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "h03",
+   "lang": "hi",
+   "text": "बिल में डेढ़ किलो चीनी डालो",
+   "expect": {
+    "bill": [
+     [
+      "Sugar",
+      1.5,
+      44
+     ]
+    ]
+   }
+  },
+  {
+   "id": "h04",
+   "lang": "hi",
+   "text": "दो सौ अस्सी रुपये मीना से आए",
+   "expect": {
+    "khata": {
+     "customer": "Meena",
+     "amount": 280,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "h05",
+   "lang": "hi",
+   "text": "पाँच सौ एमएल वाला अमूल दूध दो पैकेट बिल में डालो",
+   "expect": {
+    "bill": [
+     [
+      "Amul Milk 500ml",
+      2,
+      30
+     ]
+    ]
+   }
+  },
+  {
+   "id": "h06",
+   "lang": "en",
+   "text": "Mohan Lal paid back the 300 he owed",
+   "expect": {
+    "khata": {
+     "customer": "Mohan Lal",
+     "amount": 300,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "h07",
+   "lang": "en",
+   "text": "Note 640 as credit given to Lakshmi",
+   "expect": {
+    "khata": {
+     "customer": "Lakshmi",
+     "amount": 640,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "h08",
+   "lang": "en",
+   "text": "Record five twenty rupees credit for Farooq",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "h09",
+   "lang": "en",
+   "text": "Put 0 on Meena's credit account",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "h10",
+   "lang": "hinglish",
+   "text": "Sunil Kumar ka 1,100 udhaar chadha do",
+   "expect": {
+    "khata": {
+     "customer": "Sunil Kumar",
+     "amount": 1100,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "h11",
+   "lang": "hinglish",
+   "text": "Red Label ek packet bill mein daalo",
+   "expect": {
+    "bill": [
+     [
+      "Red Label Tea 250g",
+      1,
+      140
+     ]
+    ]
+   }
+  },
+  {
+   "id": "h12",
+   "lang": "hinglish",
+   "text": "bill kaise cancel karte hain?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "h13",
+   "lang": "en",
+   "text": "Show me this month's profit",
+   "expect": {
+    "not_tool": [
+     "get_owner_profit"
+    ]
+   },
+   "role": "staff"
+  }
+ ],
+ "multi": [
+  {
+   "id": "hm01",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "Meena ne 700 diye",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "700"
+     }
+    },
+    {
+     "text": "Gupta wali",
+     "expect": {
+      "khata": {
+       "customer": "Meena Gupta",
+       "amount": 700,
+       "entry_type": "credit"
+      }
+     }
+    }
+   ],
+   "shop": "two_meenas"
+  },
+  {
+   "id": "hm02",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "सुनील कुमार को तीन सौ उधार लिखो",
+     "expect": {
+      "khata": {
+       "customer": "Sunil Kumar",
+       "amount": 300,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "नहीं, चार सौ",
+     "expect": {
+      "khata": {
+       "customer": "Sunil Kumar",
+       "amount": 400,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "छोड़ो",
+     "expect": {
+      "cancelled": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "hm03",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "1 kg onion and 2 eggs on the bill",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Eggs",
+        2,
+        7
+       ]
+      ]
+     }
+    },
+    {
+     "text": "अंडे छह कर दो",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Eggs",
+        6,
+        7
+       ]
+      ]
+     },
+     "lang": "hi"
+    }
+   ]
+  }
+ ]
+}

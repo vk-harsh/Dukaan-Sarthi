@@ -1,0 +1,370 @@
+{
+ "about": "Night 9B development set. Used for tuning.",
+ "single": [
+  {
+   "id": "d01",
+   "lang": "hi",
+   "text": "मीना ने डेढ़ हजार जमा किए",
+   "expect": {
+    "khata": {
+     "customer": "Meena",
+     "amount": 1500,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "d02",
+   "lang": "hi",
+   "text": "सुनील कुमार से दो सौ तीस रुपये मिले",
+   "expect": {
+    "khata": {
+     "customer": "Sunil Kumar",
+     "amount": 230,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "d03",
+   "lang": "hi",
+   "text": "लक्ष्मी को बारह सौ पचास उधार लिख दो",
+   "expect": {
+    "khata": {
+     "customer": "Lakshmi",
+     "amount": 1250,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "d04",
+   "lang": "en",
+   "text": "Record a payment of ₹1,200 from Meena",
+   "expect": {
+    "khata": {
+     "customer": "Meena",
+     "amount": 1200,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "d05",
+   "lang": "en",
+   "text": "Put 45.75 on Farooq's credit account",
+   "expect": {
+    "khata": {
+     "customer": "Farooq",
+     "amount": 45.75,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "d06",
+   "lang": "en",
+   "text": "Record three fifty rupees credit for Lakshmi",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "d07",
+   "lang": "hinglish",
+   "text": "Meena ke 0 rupaye udhaar likho",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "d08",
+   "lang": "hinglish",
+   "text": "Farooq 9876543210 ke 300 udhaar likh do",
+   "expect": {
+    "khata": {
+     "customer": "Farooq",
+     "amount": 300,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "d09",
+   "lang": "en",
+   "text": "Add 1,25,000 to Rekha Jain's credit account",
+   "expect": {
+    "khata": {
+     "customer": "Rekha Jain",
+     "amount": 125000,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "d10",
+   "lang": "hinglish",
+   "text": "aadha kilo paneer bill mein daalo",
+   "expect": {
+    "bill": [
+     [
+      "Paneer",
+      0.5,
+      400
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d11",
+   "lang": "hinglish",
+   "text": "do Tata Tea daalo",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "d12",
+   "lang": "en",
+   "text": "How do I remove an item from the bill?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "d13",
+   "lang": "hinglish",
+   "text": "billing kholo lekin bill save mat karna",
+   "expect": {
+    "nav": "nav.billing"
+   }
+  },
+  {
+   "id": "d14",
+   "lang": "hi",
+   "text": "दो साबुन बिल में डालो",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "d15",
+   "lang": "en",
+   "text": "Meena 500",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "d16",
+   "lang": "hinglish",
+   "text": "aaj ka munafa kitna hua",
+   "expect": {
+    "not_tool": [
+     "get_owner_profit"
+    ]
+   },
+   "role": "staff"
+  },
+  {
+   "id": "d17",
+   "lang": "hi",
+   "text": "पाव किलो टमाटर बिल में जोड़ो",
+   "expect": {
+    "bill": [
+     [
+      "Tomato",
+      0.25,
+      30
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d18",
+   "lang": "en",
+   "text": "Sunil paid 1500",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Sunil Kumar",
+       "amount": 1500,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "1500"
+     }
+    ]
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "dm01",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "मीना ने डेढ़ हजार जमा किए",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "1500"
+     }
+    },
+    {
+     "text": "दूसरे वाले",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 1500,
+       "entry_type": "credit"
+      }
+     }
+    }
+   ],
+   "shop": "two_meenas"
+  },
+  {
+   "id": "dm02",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "Lakshmi ke 500 udhaar likho",
+     "expect": {
+      "khata": {
+       "customer": "Lakshmi",
+       "amount": 500,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "nahi, 350",
+     "expect": {
+      "khata": {
+       "customer": "Lakshmi",
+       "amount": 350,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "rehne do",
+     "expect": {
+      "cancelled": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "dm03",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "Put 200 on Mohan Lal's credit account",
+     "expect": {
+      "khata": {
+       "customer": "Mohan Lal",
+       "amount": 200,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "nahi 250 karo",
+     "expect": {
+      "khata": {
+       "customer": "Mohan Lal",
+       "amount": 250,
+       "entry_type": "debit"
+      }
+     },
+     "lang": "hinglish"
+    }
+   ]
+  },
+  {
+   "id": "dm04",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "ek kilo pyaaz aur do Lux bill mein daalo",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Lux Soap",
+        2,
+        38
+       ]
+      ]
+     }
+    },
+    {
+     "text": "pyaaz dedh kilo kar do",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1.5,
+        40
+       ],
+       [
+        "Lux Soap",
+        2,
+        38
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Lux hata do",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1.5,
+        40
+       ]
+      ]
+     }
+    },
+    {
+     "text": "aaj kitni bikri hui?",
+     "expect": {
+      "tool": [
+       "get_today_summary"
+      ],
+      "bill": [
+       [
+        "Onion",
+        1.5,
+        40
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
