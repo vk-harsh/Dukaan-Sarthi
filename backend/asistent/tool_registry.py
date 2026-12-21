@@ -497,7 +497,12 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
     horizon = max(1, min(30, int(args.get("horizon") or 7)))
     start_tmr = bool(args.get("start_from_tomorrow", True))
     cache = _cache_of(ctx)
-    res = cache.get_or_compute(ctx.shop_ops.op_store, horizon=horizon, lang=lang, start_from_tomorrow=start_tmr)
+    # Reports picks its model over seven days; asking for one day alone could pick another model
+    # and give a different figure for the same tomorrow.
+    res = cache.get_or_compute(ctx.shop_ops.op_store, horizon=max(7, horizon), lang=lang, start_from_tomorrow=start_tmr)
+    if horizon < 7 and res.get("days"):
+        days = res["days"][:horizon]
+        res = {**res, "horizon": horizon, "days": days, "target_date_end": days[-1]["business_date"]}
     if not res.get("enough_data"):
         return {
             "data": res,

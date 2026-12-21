@@ -344,7 +344,7 @@ def test_atomic_rejection_of_invalid_plans_and_zero_tools_run(isolated_app, monk
 def test_cancellation_role_switch_and_no_silent_provider_swap(isolated_app, monkeypatch):
     client, backend_main = isolated_app
     # Even with a Gemini key present, Ollama failure MUST NOT silently call Gemini!
-    monkeypatch.setattr(backend_main, "_GEMINI_API_KEY", "AIzaFakeTestKeyForUnitTestsOnly0000")
+    monkeypatch.setattr(backend_main, "_GEMINI_API_KEY", "mock-gemini-key-for-unit-tests")
     gemini_called = False
 
     def spy_gemini(*args, **kwargs):

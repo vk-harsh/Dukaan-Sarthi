@@ -69,57 +69,11 @@ class NLToSQLSkill:
         self,
         ingestion_skill: DataIngestionSkill,
         max_rows: int = 500,
-        ollama_model: str = "qwen2.5:7b-instruct",
-        ollama_host: str = "http://localhost:11434",
         privacy_router: Optional[PrivacyRouterSkill] = None,
     ):
         self.ingestion = ingestion_skill
         self.max_rows = max_rows
-        self.ollama_model = ollama_model
-        self.ollama_host = ollama_host
         self.privacy_router = privacy_router or create_privacy_router(local_mode_enabled=True)
-        self._ollama_client = None
-        self._ollama_down_until = 0.0
-
-    def _get_ollama_client(self):
-        """Lazy-load Ollama client cleanly with fast loopback probe & short negative cache."""
-        if self._ollama_client is None:
-            now = time.monotonic()
-            if now < self._ollama_down_until:
-                return None
-            try:
-                import ollama
-                import socket
-                from urllib.parse import urlparse
-                parsed = urlparse(self.ollama_host)
-                host = parsed.hostname or "127.0.0.1"
-                port = parsed.port or 11434
-                with socket.create_connection((host, port), timeout=0.2):
-                    pass
-                client = ollama.Client(host=self.ollama_host, timeout=12.0)
-                try:
-                    listed = client.list()
-                    models = [getattr(m, "model", None) or m.get("name", "") for m in getattr(listed, "models", []) or listed.get("models", [])]
-                    if models and self.ollama_model not in models:
-                        preferred = [
-                            "qwen2.5:7b-instruct",
-                            "qwen2.5:3b",
-                            "qwen2.5:latest",
-                            "phi3:mini",
-                        ]
-                        chosen = next((p for p in preferred if p in models), None)
-                        if not chosen:
-                            chosen = next((m for m in models if "-vl" not in m.lower()), models[0])
-                        if chosen:
-                            logger.info(f"Auto-selected installed Ollama model: {chosen}")
-                            self.ollama_model = chosen
-                except Exception:
-                    pass
-                self._ollama_client = client
-            except Exception:
-                self._ollama_down_until = now + 30.0
-                logger.info("Ollama client unavailable, using local deterministic parser")
-        return self._ollama_client
 
     def _build_schema_context(self, active_tables: List[str]) -> str:
         """Build schema-only context (table names, columns, types) — never include row values (Phase 10 B5)."""
@@ -137,43 +91,6 @@ class NLToSQLSkill:
                 logger.warning(f"Could not get schema for {table}: {e}")
 
         return "\n".join(context_parts)
-
-    def _build_prompt(self, question: str, active_tables: List[str], max_rows: int) -> str:
-        """Build the prompt for NL to SQL conversion."""
-        schema_context = self._build_schema_context(active_tables)
-
-        return f"""You are a SQL expert for a small business analytics tool. Convert the user's question into a SINGLE read-only DuckDB SELECT statement.
-
-Rules:
-1. ONLY output a single SELECT statement (never DROP, DELETE, UPDATE, INSERT, ALTER, CREATE, ATTACH, PRAGMA, etc.)
-2. Always include LIMIT {max_rows}
-3. Use valid DuckDB SQL syntax and exact column/table names from Schema
-4. Handle Indian business questions (sales, GST, margins, stock) accurately
-5. Output ONLY raw SQL with no explanations or markdown fences
-
-Schema:
-{schema_context}
-
-Question: {question}
-
-SQL:"""
-
-    def _call_llm(self, prompt: str) -> str:
-        """Call local Ollama only (app code makes zero outbound cloud API calls per Rule R3)."""
-        return self._call_ollama(prompt)
-
-    def _call_ollama(self, prompt: str) -> str:
-        """Call local Ollama for SQL generation."""
-        client = self._get_ollama_client()
-        if client is None:
-            raise RuntimeError("Ollama not available")
-
-        response = client.generate(
-            model=self.ollama_model,
-            prompt=prompt,
-            options={"temperature": 0.1, "top_p": 0.9, "num_predict": 500},
-        )
-        return response.get("response", "").strip()
 
     def _pick_best_table(self, question_lower: str, active_tables: List[str]) -> Tuple[str, List[str]]:
         """Choose the most relevant table from active_tables using schema + question affinity."""
@@ -744,45 +661,15 @@ SQL:"""
                 last_error = e
                 logger.warning(f"SQL execution failed (attempt {retries + 1}): {e}")
                 if retries < max_retries:
-                    current_sql = self._self_correct_sql(current_sql, str(e), active_tables or [])
+                    current_sql = self._self_correct_sql(current_sql)
                     retries += 1
                 else:
                     break
 
         raise SQLErrorCorrection(f"SQL execution failed after {max_retries} retries: {last_error}")
 
-    def _self_correct_sql(self, failed_sql: str, error: str, active_tables: List[str]) -> str:
-        """Attempt LLM self-correction first, then deterministic schema column repair."""
-        schema_ctx = self._build_schema_context(active_tables) if active_tables else ""
-        prompt = f"""The following DuckDB SQL failed with an error. Fix it and return ONLY the corrected SQL.
-
-Schema:
-{schema_ctx}
-
-Failed SQL:
-{failed_sql}
-
-Error:
-{error}
-
-Rules:
-1. ONLY output a single SELECT statement
-2. Use LIMIT {self.max_rows}
-3. Fix the error based on DuckDB syntax
-4. No explanations, no markdown
-
-Corrected SQL:"""
-
-        try:
-            corrected = self._call_llm(prompt).strip()
-            corrected = re.sub(r"^```sql\s*", "", corrected, flags=re.IGNORECASE)
-            corrected = re.sub(r"\s*```$", "", corrected)
-            ok, _ = self.check_sql(corrected)
-            if ok:
-                return self._enforce_limit(corrected)
-        except Exception:
-            pass
-
+    def _self_correct_sql(self, failed_sql: str) -> str:
+        """Repair known DuckDB date errors by rule; no model is consulted."""
         # Deterministic offline repair for common DuckDB date/strftime errors
         repaired = failed_sql
         if "strftime" in repaired and "CAST(" not in repaired.upper():
@@ -991,35 +878,9 @@ Corrected SQL:"""
 
         # Step 1: Rule-based Hinglish/English parser first (instant, zero-LLM)
         sql = self._local_fallback_parser(question, active_tables, effective_max_rows)
-        is_generic_preview = bool(re.match(r"^SELECT \* FROM [^\s]+ LIMIT \d+$", sql.strip(), re.I))
-        used_llm = False
-
-        # Step 2: Optional local Ollama hybrid fallback only if rule parser fell back to generic preview
-        if is_generic_preview and not any(w in q_lower for w in ("show all", "show records", "preview", "sample")):
-            try:
-                prompt = self._build_prompt(question, active_tables, effective_max_rows)
-                raw_sql = self._call_llm(prompt).strip()
-                raw_sql = re.sub(r"^```sql\s*", "", raw_sql, flags=re.IGNORECASE)
-                raw_sql = re.sub(r"\s*```$", "", raw_sql)
-                candidate_sql = self._enforce_limit(raw_sql, effective_max_rows)
-                ok, err = self.check_sql(candidate_sql)
-                if ok:
-                    parsed_tables = [t.name.lower() for t in sqlglot.parse_one(candidate_sql, read="duckdb").find_all(exp.Table) if t.name]
-                    allowed_tables = {t.lower() for t in active_tables}
-                    if not allowed_tables or all(pt in allowed_tables for pt in parsed_tables):
-                        sql = candidate_sql
-                        used_llm = True
-                    else:
-                        logger.warning(f"LLM referenced unknown table(s) {parsed_tables}; keeping rule fallback")
-                else:
-                    logger.warning(f"LLM SQL failed validation ({err}); keeping rule fallback")
-            except Exception as e:
-                logger.info(f"Ollama hybrid skipped ({e}); keeping deterministic rule result")
-
         self._validate_sql(sql)
 
         final_sql, rows, columns, retries, execution_ms = self._execute_with_retry(sql, active_tables)
-        _ = used_llm
 
         return NLToSQLResult(
             sql=final_sql,
@@ -1035,9 +896,7 @@ Corrected SQL:"""
 def create_nl_to_sql_skill(
     ingestion_skill: DataIngestionSkill,
     max_rows: int = 500,
-    ollama_model: str = "qwen2.5:7b-instruct",
-    ollama_host: str = "http://localhost:11434",
     privacy_router: Optional[PrivacyRouterSkill] = None,
 ) -> NLToSQLSkill:
     """Factory function to create NLToSQLSkill instance."""
-    return NLToSQLSkill(ingestion_skill, max_rows, ollama_model, ollama_host, privacy_router)
+    return NLToSQLSkill(ingestion_skill, max_rows, privacy_router)

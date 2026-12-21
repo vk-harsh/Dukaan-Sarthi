@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -28,14 +29,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
+if sys.platform == "win32":
+    # Python asks `cmd /c ver` for the Windows version the first time a library (speech, TLS) wants it,
+    # which can flash a terminal over the shop screen. Windows gives the same answer without a process.
+    _win = sys.getwindowsversion()
+    platform._syscmd_ver = lambda *args, **kwargs: ("Microsoft Windows", str(_win.major), f"{_win.major}.{_win.minor}.{_win.build}")
+
 # Ensure backend directory is importable regardless of launch CWD
 BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from asistent.command_policy import effective_ai_provider, is_ollama_allowed, scrub_sensitive_text
+from asistent.command_policy import effective_ai_provider, scrub_sensitive_text
 from asistent.command_service import DEFAULT_COMMAND_SERVICE
-from asistent.gemini_planner import mask_api_key, plan_bounded_with_gemini, plan_with_gemini, sanitize_api_error
+from asistent.gemini_planner import mask_api_key, names_to_hide, plan_bounded_with_gemini, plan_with_gemini, sanitize_api_error
 from asistent.ollama_planner import (
     DEFAULT_OLLAMA_HOST,
     PREFERRED_OLLAMA_MODEL,
@@ -66,6 +73,7 @@ from bi_engine.khata import KhataSkill
 from bi_engine.live_analytics import LiveAnalytics
 from bi_engine.insights import InsightAndExportSkill, InsightResult, create_insight_skill
 from bi_engine.ml_engine import LocalMLEngine, create_ml_engine
+from bi_engine.forecast_eval import ForecastCache
 from bi_engine.nl_to_sql import NLToSQLResult, NLToSQLSkill, SQLValidationError, create_nl_to_sql_skill
 from bi_engine.op_store import OperationalStore, StorageIntegrityError
 from bi_engine.purchases import PurchaseService
@@ -1226,11 +1234,16 @@ async def get_intent_commands(lang: Optional[str] = None):
     return {"success": True, "categories": KIRANA_COMMAND_CATEGORIES}
 
 
+# Shared between requests; entries are keyed by date and by the state of the bills.
+_FORECAST_CACHE = ForecastCache()
+
+
 class _ServicesAdapter:
     """Lightweight adapter exposing active shop services to allowlisted assistant tools."""
     def __init__(self, ops: Any, ing: Any) -> None:
         self.shop_ops = ops
         self.ingestion_skill = ing
+        self.forecast_cache = _FORECAST_CACHE
 
 
 @app.get("/api/assistant/tools")
@@ -1370,6 +1383,36 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
     eff_provider = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on, strict_offline=strict_off)
     model_used = ""
 
+    def model_still_allowed(provider: str) -> bool:
+        """The owner may switch provider, role or strict offline, or press Stop, while a model is answering."""
+        return (
+            effective_ai_provider(
+                _get_ai_provider(),
+                local_mode=privacy_router.is_local_mode() if privacy_router else True,
+                submission_mode=is_submission_mode(),
+                strict_offline=_get_strict_offline(),
+            )
+            == provider
+            and _current_role(http_req) == role
+            and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
+        )
+
+    known_names: list[str] = []
+    if routed.get("intent_type") == "UNKNOWN" and routed.get("allow_ai_fallback", False) and eff_provider != "local" and shop_ops:
+        try:
+            known_names = await run_in_threadpool(
+                lambda: names_to_hide(
+                    [str(c["name"]) for c in shop_ops.list_customers()],
+                    [str(p["product_name"]) for p in shop_ops.inventory.list_products(include_cost=False)],
+                )
+            )
+        except Exception:
+            # Without the names nothing can be hidden, so nothing is sent.
+            logger.exception("Names could not be read; no model was asked.")
+            eff_provider = "local"
+            fallback_to_local = True
+            fallback_reason = "Names could not be hidden, so no model was asked."
+
     # Strictly block model fallback on negated/blocked commands, submission_mode, strict_offline, or local default!
     if (
         routed.get("intent_type") == "UNKNOWN"
@@ -1378,12 +1421,6 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         and svc_ctx is not None
     ):
         # Night 6 loopback-only local Ollama read-only bounded planner (<= 3 steps, zero writes/drafts)
-        known_names_ol: list[str] = []
-        try:
-            known_names_ol.extend(str(c["name"]) for c in shop_ops.list_customers())
-            known_names_ol.extend(str(p["product_name"]) for p in shop_ops.inventory.list_products(include_cost=False))
-        except Exception:
-            pass
         mem_ol = DEFAULT_COMMAND_SERVICE.context.get_memory(session_id, role, shop_id=shop_id)
         abstract_ctx_ol = {
             "has_previous_product_list": bool(mem_ol.last_product_ids),
@@ -1391,12 +1428,7 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
             "last_time_range": mem_ol.last_time_range,
             "last_measurement": mem_ol.last_measurement,
         }
-        # Re-check provider & cancel immediately before dispatch
-        dispatch_ok = (
-            is_ollama_allowed(_get_ai_provider(), submission_mode=is_submission_mode(), strict_offline=_get_strict_offline())
-            and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
-        )
-        if not dispatch_ok:
+        if not model_still_allowed("ollama"):
             fallback_to_local = True
             fallback_reason = "Privacy or cancellation state changed; local Ollama skipped."
         else:
@@ -1407,18 +1439,13 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
                 session_id,
                 _get_ollama_model() or None,
                 DEFAULT_OLLAMA_HOST,
-                known_names_ol,
+                known_names,
                 abstract_ctx_ol,
                 12.0,
                 lambda: DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id),
             )
-            # Re-check privacy, provider, role, and cancellation AFTER async call; discard if changed mid-flight!
-            still_ok = (
-                is_ollama_allowed(_get_ai_provider(), submission_mode=is_submission_mode(), strict_offline=_get_strict_offline())
-                and _current_role(http_req) == role
-                and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
-            )
-            if not still_ok:
+            # Checked again: the answer is dropped if anything changed meanwhile.
+            if not model_still_allowed("ollama"):
                 fallback_to_local = True
                 fallback_reason = "Privacy, role, or cancellation state changed; local Ollama response discarded."
             elif ol_res.get("ok") and ol_res.get("kind") == "plan":
@@ -1459,12 +1486,6 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         key = _get_gemini_key()
         if key and planner_mode == "bounded" and svc_ctx is not None:
             # Night 5B privacy-strict bounded multi-step planner path
-            known_names: list[str] = []
-            try:
-                known_names.extend(str(c["name"]) for c in shop_ops.list_customers())
-                known_names.extend(str(p["product_name"]) for p in shop_ops.inventory.list_products(include_cost=False))
-            except Exception:
-                pass
             mem = DEFAULT_COMMAND_SERVICE.context.get_memory(session_id, role, shop_id=shop_id)
             abstract_ctx = {
                 "has_previous_product_list": bool(mem.last_product_ids),
@@ -1475,17 +1496,7 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
             g_res = await run_in_threadpool(
                 plan_bounded_with_gemini, text, key, role, known_names, abstract_ctx
             )
-            # Re-check privacy & provider settings AFTER async call; discard if changed mid-flight!
-            still_allowed = (
-                effective_ai_provider(
-                    _get_ai_provider(),
-                    local_mode=privacy_router.is_local_mode() if privacy_router else True,
-                    submission_mode=is_submission_mode(),
-                )
-                == "gemini"
-                and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
-            )
-            if not still_allowed:
+            if not model_still_allowed("gemini"):
                 fallback_to_local = True
                 fallback_reason = "Privacy or cancellation state changed; model response discarded."
             elif g_res.get("ok") and g_res.get("kind") == "plan":
@@ -1524,17 +1535,8 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
                     t: [c["name"] for c in ingestion_skill.get_table_schema(t)]
                     for t in ingestion_skill.list_tables()
                 }
-                plan = await run_in_threadpool(plan_with_gemini, text, key, schema_tables, role)
-                # Re-check privacy & cancellation before applying legacy planner response
-                still_allowed = (
-                    effective_ai_provider(
-                        _get_ai_provider(),
-                        local_mode=privacy_router.is_local_mode() if privacy_router else True,
-                        submission_mode=is_submission_mode(),
-                    )
-                    == "gemini"
-                )
-                if not still_allowed:
+                plan = await run_in_threadpool(plan_with_gemini, text, key, schema_tables, role, known_names=known_names)
+                if not model_still_allowed("gemini"):
                     fallback_to_local = True
                     fallback_reason = "Privacy settings changed; model response discarded."
                 elif plan.get("intent_type") != "UNKNOWN":
@@ -1972,7 +1974,9 @@ async def asistent_chat(http_req: Request, request: ChatRequest):
         local_on = privacy_router.is_local_mode() if privacy_router else True
         sub_on = is_submission_mode()
         eff = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on, strict_offline=_get_strict_offline())
-        result: RouteResult = speed_router.route_text_command(request.message, request.context)
+        result: RouteResult = speed_router.route_text_command(
+            request.message, request.context, allow_external=not sub_on and not _get_strict_offline()
+        )
         return {
             "success": result.success,
             "tier": result.tier_used.value,
@@ -2003,7 +2007,9 @@ async def asistent_guide(request: GuideRequest):
 @app.post("/api/asistent/voice", response_model=Dict[str, Any])
 async def asistent_voice(request: VoiceRequest):
     try:
-        voice_res = skill_registry.invoke(
+        # Speech takes seconds; in a worker thread it cannot hold up a bill being saved.
+        voice_res = await run_in_threadpool(
+            skill_registry.invoke,
             SkillName.VOICE_COMMAND,
             {"audio_stream_chunk": request.audio_base64, "language": request.language},
         )
@@ -2014,6 +2020,7 @@ async def asistent_voice(request: VoiceRequest):
             route_result: RouteResult = speed_router.route_voice_command(
                 voice_res.get("transcript", ""),
                 {"fast_path_action": fast_act},
+                allow_external=not is_submission_mode() and not _get_strict_offline(),
             )
             rr_dict = {
                 "success": route_result.success,
@@ -2171,7 +2178,8 @@ async def spot_sarthi_wake_word(request: VoiceRequest):
             status_code=403,
             detail="Wake word requires Plus/Pro voice capability (not available in Lite mode).",
         )
-    voice_res = skill_registry.invoke(
+    voice_res = await run_in_threadpool(
+        skill_registry.invoke,
         SkillName.VOICE_COMMAND,
         {"audio_stream_chunk": request.audio_base64, "language": request.language, "wake_fast": True},
     )

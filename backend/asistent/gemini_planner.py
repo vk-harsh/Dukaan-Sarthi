@@ -264,6 +264,7 @@ def plan_with_gemini(
     role: str = "owner",
     model: str = "gemini-2.5-flash",
     timeout_sec: float = 8.0,
+    known_names: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Call Gemini REST API ONLY when api_key is present. Returns structured plan or
@@ -273,8 +274,11 @@ def plan_with_gemini(
     if not clean_key:
         raise RuntimeError("Gemini API key is not configured.")
 
+    sanitized, hidden, safe = sanitize_for_gemini(utterance, known_names=known_names)
+    if not safe:
+        raise RuntimeError("Request kept on this computer because it contains sensitive details.")
     url = GEMINI_ENDPOINT_TEMPLATE.format(model=model)
-    prompt = _build_planner_prompt(utterance, schema_tables, role)
+    prompt = _build_planner_prompt(sanitized, schema_tables, role)
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -301,6 +305,8 @@ def plan_with_gemini(
 
     try:
         cand_txt = data["candidates"][0]["content"]["parts"][0]["text"]
+        for token, value in hidden.items():
+            cand_txt = cand_txt.replace(token, json.dumps(value, ensure_ascii=False)[1:-1])
         # Strip accidental markdown code fences if model wraps JSON
         cand_txt = re.sub(r"^```(?:json)?|```$", "", cand_txt.strip(), flags=re.MULTILINE).strip()
         parsed = json.loads(cand_txt)
@@ -318,6 +324,9 @@ MAX_GEMINI_RESPONSE_CHARS = 8192
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _RUPEE_AMT_RE = re.compile(r"(?:₹|rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:rupaye|rupees|rs|inr)\b", flags=re.IGNORECASE)
+# \b fails after a Devanagari vowel sign, so word edges are spelled out.
+_WORD = r"\w\u0900-\u0963\u0966-\u097F"
+_BARE_NUMBER_RE = re.compile(r"(?<![\w.])\d[\d,]{2,}(?:\.\d+)?(?![\w])")
 _PIN_RE = re.compile(r"(?i)\b(?:pin|otp|password)\s*(?:is|:|=)?\s*\d{4,8}\b")
 
 
@@ -359,8 +368,10 @@ def sanitize_for_gemini(
         # Longest names first to prevent partial replacements
         cleaned = sorted({str(n).strip() for n in known_names if len(str(n).strip()) >= 3}, key=len, reverse=True)
         idx = 1
-        for name in cleaned[:200]:
-            pat = re.compile(rf"\b{re.escape(name)}\b", flags=re.IGNORECASE)
+        for name in cleaned:
+            if name.lower() not in out.lower():
+                continue
+            pat = re.compile(rf"(?<![{_WORD}]){re.escape(name)}(?![{_WORD}])", flags=re.IGNORECASE)
             if pat.search(out):
                 tok = f"<ENTITY_{idx}>"
                 mapping[tok] = name
@@ -371,7 +382,15 @@ def sanitize_for_gemini(
     if re.search(r"\b\d{6,}\b", out):
         return "", mapping, False
 
+    # "Sharma 500" carries an amount without a rupee word.
+    out = _BARE_NUMBER_RE.sub("<NUMBER>", out)
     return out, mapping, True
+
+
+def names_to_hide(customers: List[str], products: List[str]) -> List[str]:
+    """Full names, plus each word of a customer's name: people say "Sharma", not "Ramesh Sharma"."""
+    parts = [w for name in customers for w in str(name).split() if len(w) >= 3]
+    return [*customers, *products, *parts]
 
 
 def _build_bounded_plan_prompt(

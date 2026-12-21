@@ -156,8 +156,8 @@ class SpeedRouter:
         self.current_mode = mode
         logger.info(f"Assistant mode changed to: {mode} (source={source})")
 
-    def route_text_command(self, command: str, context: Optional[Dict[str, Any]] = None) -> RouteResult:
-        """Route a text command cleanly through Tier 1 -> Tier 2 -> Tier 3."""
+    def route_text_command(self, command: str, context: Optional[Dict[str, Any]] = None, allow_external: bool = True) -> RouteResult:
+        """Route through Tier 1 -> Tier 2 -> Tier 3; only Tier 1 when allow_external is off."""
         start = time.perf_counter()
         context = context or {}
         command_clean = re.sub(r"[.?!,]+$", "", command.lower().strip()).strip()
@@ -193,6 +193,15 @@ class SpeedRouter:
             if decision:
                 return self._execute_tier1(decision.action, decision.params, start)
 
+        if not allow_external:
+            return RouteResult(
+                success=False,
+                tier_used=RouteTier.TIER_1_IN_APP,
+                result=None,
+                error="Controlling other programs and reading the screen are turned off.",
+                execution_ms=int((time.perf_counter() - start) * 1000),
+            )
+
         # 4. Tier 2 UIA for external Windows apps
         if target_app != "in_app" or context.get("force_uia"):
             decision = self._decide_tier2(command, context)
@@ -204,7 +213,7 @@ class SpeedRouter:
         # 5. Tier 3 Vision fallback
         return self._execute_tier3(command, context, start)
 
-    def route_voice_command(self, transcript: str, context: Optional[Dict[str, Any]] = None) -> RouteResult:
+    def route_voice_command(self, transcript: str, context: Optional[Dict[str, Any]] = None, allow_external: bool = True) -> RouteResult:
         t_low = transcript.lower()
         if any(k in t_low for k in ("handsfree", "auto mode", "automode")):
             return RouteResult(
@@ -221,7 +230,7 @@ class SpeedRouter:
                 {"command": fast_action, "voice": True, "mode": self.current_mode},
                 time.perf_counter(),
             )
-        return self.route_text_command(transcript, context)
+        return self.route_text_command(transcript, context, allow_external)
 
     def route_external_action(
         self,

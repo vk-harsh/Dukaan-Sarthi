@@ -7,6 +7,7 @@ import importlib.util
 import logging
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, List, Optional
@@ -34,6 +35,7 @@ class VoiceResult:
     language: str = "en"
     confidence: float = 0.0
     processing_ms: int = 0
+    error_code: Optional[str] = None
 
 
 class VoiceCommandSkill:
@@ -90,6 +92,7 @@ class VoiceCommandSkill:
         self.compute_type = compute_type
         self.download_root = download_root
         self._model = None
+        self._load_lock = threading.Lock()
         self._is_listening = False
         self._audio_buffer: List[np.ndarray] = []
         self._silence_chunks: int = 0
@@ -108,6 +111,11 @@ class VoiceCommandSkill:
             return False
 
     def _load_model(self, force_cpu: bool = False) -> None:
+        # Requests run in worker threads; two at once must not load the model twice.
+        with self._load_lock:
+            self._load_model_locked(force_cpu)
+
+    def _load_model_locked(self, force_cpu: bool) -> None:
         if (self._model is not None and not force_cpu) or not WHISPER_AVAILABLE:
             return
         if force_cpu:
@@ -126,6 +134,8 @@ class VoiceCommandSkill:
                         device=dev,
                         compute_type=self.compute_type,
                         download_root=self.download_root,
+                        # An offline shop never starts a large download by pressing the mic.
+                        local_files_only=True,
                     )
                     self._active_device = dev
                     self.model_size = size
@@ -158,7 +168,8 @@ class VoiceCommandSkill:
             self._load_model()
 
         if not WHISPER_AVAILABLE or self._model is None:
-            return self._mock_transcribe(pcm)
+            logger.error("Speech recognition is not available; nothing was transcribed.")
+            return VoiceResult(transcript="", processing_ms=int((time.perf_counter() - start) * 1000), error_code="speech_model_missing")
 
         try:
             audio_data = pcm
@@ -315,20 +326,6 @@ class VoiceCommandSkill:
             if m_top and int(m_top.group(1)) <= 20:
                 out = f"top {out.strip()}"
         return out
-
-    def _mock_transcribe(self, audio_data: np.ndarray) -> VoiceResult:
-        duration = len(audio_data) / self._sample_rate
-        rms = float(np.sqrt(np.mean(audio_data.astype(np.float32) ** 2))) if len(audio_data) else 0.0
-        if duration > 1.0 and rms >= self._silence_threshold:
-            transcript = "show me top selling products"
-            return VoiceResult(
-                transcript=transcript,
-                fast_path_action=self._match_fast_path(transcript),
-                language="en",
-                confidence=0.9,
-                processing_ms=50,
-            )
-        return VoiceResult(transcript="", fast_path_action=None, language="en", confidence=0.0, processing_ms=5)
 
     def _match_fast_path(self, transcript: str) -> Optional[str]:
         text = re.sub(r"[.?!,।\"']+$", "", transcript.lower().strip()).strip()

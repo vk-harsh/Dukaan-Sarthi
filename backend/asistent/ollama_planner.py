@@ -101,6 +101,32 @@ def _make_client(total_timeout: float, connect_timeout: float = OLLAMA_CONNECT_T
     )
 
 
+def _post_within(url: str, body: Dict[str, Any], seconds: float, is_cancelled: Optional[Callable[[], bool]]):
+    """POST with a deadline for the whole answer. httpx only limits each read, so a slow trickle never times out."""
+    done = threading.Event()
+    box: Dict[str, Any] = {}
+
+    def work() -> None:
+        try:
+            with _make_client(seconds, connect_timeout=min(OLLAMA_CONNECT_TIMEOUT_SEC, seconds)) as client:
+                box["resp"] = client.post(url, json=body)
+        except Exception as exc:
+            box["error"] = exc
+        finally:
+            done.set()
+
+    threading.Thread(target=work, name="ollama-request", daemon=True).start()
+    ends = time.monotonic() + seconds
+    while not done.wait(0.05):
+        if is_cancelled and is_cancelled():
+            return None
+        if time.monotonic() >= ends:
+            raise TimeoutError("Local Ollama request timed out.")
+    if "error" in box:
+        raise box["error"]
+    return box["resp"]
+
+
 def list_ollama_models(
     host: str = DEFAULT_OLLAMA_HOST,
     timeout_sec: float = 1.5,
@@ -289,17 +315,18 @@ def plan_bounded_with_ollama(
             },
         }
 
-        with _make_client(remaining, connect_timeout=min(OLLAMA_CONNECT_TIMEOUT_SEC, remaining)) as client:
-            resp = client.post(f"{base}/api/generate", json=body)
-            if 300 <= resp.status_code < 400:
-                return {"ok": False, "error_kind": "redirect_blocked", "error": "Local Ollama redirect was blocked."}
-            if resp.status_code == 404:
-                return {"ok": False, "error_kind": "missing_model", "error": f"Model '{chosen}' is not installed in local Ollama."}
-            if resp.status_code >= 400:
-                return {"ok": False, "error_kind": "unavailable", "error": scrub_sensitive_text(f"Local Ollama HTTP {resp.status_code}.")}
-            if len(resp.text or "") > MAX_OLLAMA_RESPONSE_CHARS * 4:
-                return {"ok": False, "error_kind": "malformed_plan", "error": "Local Ollama response exceeded size limit."}
-            outer = resp.json()
+        resp = _post_within(f"{base}/api/generate", body, remaining, is_cancelled)
+        if resp is None:
+            return {"ok": False, "error_kind": "cancelled", "error": "Request cancelled."}
+        if 300 <= resp.status_code < 400:
+            return {"ok": False, "error_kind": "redirect_blocked", "error": "Local Ollama redirect was blocked."}
+        if resp.status_code == 404:
+            return {"ok": False, "error_kind": "missing_model", "error": f"Model '{chosen}' is not installed in local Ollama."}
+        if resp.status_code >= 400:
+            return {"ok": False, "error_kind": "unavailable", "error": scrub_sensitive_text(f"Local Ollama HTTP {resp.status_code}.")}
+        if len(resp.text or "") > MAX_OLLAMA_RESPONSE_CHARS * 4:
+            return {"ok": False, "error_kind": "malformed_plan", "error": "Local Ollama response exceeded size limit."}
+        outer = resp.json()
 
         if is_cancelled and is_cancelled():
             return {"ok": False, "error_kind": "cancelled", "error": "Request cancelled."}
