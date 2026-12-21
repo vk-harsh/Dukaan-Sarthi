@@ -6,6 +6,7 @@ import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Notice, pick, rupees } from '../../ui/kit';
 import { formatINRCompact } from '../../utils/formatters';
 import { bestDayTitle, weekdayName, weekdayOf } from '../hisaab/conclusions';
+import { type HomeViewMode, readHomeViewMode, writeHomeViewMode } from './homeView';
 
 interface HomeScreenProps {
   role: 'owner' | 'staff';
@@ -27,6 +28,12 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
   const [jobs, setJobs] = useState<TodayJobs | null>(null);
   const [jobsFailed, setJobsFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [viewMode, setViewMode] = useState<HomeViewMode>(readHomeViewMode);
+
+  const changeViewMode = (next: HomeViewMode) => {
+    setViewMode(next);
+    writeHomeViewMode(next);
+  };
 
   useEffect(() => {
     let current = true;
@@ -73,8 +80,33 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
   }, [ready]);
 
   return (
-    <div className="space-y-4" data-sarthi-id="section.dashboard_kpis">
-      <h1 className="sr-only">{pick(uiLang, 'Aaj ki dukaan', 'आज की दुकान')}</h1>
+    <div className="space-y-4 min-w-0" data-sarthi-id="section.dashboard_kpis">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="min-w-0 text-xl font-bold text-slate-900 dark:text-slate-100">
+          {pick(uiLang, 'Aaj ki dukaan', 'आज की दुकान')}
+        </h1>
+        <div
+          role="group"
+          aria-label={pick(uiLang, 'Home dikhane ka tareeka', 'होम दिखाने का तरीका')}
+          className="inline-flex rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"
+        >
+          <ViewModeButton
+            id="home.mode.simple"
+            active={viewMode === 'simple'}
+            onClick={() => changeViewMode('simple')}
+          >
+            {pick(uiLang, 'Seedha', 'सरल')}
+          </ViewModeButton>
+          <ViewModeButton
+            id="home.mode.pro"
+            active={viewMode === 'pro'}
+            onClick={() => changeViewMode('pro')}
+          >
+            {pick(uiLang, 'Vistaar', 'विस्तार')}
+          </ViewModeButton>
+        </div>
+      </div>
+
       {error && (
         <Notice kind="error">
           <span className="mr-3">{pick(uiLang, 'Aaj ka hisaab nahi khul paaya.', 'आज का हिसाब नहीं खुल पाया।')} {error}</span>
@@ -88,7 +120,7 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
         ) : (
           <TodaySales home={home} uiLang={uiLang} />
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 min-w-0">
           <BigButton id="home.new_bill" icon={<FiShoppingBag />} primary={!newShop} onClick={() => onOpen({ screen: 'bill' })}>
             {pick(uiLang, 'Naya bill', 'नया बिल')}
           </BigButton>
@@ -112,31 +144,29 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
 
       {!newShop && (
         <>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Jobs jobs={jobs} failed={jobsFailed} uiLang={uiLang} onAction={onOpen} />
-            {home && (
-              <div className="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
-                <Fact
-                  id="home.cash"
-                  label={pick(uiLang, 'Galle mein aaj ka cash', 'गल्ले में आज का नकद')}
-                  value={rupees(home.cash_in_drawer)}
-                  onClick={onOpenDaybook}
-                />
-                <Fact
-                  id="home.khata"
-                  label={pick(uiLang, 'Udhaar lena baaki', 'उधार लेना बाकी')}
-                  value={rupees(home.khata_due)}
-                  onClick={() => onOpen({ screen: 'khata' })}
-                />
-                <Fact
-                  id="home.low_stock"
-                  label={pick(uiLang, 'Maal khatam ya kam', 'माल ख़त्म या कम')}
-                  value={pick(uiLang, `${home.low_stock_count} cheez`, `${home.low_stock_count} चीज़`)}
-                  onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}
-                />
-              </div>
-            )}
-          </div>
+          {home && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Fact
+                id="home.cash"
+                label={pick(uiLang, 'Galle mein aaj ka cash', 'गल्ले में आज का नकद')}
+                value={rupees(home.cash_in_drawer)}
+                onClick={onOpenDaybook}
+              />
+              <Fact
+                id="home.khata"
+                label={pick(uiLang, 'Udhaar lena baaki', 'उधार लेना बाकी')}
+                value={rupees(home.khata_due)}
+                onClick={() => onOpen({ screen: 'khata' })}
+              />
+              <Fact
+                id="home.low_stock"
+                label={pick(uiLang, 'Maal khatam ya kam', 'माल ख़त्म या कम')}
+                value={pick(uiLang, `${home.low_stock_count} cheez`, `${home.low_stock_count} चीज़`)}
+                onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}
+              />
+            </div>
+          )}
+          <Jobs jobs={jobs} failed={jobsFailed} uiLang={uiLang} onAction={onOpen} />
           {home && <WeekStrip home={home} uiLang={uiLang} onOpen={() => onOpen({ screen: 'hisaab' })} />}
         </>
       )}
@@ -144,21 +174,49 @@ export function HomeScreen({ role, uiLang, onOpen, onOpenDaybook, onSpeak, onRea
   );
 }
 
+function ViewModeButton({
+  id,
+  active,
+  onClick,
+  children,
+}: {
+  id: string;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      data-sarthi-id={id}
+      aria-pressed={active}
+      onClick={onClick}
+      className={`inline-flex min-h-[44px] items-center justify-center rounded-md px-4 text-base font-semibold whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+        active
+          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 function TodaySales({ home, uiLang }: { home: HomeSummary | null; uiLang: UILanguage }) {
   const until =
     home && new Date(home.as_of_at * 1000).toLocaleTimeString(uiLang === 'hi' ? 'hi-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit' });
   return (
-    <Card>
+    <Card className="min-w-0 flex flex-col justify-center">
       <p className="text-base text-slate-600 dark:text-slate-400">{pick(uiLang, 'Aaj ki bikri', 'आज की बिक्री')}</p>
-      <p className="text-5xl font-bold" data-testid="home-sales">
+      <p className="text-3xl font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100" data-testid="home-sales">
         {rupees(home?.sales)}
       </p>
       {home && (
         <>
-          <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
+          <p className="mt-2 text-base tabular-nums text-slate-600 dark:text-slate-400">
             {pick(uiLang, `${home.bills} bill, ${until} tak`, `${home.bills} बिल, ${until} तक`)}
           </p>
-          <p className="mt-3 text-base" data-testid="home-comparison">
+          <p className="mt-2 text-base text-slate-700 dark:text-slate-300" data-testid="home-comparison">
             {comparison(home, uiLang)}
           </p>
         </>
@@ -226,11 +284,16 @@ function BigButton({
   children: ReactNode;
 }) {
   return (
-    <Button tone={primary ? 'primary' : 'secondary'} data-sarthi-id={id} onClick={onClick} className="min-h-[88px] text-lg">
-      <span aria-hidden="true" className="text-2xl">
+    <Button
+      tone={primary ? 'primary' : 'secondary'}
+      data-sarthi-id={id}
+      onClick={onClick}
+      className="min-h-[88px] min-w-0 flex-wrap px-3 py-2 text-center text-base sm:text-lg"
+    >
+      <span aria-hidden="true" className="text-2xl shrink-0">
         {icon}
       </span>
-      {children}
+      <span className="min-w-0">{children}</span>
     </Button>
   );
 }
@@ -252,7 +315,7 @@ function Jobs({
       ? pick(uiLang, `Aaj ${count === 1 ? 'ka' : 'ke'} ${count} kaam`, `आज ${count === 1 ? 'का' : 'के'} ${count} काम`)
       : pick(uiLang, 'Aaj ke kaam', 'आज के काम');
   return (
-    <Card title={title} className="lg:col-span-2" data-testid="home-jobs">
+    <Card title={title} data-testid="home-jobs">
       {failed ? (
         <p data-testid="jobs-missing">
           {pick(uiLang, 'Aaj ke kaam ki list abhi nahi mil paayi. Baaki sab chalu hai.', 'आज के काम की सूची अभी नहीं मिल पाई। बाकी सब चालू है।')}
@@ -300,9 +363,9 @@ function Jobs({
 
 function Fact({ id, label, value, onClick }: { id: string; label: string; value: string; onClick: () => void }) {
   return (
-    <Button data-sarthi-id={id} onClick={onClick} className="flex-wrap justify-between py-2 text-left">
-      <span className="font-normal">{label}</span>
-      <span className="text-lg">{value}</span>
+    <Button data-sarthi-id={id} onClick={onClick} className="min-w-0 flex-wrap justify-between py-2 text-left">
+      <span className="min-w-0 font-normal">{label}</span>
+      <span className="text-lg tabular-nums whitespace-nowrap">{value}</span>
     </Button>
   );
 }
