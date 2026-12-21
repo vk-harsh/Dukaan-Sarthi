@@ -13,6 +13,10 @@ export interface VirtualCursorState {
   label: string;
   hinglishLabel: string;
   step?: SarthiActionStep;
+  financialReview?: boolean;
+  reviewSummary?: Record<string, unknown>;
+  reviewReady?: boolean;
+  reviewFailed?: boolean;
 }
 
 interface VirtualCursorProps {
@@ -174,6 +178,8 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
   }
 
   const rect = cursor.targetRect;
+  const summary = cursor.financialReview ? cursor.reviewSummary : cursor.step?.payload;
+  const items = Array.isArray(summary?.items) ? summary.items : [];
   const tooltipTop = Math.min(window.innerHeight - 110, Math.max(12, rect.top + rect.height + 10));
   const tooltipLeft = Math.min(window.innerWidth - 340, Math.max(12, rect.left));
 
@@ -184,6 +190,7 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
       data-target={cursor.targetId || ''}
       className="fixed inset-0 z-50 pointer-events-none select-none"
     >
+      {!cursor.financialReview && <>
       {/* Pulsing Target Highlight */}
       <div
         data-testid="sarthi-cursor-highlight"
@@ -219,15 +226,19 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
           strokeLinejoin="round"
         />
       </svg>
+      </>}
 
       {/* Guide Tooltip OR Compact Approve Confirmation Pill */}
       <div
         data-testid="sarthi-cursor-pill"
-        style={{ top: tooltipTop, left: tooltipLeft }}
+        style={cursor.financialReview
+          ? { bottom: 8, right: 10, width: 340, maxWidth: 'calc(100vw - 20px)', maxHeight: '38vh', overflowY: 'auto', overflowWrap: 'anywhere' }
+          : { top: tooltipTop, left: tooltipLeft }}
         className="fixed max-w-xs rounded-2xl border border-blue-200 bg-white/95 px-3.5 py-2.5 text-base shadow-xl dark:border-blue-700 dark:bg-slate-900/95 pointer-events-auto"
       >
         <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
-          <span>{uiLang === 'en' ? (cursor.label || cursor.hinglishLabel) : (cursor.hinglishLabel || cursor.label)}</span>
+          <span>{cursor.financialReview ? t('Jaanch karein', 'जाँच करें', 'Review transaction') :
+            uiLang === 'en' ? (cursor.label || cursor.hinglishLabel) : (cursor.hinglishLabel || cursor.label)}</span>
           {cursor.downgradedFromAuto && (
             <span
               data-testid="sarthi-auto-downgraded-badge"
@@ -253,28 +264,37 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
 
         {cursor.phase === 'waiting_approval' && (
           <div className="mt-2 space-y-2" data-testid="sarthi-review-box">
-            {cursor.step?.risk === 'write_confirm' && cursor.step.payload && (
+            {cursor.step?.risk === 'write_confirm' && summary && (
               <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                {Boolean(cursor.step.payload.customer) && (
-                  <div><strong>{t('Grahak', 'ग्राहक', 'Customer')}:</strong> {String(cursor.step.payload.customer)}</div>
+                {Boolean(summary.customer) && (
+                  <div><strong>{t('Grahak', 'ग्राहक', 'Customer')}:</strong> {String(summary.customer)}</div>
                 )}
-                {cursor.step.payload.amount != null && Number(cursor.step.payload.amount) > 0 && (
-                  <div><strong>{t('Raashi', 'राशि', 'Amount')}:</strong> ₹{Number(cursor.step.payload.amount).toLocaleString('en-IN')}</div>
+                {summary.amount != null && Number(summary.amount) > 0 && (
+                  <div><strong>{t('Raashi', 'राशि', 'Amount')}:</strong> ₹{Number(summary.amount).toLocaleString('en-IN')}</div>
                 )}
-                {Boolean(cursor.step.payload.entry_type) && (
-                  <div><strong>{t('Prakaar', 'प्रकार', 'Entry')}:</strong> {cursor.step.payload.entry_type === 'credit' ? t('Jama (payment)', 'जमा (भुगतान)', 'Payment received') : t('Udhaar (credit)', 'उधार (क्रेडिट)', 'Credit given')}</div>
+                {Boolean(summary.entry_type) && (
+                  <div><strong>{t('Prakaar', 'प्रकार', 'Entry')}:</strong> {summary.entry_type === 'credit' ? t('Jama (payment)', 'जमा (भुगतान)', 'Payment received') : t('Udhaar (credit)', 'उधार (क्रेडिट)', 'Credit given')}</div>
                 )}
-                {Boolean(cursor.step.payload.payment_mode) && (
-                  <div><strong>{t('Mode', 'माध्यम', 'Payment')}:</strong> {String(cursor.step.payload.payment_mode).toUpperCase()}</div>
+                {Boolean(summary.payment_mode) && (
+                  <div><strong>{t('Mode', 'माध्यम', 'Payment')}:</strong> {String(summary.payment_mode).toUpperCase()}</div>
                 )}
+                {items.map((line, i) => <div key={i}>{line.product_name} × {line.quantity} @ ₹{line.unit_price}</div>)}
+                {Boolean(summary.note) && <div>{String(summary.note)}</div>}
+                {summary.paid != null && <div>{t('Mila','मिला','Paid')} ₹{Number(summary.paid)}</div>}
               </div>
             )}
+            {cursor.financialReview && !cursor.reviewReady && <p role="status" className="text-sm">
+              {summary?.problem ? String(summary.problem) : cursor.reviewFailed ? t('Dobara shuru karein.', 'फिर से शुरू करें।', 'Review expired. Start again.')
+                : t('Form jaanch rahe hain…', 'फ़ॉर्म की जाँच जारी है…', 'Checking the draft…')}
+            </p>}
             <div className="flex items-center gap-2">
               <button
                 type="button" style={{ minHeight: 44 }}
-                autoFocus={cursor.step?.risk === 'write_confirm'}
+                key={cursor.reviewReady ? 'ready' : 'pending'}
+                disabled={cursor.financialReview && !cursor.reviewReady}
+                autoFocus={cursor.step?.risk === 'write_confirm' && !cursor.financialReview}
                 data-testid="sarthi-confirm-btn"
-                onClick={onConfirmApproval}
+                onClick={event => { if (event.isTrusted) onConfirmApproval(); }}
                 className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
                 {t('Haan, Save karein', 'हाँ, सेव करें', 'Approve & Save')}

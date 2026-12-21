@@ -582,7 +582,7 @@ class AssistantCommandService:
 
         # 7. Confirmation tokens checked strictly against BoundConfirmation & input source
         if _PLAIN_YES_RE.match(raw_input) or _PLAIN_YES_RE.match(ql):
-            tok, err = self.context.validate_confirmation(session_id, safe_role, src)
+            tok, err = self.context.validate_confirmation(session_id, safe_role, src, shop_id=safe_shop)
             if err == ErrorCode.SPOKEN_CONFIRM_FORBIDDEN:
                 return AssistantCommand(
                     request_id=req_id, operation_id=op_id, input_source=src, language=lk,
@@ -635,7 +635,7 @@ class AssistantCommandService:
                 ),
             ]
             prompt = localized_error(ErrorCode.AMBIGUOUS_TIME_REFERENCE, lk)
-            self.context.set_clarification(session_id, safe_role, "kal_tense", prompt, cands, original_text=raw_input)
+            self.context.set_clarification(session_id, safe_role, "kal_tense", prompt, cands, original_text=raw_input, shop_id=safe_shop)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="clarify_kal_tense", command_class=CommandClass.CLARIFICATION,
@@ -812,7 +812,7 @@ class AssistantCommandService:
         # 11. Draft corrections ("make it 5", "remove sugar", "change payment to UPI", "Ramesh nahi Suresh")
         dcorr = _detect_draft_correction(ql, raw_input)
         if dcorr is not None:
-            active = self.context.get_draft(session_id, safe_role)
+            active = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
             if active is None:
                 return AssistantCommand(
                     request_id=req_id, operation_id=op_id, input_source=src, language=lk,

@@ -58,6 +58,8 @@ try {
         );
         await page.waitForFunction(() => document.querySelector('[data-testid=khata-amount-input]')?.value === '25');
         await page.evaluate(() => window.dispatchEvent(new CustomEvent('sarthi:khata-submit')));
+        if (await page.getByText('+₹25', { exact: true }).count()) throw Error('Unbound submit saved credit');
+        await page.getByTestId('khata-submit-btn').click();
         await page.getByText('+₹25', { exact: true }).first().waitFor();
         await fits();
         await page.getByTestId('khata-action-select').selectOption('payment_credit');

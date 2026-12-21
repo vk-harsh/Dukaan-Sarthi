@@ -226,7 +226,8 @@ function Shop() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [view, advanced]);
-  useEffect(() => sarthi.realignCursor(), [panelOpen, moreOpen]);
+  const reviewOpen = Boolean(sarthi.cursor.financialReview);
+  useEffect(() => sarthi.realignCursor(), [panelOpen, moreOpen, reviewOpen, panelMinimized]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), TOAST_MS);
@@ -440,7 +441,7 @@ function Shop() {
         }}
       />
 
-      <main data-sarthi-id="scroll.main" className={`ml-52 min-h-screen px-4 py-5 sm:px-6 ${panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
+      <main data-sarthi-id="scroll.main" className={`ml-52 min-h-screen px-4 py-5 sm:px-6 ${reviewOpen ? 'mr-[360px] max-[1280px]:[&_.khata-grid]:grid-cols-1 max-[1280px]:[&_.khata-editor]:row-start-1' : panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
@@ -465,6 +466,7 @@ function Shop() {
         onMinimize={() => setPanelMinimized(true)}
         onExpand={() => setPanelMinimized(false)}
         awaitingReview={sarthi.cursor.phase === 'waiting_approval'}
+        reviewDock={reviewOpen}
         onClose={() => {
           setPanelMinimized(false);
           setPanelOpen(false);

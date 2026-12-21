@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
 import { localeFor, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
-import { getWindowSessionId, useApi } from '../../hooks/useApi';
+import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
+import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
 
 type Tab = 'khata' | 'customers' | 'daybook';
@@ -28,27 +29,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [mobile, setMobile] = useState('');
   const [cash, setCash] = useState('');
   const [memo, setMemo] = useState('');
-  const khataDraftSeq = useRef(0);
-  const khataMounted = useRef(false);
-  useEffect(() => {
-    if (!khataMounted.current) {
-      khataMounted.current = true;
-      return;
-    }
-    if (!customer.trim() && !amount.trim()) return;
-    const seq = ++khataDraftSeq.current;
-    void request('post', '/api/assistant/draft', {
-      session_id: getWindowSessionId(),
-      kind: 'khata',
-      client_seq: seq,
-      data: {
-        customer: customer.trim(),
-        amount: Number(amount) || 0,
-        entry_type: credit ? 'credit' : 'debit',
-        payment_mode: mode,
-      },
-    }).catch(() => {});
-  }, [customer, amount, credit, mode, request]);
+
   const [direction, setDirection] = useState('out');
   const [message, say] = useState('');
   const [error, fail] = useState('');
@@ -57,7 +38,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [searchDue, setSearchDue] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
-  const form = useRef<HTMLFormElement>(null);
+
   const showError = (e: unknown) => fail(e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
 
   useEffect(() => {
@@ -125,10 +106,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         return;
       }
       setTab('khata');
-      if (e.type === 'sarthi:khata-submit') {
-        if (tab === 'khata') form.current?.requestSubmit();
-        return;
-      }
+
       const fresh = e.type === 'sarthi:khata-prefill';
       if (fresh) setMode('cash');
       if (fresh || d.customer) name(d.customer || '');
@@ -141,7 +119,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         else describe((v) => v.replace(d.replace_from, d.replace_to));
       }
     };
-    const events = ['sarthi:shop-tab', 'sarthi:khata-prefill', 'sarthi:khata-patch', 'sarthi:khata-submit'];
+    const events = ['sarthi:shop-tab', 'sarthi:khata-prefill', 'sarthi:khata-patch'];
     events.forEach((id) => window.addEventListener(id, handle));
     window.addEventListener('keydown', shortcut);
     return () => {
@@ -150,44 +128,31 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     };
   }, [billing, customer, tab]);
 
-  async function save() {
+  const base = { confirmed: true, idempotency_key: key.current };
+  const transaction = credit
+    ? { ...base, party_name: customer.trim(), category: 'udhaar_received', direction: 'in', amount: Number(amount), mode, note }
+    : { ...base, customer: customer.trim(), item: note.trim() || 'Udhaar', action: 'udhaar_debit', amount: Number(amount), quantity: 1, unit: 'unit' };
+  useFinancialForm(tab !== 'khata' || !customer.trim() || !(Number(amount) > 0) ? null : {
+    kind: credit ? 'payment' : 'khata', body: transaction, save,
+    summary: { customer: customer.trim(), amount: Number(amount), entry_type: credit ? 'credit' : 'debit',
+      payment_mode: credit ? mode : undefined, note },
+  });
+
+  async function save(approval?: Approval) {
     if (busy) return;
+    let reference: string | undefined;
     setBusy(true);
     fail('');
     say('');
     try {
-      const base = { confirmed: true, idempotency_key: key.current };
+
       if (tab === 'khata') {
         if (!customer.trim()) throw new Error(t('Naam likhein', 'नाम लिखें', 'Enter a customer name'));
-        const savedAmt = Number(amount);
-        let ref = '';
-        if (credit) {
-          const res = await request<{ entry?: { id?: number } }>('post', '/api/daybook/entry', {
-            ...base,
-            party_name: customer.trim(),
-            category: 'udhaar_received',
-            direction: 'in',
-            amount: savedAmt,
-            mode,
-            note,
-          });
-          ref = res?.entry?.id ? `DB-${res.entry.id}` : '';
-        } else {
-          const res = await request<{ entry_id?: number; id?: number }>('post', '/api/khata/commit', {
-            ...base,
-            customer: customer.trim(),
-            item: note.trim() || 'Udhaar',
-            action: 'udhaar_debit',
-            amount: savedAmt,
-            quantity: 1,
-            unit: 'unit',
-          });
-          const id = res?.entry_id ?? res?.id;
-          ref = id ? `KH-${id}` : '';
-        }
-        window.dispatchEvent(new CustomEvent('sarthi:save-result', {
-          detail: { ok: true, kind: 'khata', reference: ref, amount: savedAmt, customer: customer.trim() },
-        }));
+        const body = { ...transaction, ...(approval ? { assistant_approval: approval } : {}) };
+        const res = await request<{ entry?: { id?: number }; entry_id?: number; id?: number }>(
+          'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
+        const id = res.entry?.id ?? res.entry_id ?? res.id;
+        reference = id ? (credit ? 'DB-' : 'KH-') + id : '';
         sum('');
         describe('');
         say(t('Khata likh diya', 'खाता लिख दिया', 'Credit entry saved'));
@@ -211,13 +176,10 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       }
       key.current = crypto.randomUUID();
       refresh((v) => v + 1);
+      return reference;
     } catch (e) {
-      if (tab === 'khata') {
-        window.dispatchEvent(new CustomEvent('sarthi:save-result', {
-          detail: { ok: false, kind: 'khata', error: (e as Error)?.message || 'Save failed' },
-        }));
-      }
       showError(e);
+      if (approval) throw e;
     } finally {
       setBusy(false);
     }
@@ -275,7 +237,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       {error && <Notice kind="error">{error}</Notice>}
       {message && <Notice kind="good">{message}</Notice>}
       <form
-        ref={form}
+
         onSubmit={(e) => {
           e.preventDefault();
           void save();
@@ -283,7 +245,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       >
         <fieldset disabled={busy}>
           {tab === 'khata' ? (
-            <div className="grid gap-4 md:grid-cols-[minmax(240px,1fr)_2fr]">
+            <div className="khata-grid grid gap-4 md:grid-cols-[minmax(240px,1fr)_2fr]">
               <Card title={t('Baaki hisaab', 'बाकी हिसाब', 'Open balances')}>
                 <div className="space-y-2">
                   <Input
@@ -329,7 +291,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                   )}
                 </div>
               </Card>
-              <div className="space-y-3">
+              <div className="khata-editor space-y-3">
                 <Card
                   data-sarthi-id="form.khata_add"
                   title={customer || t('Nayi entry', 'नई एंट्री', 'New entry')}

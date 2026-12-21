@@ -103,6 +103,8 @@ class SessionState:
     completed_operations: List[str] = field(default_factory=list)
     consumed_confirmations: List[str] = field(default_factory=list)
     pending_confirmation: Optional[BoundConfirmation] = None
+    # A routed command can prepare a fresh review after form edits, never commit itself.
+    review_origin: Optional[BoundConfirmation] = None
     pending_clarification: Optional[PendingClarification] = None
     active_draft: Optional[ActiveDraft] = None
     purchase_list_draft: Optional[ActiveDraft] = None
@@ -136,6 +138,7 @@ class AssistantContextStore:
                 self._sessions.pop(sid, None)
 
     def _reset_sensitive_locked(self, st: SessionState) -> None:
+        st.review_origin = None
         st.pending_confirmation = None
         st.pending_clarification = None
         st.memory = ConversationMemory()
@@ -201,6 +204,7 @@ class AssistantContextStore:
             if cancelled_op and cancelled_op not in st.cancelled_operations:
                 st.cancelled_operations.append(cancelled_op)
                 st.cancelled_operations = st.cancelled_operations[-MAX_CANCELLED_OPS:]
+            st.review_origin = None
             had_confirm = st.pending_confirmation is not None
             had_clarify = st.pending_clarification is not None
             st.active_operation_id = None
@@ -348,6 +352,7 @@ class AssistantContextStore:
                 st.purchase_list_draft = None
             else:
                 st.active_draft = None
+                st.review_origin = None
                 st.pending_confirmation = None
             st.version += 1
 
@@ -390,9 +395,31 @@ class AssistantContextStore:
                 payload={**dict(payload), "_draft_id": eff_draft_id, "_shop_id": st.shop_id},
             )
             st.pending_confirmation = tok
+            st.review_origin = tok
             st.active_operation_id = operation_id
             st.version += 1
             return tok
+
+    def review_draft(self, session_id: str, role: str, shop_id: str, operation_id: str,
+                     draft: ActiveDraft, transaction: Dict[str, Any]) -> bool:
+        """Bind the *rendered* form after prefill. A command alone cannot authorize a commit."""
+        from dataclasses import replace
+
+        now = time.time()
+        with self._lock:
+            st = self._get_locked(session_id, role, now, shop_id)
+            origin = st.review_origin
+            action = {"billing": "write_bill", "khata": "write_khata"}.get(draft.kind)
+            if (not origin or origin.operation_id != operation_id or origin.action_type != action
+                    or origin.expires_at <= now or st.active_draft is not draft
+                    or operation_id in st.consumed_confirmations or operation_id in st.cancelled_operations):
+                return False
+            st.pending_confirmation = replace(
+                origin, draft_revision=draft.revision,
+                amount_paise=None, customer_key=None,
+                payload={"_shop_id": st.shop_id, "_draft_id": draft.draft_id, "_transaction": transaction},
+            )
+            return True
 
     def validate_confirmation(
         self,
@@ -404,6 +431,7 @@ class AssistantContextStore:
         expected_draft_id: Optional[str] = None,
         expected_amount_paise: Optional[int] = None,
         expected_customer: Optional[str] = None,
+        expected_transaction: Optional[Dict[str, Any]] = None,
         shop_id: str = "default",
         consume: bool = False,
         now: Optional[float] = None,
@@ -453,6 +481,11 @@ class AssistantContextStore:
             if expected_draft_id and tok_draft_id and tok_draft_id != expected_draft_id:
                 st.pending_confirmation = None
                 return None, ErrorCode.STALE_DRAFT
+            if expected_transaction is not None and (
+                not expected_draft_id or expected_draft_revision is None
+                or tok.payload.get("_transaction") != expected_transaction
+            ):
+                return None, ErrorCode.STALE_DRAFT
             if expected_amount_paise is not None and tok.amount_paise is not None and int(expected_amount_paise) != int(tok.amount_paise):
                 st.pending_confirmation = None
                 return None, ErrorCode.STALE_DRAFT
@@ -465,6 +498,7 @@ class AssistantContextStore:
             if input_source in ("microphone", "wake_word") and not tok.spoken_confirm_allowed:
                 return None, ErrorCode.SPOKEN_CONFIRM_FORBIDDEN
             if consume:
+                st.review_origin = None
                 st.pending_confirmation = None
                 st.consumed_confirmations.append(tok.operation_id)
                 st.consumed_confirmations = st.consumed_confirmations[-MAX_CANCELLED_OPS:]

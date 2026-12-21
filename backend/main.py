@@ -824,16 +824,18 @@ def _assistant_shop_id() -> str:
 def _authorize_assistant_commit(
     http_req: Request,
     approval: Optional[Dict[str, Any]],
-    expected_amount: Optional[float] = None,
-    expected_customer: Optional[str] = None,
+    kind: str,
+    transaction: Dict[str, Any],
 ) -> Optional[str]:
     """
     Atomic one-use authorization gate called directly before committing an assistant-originated
     financial write. Returns a deterministic SQLite idempotency key `asst:<op_id>`, or None
     for ordinary manual saves where `approval` is omitted.
     """
-    if not approval:
+    if approval is None:
         return None
+    if not isinstance(approval, dict):
+        raise HTTPException(status_code=409, detail="STALE_DRAFT")
     role = _current_role(http_req)
     shop_id = _assistant_shop_id()
     session_id = str(approval.get("session_id") or "").strip()
@@ -847,7 +849,8 @@ def _authorize_assistant_commit(
         raise HTTPException(status_code=409, detail="STALE_DRAFT: missing operation_id.")
     draft_id = str(approval["draft_id"]) if approval.get("draft_id") else None
     draft_rev = int(approval["draft_revision"]) if approval.get("draft_revision") is not None else None
-    exp_paise = int(round(float(expected_amount) * 100)) if expected_amount is not None else None
+    if input_source != "manual":
+        raise HTTPException(status_code=409, detail="STALE_DRAFT: review required.")
     tok, err = DEFAULT_COMMAND_SERVICE.context.validate_confirmation(
         session_id=session_id,
         role=role,
@@ -855,8 +858,7 @@ def _authorize_assistant_commit(
         operation_id=op_id,
         expected_draft_revision=draft_rev,
         expected_draft_id=draft_id,
-        expected_amount_paise=exp_paise,
-        expected_customer=expected_customer,
+        expected_transaction={"kind": kind, "body": {k: v for k, v in transaction.items() if k != "assistant_approval"}},
         shop_id=shop_id,
         consume=True,
     )
@@ -872,8 +874,7 @@ async def khata_commit(http_req: Request, request: KhataCommitRequest):
     asst_idem = _authorize_assistant_commit(
         http_req,
         request.assistant_approval,
-        expected_amount=request.amount,
-        expected_customer=request.customer,
+        "khata", request.model_dump(exclude_unset=True),
     )
     try:
         return {
@@ -1212,6 +1213,16 @@ async def sync_assistant_draft(http_req: Request, payload: Dict[str, Any] = Body
         session_id, role, kind, dict(payload.get("data") or {}),
         draft_id=draft_id, client_seq=client_seq, shop_id=shop_id,
     )
+    review = payload.get("review")
+    if review is not None:
+        if not isinstance(review, dict) or not isinstance(review.get("body"), dict):
+            raise HTTPException(status_code=400, detail="Invalid review.")
+        if review.get("kind") not in (("khata", "payment") if kind == "khata" else ("billing",)):
+            raise HTTPException(status_code=409, detail="STALE_DRAFT")
+        if not accepted or not DEFAULT_COMMAND_SERVICE.context.review_draft(
+            session_id, role, shop_id, str(payload.get("operation_id") or ""), draft, review
+        ):
+            raise HTTPException(status_code=409, detail="STALE_DRAFT")
     return {
         "success": True,
         "accepted": accepted,
@@ -1569,8 +1580,7 @@ async def daybook_add(http_req: Request, payload: Dict[str, Any] = Body(...)):
     asst_idem = _authorize_assistant_commit(
         http_req,
         payload.get("assistant_approval"),
-        expected_amount=float(payload.get("amount", 0.0)),
-        expected_customer=str(payload.get("party_name") or "") or None,
+        "payment", payload,
     )
     try:
         return {
@@ -1666,7 +1676,7 @@ async def bills_commit(http_req: Request, payload: Dict[str, Any] = Body(...)):
     asst_idem = _authorize_assistant_commit(
         http_req,
         payload.get("assistant_approval"),
-        expected_customer=str(payload.get("customer_name") or "") or None,
+        "billing", payload,
     )
     try:
         bill = shop_ops.commit_bill(

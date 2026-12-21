@@ -75,6 +75,17 @@ def isolated_app(tmp_path, monkeypatch):
         yield c, backend_main, tmp_path
 
 
+def review(client, session, token, kind, body, headers=None):
+    result = client.post("/api/assistant/draft", headers=headers, json={
+        "session_id": session, "operation_id": token["operation_id"],
+        "kind": kind, "draft_id": "form-1", "data": body,
+        "review": {"kind": kind, "body": body},
+    })
+    assert result.status_code == 200, result.text
+    return {"session_id": session, "operation_id": token["operation_id"],
+            "draft_id": "form-1", "draft_revision": result.json()["revision"], "input_source": "manual"}
+
+
 def test_atomic_khata_approval_blocks_edit_duplicate_cross_session_role_and_voice(isolated_app):
     client, backend_main, _ = isolated_app
     op_store = backend_main.shop_ops.op_store
@@ -96,10 +107,11 @@ def test_atomic_khata_approval_blocks_edit_duplicate_cross_session_role_and_voic
 
     base_body = {"customer": "Ramesh", "item": "Udhaar", "quantity": 1, "unit": "unit", "action": "udhaar_debit", "confirmed": True}
 
-    # 1. Editing Rs 500 -> Rs 5,000 REJECTED at commit boundary (0 rows written!)
+    first = review(client, win_a, tok, "khata", {**base_body, "amount": 500}, h_a)
+    edited = review(client, win_a, tok, "khata", {**base_body, "amount": 5000}, h_a)
+    assert edited["draft_revision"] > first["draft_revision"]
     r_edit = client.post("/api/khata/commit", json={
-        **base_body, "amount": 5000,
-        "assistant_approval": {"session_id": win_a, "operation_id": tok["operation_id"], "draft_revision": tok["draft_revision"], "input_source": "typed"},
+        **base_body, "amount": 5000, "assistant_approval": first,
     }, headers=h_a)
     assert r_edit.status_code == 409
     assert op_store.conn.execute("SELECT COUNT(*) FROM khata_entries").fetchone()[0] == before_cnt
@@ -107,11 +119,12 @@ def test_atomic_khata_approval_blocks_edit_duplicate_cross_session_role_and_voic
     # Re-issue fresh approval via real command path
     rt2 = client.post("/api/intent/route", json={"text": "Ramesh ji ke 500 udhaar likh do", "session_id": win_a, "lang": "en"}, headers=h_a)
     tok2 = rt2.json()["confirmation_token"]
+    valid_appr = review(client, win_a, tok2, "khata", {**base_body, "amount": 500}, h_a)
 
     # 2. Voice input_source REJECTED (0 rows)
     r_voice = client.post("/api/khata/commit", json={
         **base_body, "amount": 500,
-        "assistant_approval": {"session_id": win_a, "operation_id": tok2["operation_id"], "draft_revision": tok2["draft_revision"], "input_source": "microphone"},
+        "assistant_approval": {**valid_appr, "input_source": "microphone"},
     }, headers=h_a)
     assert r_voice.status_code == 403
     assert op_store.conn.execute("SELECT COUNT(*) FROM khata_entries").fetchone()[0] == before_cnt
@@ -119,13 +132,13 @@ def test_atomic_khata_approval_blocks_edit_duplicate_cross_session_role_and_voic
     # 3. Cross-window session B using window A's token REJECTED (0 rows)
     r_cross = client.post("/api/khata/commit", json={
         **base_body, "amount": 500,
-        "assistant_approval": {"session_id": win_b, "operation_id": tok2["operation_id"], "draft_revision": tok2["draft_revision"], "input_source": "typed"},
+        "assistant_approval": {**valid_appr, "session_id": win_b},
     }, headers=h_b)
     assert r_cross.status_code == 409
     assert op_store.conn.execute("SELECT COUNT(*) FROM khata_entries").fetchone()[0] == before_cnt
 
     # 4. Valid owner-less staff approval commits EXACTLY 1 row; duplicate replay REJECTED!
-    valid_appr = {"session_id": win_a, "operation_id": tok2["operation_id"], "draft_revision": tok2["draft_revision"], "input_source": "typed"}
+
     r_ok = client.post("/api/khata/commit", json={**base_body, "amount": 500, "assistant_approval": valid_appr}, headers=h_a)
     assert r_ok.status_code == 200
     assert op_store.conn.execute("SELECT COUNT(*) FROM khata_entries").fetchone()[0] == before_cnt + 1
@@ -137,10 +150,11 @@ def test_atomic_khata_approval_blocks_edit_duplicate_cross_session_role_and_voic
     # 5. Role switch invalidates approval
     rt3 = client.post("/api/intent/route", json={"text": "Ramesh ji ke 250 udhaar likh do", "session_id": win_a, "lang": "en"}, headers=h_a)
     tok3 = rt3.json()["confirmation_token"]
+    owner_change = review(client, win_a, tok3, "khata", {**base_body, "amount": 250}, h_a)
     s_own = client.post("/api/auth/role", json={"role": "owner", "pin": "5555"}).json()["session_id"]
     r_role = client.post("/api/khata/commit", json={
         **base_body, "amount": 250,
-        "assistant_approval": {"session_id": win_a, "operation_id": tok3["operation_id"], "draft_revision": tok3["draft_revision"], "input_source": "typed"},
+        "assistant_approval": owner_change,
     }, headers={"X-Dukaan-Session": s_own})
     assert r_role.status_code == 403
     assert op_store.conn.execute("SELECT COUNT(*) FROM khata_entries").fetchone()[0] == before_cnt + 1
@@ -161,7 +175,13 @@ def test_atomic_bill_commit_and_spoofed_shop_ignored(isolated_app):
     assert rt.status_code == 200
     tok = rt.json()["confirmation_token"]
 
-    appr = {"session_id": "wb1", "operation_id": tok["operation_id"], "draft_revision": tok["draft_revision"], "input_source": "typed"}
+    bill = {"customer_name": "Walk-in", "items": [{"product_id": prod["id"], "product_name": "Soap", "quantity": 2, "unit_price": 40}],
+            "payment_mode": "cash", "confirmed": True}
+    appr = review(client, "wb1", tok, "billing", bill)
+    for changes in ({"payment_mode": "upi"}, {"items": [{**bill["items"][0], "quantity": 5}]}):
+        rejected = client.post("/api/bills/commit", json={**bill, **changes, "assistant_approval": appr})
+        assert rejected.status_code == 409
+    assert backend_main.shop_ops.op_store.conn.execute("SELECT COUNT(*) FROM bills").fetchone()[0] == bills_before
     r1 = client.post("/api/bills/commit", json={
         "customer_name": "Walk-in", "items": [{"product_id": prod["id"], "product_name": "Soap", "quantity": 2, "unit_price": 40}],
         "payment_mode": "cash", "confirmed": True, "assistant_approval": appr,

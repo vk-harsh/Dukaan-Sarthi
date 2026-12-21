@@ -158,10 +158,7 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
       dispatchSarthiEvent('sarthi:bill-prefill', payload ?? {});
     },
-    execute: (el) => {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      dispatchSarthiEvent('sarthi:bill-submit', {});
-    },
+    execute: () => {}, // Only the bound form's manual review can submit.
   },
   'billing.clear': {
     id: 'billing.clear',
@@ -180,7 +177,7 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
     prefill: (el) => {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     },
-    execute: () => dispatchSarthiEvent('sarthi:bill-submit', {}),
+    execute: () => {}, // See useFinancialReview.
   },
   'btn.export_pdf': {
     id: 'btn.export_pdf',
@@ -246,11 +243,7 @@ export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
       dispatchSarthiEvent('sarthi:khata-prefill', payload ?? {});
     },
-    execute: (el) => {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-      // Commit using the live form state (preserves any voice/keyboard edits made before Confirm)
-      dispatchSarthiEvent('sarthi:khata-submit', {});
-    },
+    execute: () => {}, // See useFinancialReview.
   },
   'mode.guide': {
     id: 'mode.guide',

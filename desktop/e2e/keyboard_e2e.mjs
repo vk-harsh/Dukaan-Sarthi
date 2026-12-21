@@ -231,6 +231,8 @@ async function run() {
     if (premSaved) {
       throw new Error('Approve mode saved Khata before confirmation!');
     }
+    await page.locator('[data-testid="sarthi-confirm-btn"]:enabled').waitFor({timeout: 5000});
+    await page.getByTestId('sarthi-confirm-btn').focus();
     await page.keyboard.press('Enter');
     await page.waitForSelector('text=/Khata likh diya/i', { timeout: 6000 });
     results.push({ step: 'handsfree_approve_prefill_and_confirm', passed: true });

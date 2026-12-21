@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillSaved, CatalogItem } from '../api/contract';
-import { getWindowSessionId, useApi, useBilling } from '../hooks/useApi';
+import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
+import { useApi, useBilling } from '../hooks/useApi';
 import type { UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
 import { addLoose, addProduct, CartLine, lineProblem, linesFromDraft, LooseLine, num, toMoneyLine } from '../screens/bill/lines';
@@ -59,32 +60,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const modesRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const billKey = useRef<string>(draft?.key ?? newBillKey());
-  const billDraftSeq = useRef(0);
-  const billMounted = useRef(false);
+  const [prefillReady, setPrefillReady] = useState(true);
   useEffect(() => {
     try {
       if (lines.length || payment.customer || payment.given) {
         localStorage.setItem(DRAFT, JSON.stringify({ lines, payment, key: billKey.current }));
       } else localStorage.removeItem(DRAFT);
     } catch { /* A full disk must not prevent billing. */ }
-    if (!billMounted.current) {
-      billMounted.current = true;
-      return;
-    }
-    if (lines.length === 0 && !payment.customer) return;
-    const seq = ++billDraftSeq.current;
-    void request('post', '/api/assistant/draft', {
-      session_id: getWindowSessionId(),
-      kind: 'billing',
-      draft_id: billKey.current,
-      client_seq: seq,
-      data: {
-        customer: payment.customer,
-        payment_mode: payment.mode,
-        items: lines.map((l) => ({ name: l.product_name, qty: num(l.quantity), price: num(l.rate) })),
-      },
-    }).catch(() => {});
-  }, [lines, payment, request]);
+  }, [lines, payment]);
   const savingNow = useRef(false);
 
   const totals = billTotals(lines.map(toMoneyLine), gstInclusive);
@@ -115,7 +98,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
 
   /** Why the bill cannot be saved yet, or null. Puts the cursor in the name box when that is what is missing. */
-  const findProblem = (): string | null => {
+  const findProblem = (focusMissing = false): string | null => {
     if (lines.length === 0) return pick(uiLang, 'Pehle bill mein maal jodein.', 'पहले बिल में माल जोड़ें।', 'Add an item to the bill first.');
     for (const line of lines) {
       const problem = lineProblem(line, lines, gstInclusive, uiLang);
@@ -130,7 +113,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       );
     }
     if (money.due > 0 && !payment.customer.trim()) {
-      nameRef.current?.focus();
+      if (focusMissing) nameRef.current?.focus();
       return pick(uiLang, 'Udhaar ke liye grahak ka naam likhein.', 'उधार के लिए ग्राहक का नाम लिखें।', 'Enter a customer name for credit.');
     }
     return null;
@@ -173,9 +156,34 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     ];
   };
 
-  const save = async () => {
+  const items = lines.map((l) => ({
+    product_id: l.product_id,
+    product_name: l.product_name,
+    quantity: num(l.quantity),
+    unit_price: num(l.rate),
+    mrp: l.mrp,
+    gst_rate: l.gst_rate,
+    discount_pct: num(l.discount),
+    attributes: l.attributes,
+  }));
+  const transaction = {
+    customer_name: payment.customer.trim() || 'Walk-in',
+    items,
+    payment_mode: payment.mode,
+    amount_paid: money.due > 0 || payment.mode === 'udhaar' ? money.paid / 100 : undefined,
+    gst_inclusive: gstInclusive,
+    confirmed: true,
+    active_table: activeTable,
+    idempotency_key: billKey.current,
+  };
+  useFinancialForm(!prefillReady || !items.length ? null : {
+    kind: 'billing', body: transaction, save,
+    summary: { problem: findProblem(), customer: transaction.customer_name, amount: totals.total / 100,
+      payment_mode: payment.mode, items, paid: transaction.amount_paid },
+  });
+  async function save(approval?: Approval) {
     if (savingNow.current) return;
-    const problem = findProblem();
+    const problem = findProblem(true);
     if (problem) {
       say('error', problem);
       return;
@@ -183,45 +191,22 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     savingNow.current = true;
     setSaving(true);
     try {
-      const items = lines.map((l) => ({
-        product_id: l.product_id,
-        product_name: l.product_name,
-        quantity: num(l.quantity),
-        unit_price: num(l.rate),
-        mrp: l.mrp,
-        gst_rate: l.gst_rate,
-        discount_pct: num(l.discount),
-        attributes: l.attributes,
-      }));
-      const bill = await commitBill({
-        customer_name: payment.customer.trim() || 'Walk-in',
-        items,
-        payment_mode: payment.mode,
-        amount_paid: money.due > 0 || payment.mode === 'udhaar' ? money.paid / 100 : undefined,
-        gst_inclusive: gstInclusive,
-        confirmed: true,
-        active_table: activeTable,
-        idempotency_key: billKey.current,
-      });
+      const bill = await commitBill({ ...transaction, ...(approval ? { assistant_approval: approval } : {}) });
       try { localStorage.removeItem(DRAFT); } catch { /* Storage unavailable. */ }
       billKey.current = newBillKey();
       clear();
       setMessages(describeSaved(bill));
       setLastInvoice(bill.invoice_no);
-      window.dispatchEvent(new CustomEvent('sarthi:save-result', {
-        detail: { ok: true, kind: 'billing', reference: bill.invoice_no, total: bill.total },
-      }));
       void refresh();
+      return bill.invoice_no;
     } catch (e) {
-      window.dispatchEvent(new CustomEvent('sarthi:save-result', {
-        detail: { ok: false, kind: 'billing', error: (e as Error).message },
-      }));
       say('error', (e as Error).message);
+      if (approval) throw e;
     } finally {
       savingNow.current = false;
       setSaving(false);
     }
-  };
+  }
 
   const openPrint = async (invoiceNo: string) => {
     try {
@@ -232,12 +217,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
 
   const prefill = async (phrase: string) => {
+    setPrefillReady(false);
     try {
       const { draft, missing_prices } = await buildDraft(phrase, activeTable);
       if (draft.items.length === 0) {
         say('warning', pick(uiLang, 'Is baat mein koi maal samajh nahi aaya.', 'इस बात में कोई माल समझ नहीं आया।', 'Could not recognize any item from that command.'));
         return;
       }
+      setPrefillReady(true);
       changeLines(() => linesFromDraft(draft.items, catalog ?? []));
       setPayment({
         customer: /^walk-?in/i.test(draft.customer_name) ? '' : draft.customer_name,
@@ -291,12 +278,12 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     };
     window.addEventListener('sarthi:bill-prefill', onPrefill);
     window.addEventListener('sarthi:bill-clear', onClear);
-    window.addEventListener('sarthi:bill-submit', onSubmit);
+
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('sarthi:bill-prefill', onPrefill);
       window.removeEventListener('sarthi:bill-clear', onClear);
-      window.removeEventListener('sarthi:bill-submit', onSubmit);
+
       window.removeEventListener('keydown', onKey);
     };
   }, []);

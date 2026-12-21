@@ -54,6 +54,7 @@ interface AsistentPanelProps {
   onMinimize?: () => void;
   onExpand?: () => void;
   awaitingReview?: boolean;
+  reviewDock?: boolean;
   status?: 'idle' | 'working' | 'partial' | 'unavailable';
   lastSource?: 'local' | 'gemini';
   onStop?: () => void;
@@ -167,6 +168,7 @@ export function AsistentPanel({
   onMinimize,
   onExpand,
   awaitingReview = false,
+  reviewDock = false,
   status = 'idle',
   lastSource = 'local',
   onStop,
@@ -525,6 +527,7 @@ export function AsistentPanel({
       <div
         data-testid="assistant-compact-capsule"
         aria-label={t('Sarthi compact view', 'सारथी संक्षिप्त दृश्य', 'Sarthi compact view')}
+        style={reviewDock ? { top: 12, bottom: 'auto', maxWidth: 332 } : undefined}
         className="fixed bottom-4 right-4 z-40 flex max-w-[min(360px,calc(100vw-24px))] items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 shadow-lg transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900"
       >
         <FiMic
@@ -573,6 +576,7 @@ export function AsistentPanel({
   return (
     <aside
       data-testid="assistant-panel"
+      style={reviewDock ? { width: 360, bottom: 'calc(38vh + 16px)', overflowY: 'auto' } : undefined}
       aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
       className={`fixed inset-y-0 right-0 z-40 w-[380px] max-w-[calc(100vw-24px)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
         open ? 'flex' : 'hidden'

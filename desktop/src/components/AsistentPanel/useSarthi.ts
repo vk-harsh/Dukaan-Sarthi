@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ClarificationOption, type PurchaseListDraft, useAsistent } from '../../hooks/useApi';
+import { useFinancialReview } from '../../hooks/useFinancialReview';
 import type { UILanguage } from '../../i18n/strings';
 import {
   SARTHI_ACTION_REGISTRY,
@@ -90,6 +91,11 @@ export function useSarthi({
   const opSeq = useRef(0);
   const cancelSeq = useRef(0);
   const confirmingRef = useRef(false);
+  const reviewing = cursor.phase === 'waiting_approval' && cursor.step?.risk === 'write_confirm' &&
+    ['form.khata_add', 'billing.pos', 'billing.save'].includes(cursor.targetId ?? '');
+  const review = useFinancialReview(reviewing ? cursor.targetId : null, reviewing ? plan.current.operationId : undefined);
+  const roleRef = useRef(role);
+  roleRef.current = role;
   const phase = useRef<VirtualCursorState['phase']>('idle');
   phase.current = cursor.phase;
   const timer = useRef<number>();
@@ -243,7 +249,7 @@ export function useSarthi({
     continueAfter(steps, index, 120);
   };
 
-  const confirm = () => {
+  const confirm = async () => {
     // Double-click / duplicate-callback guard: one confirmation executes at most once.
     if (confirmingRef.current) return;
     const { steps, index, roleAtBind, operationId, spokenConfirmAllowed } = plan.current;
@@ -274,37 +280,28 @@ export function useSarthi({
       return;
     }
 
-    // Correlated save verification: never report "Saved" until the actual DB commit emits sarthi:save-result!
-    let settled = false;
-    const finishTimer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener('sarthi:save-result', onSaveResult);
+    if (!review.submit || !operationId || !reviewing) {
       confirmingRef.current = false;
-      if (myCancel === cancelSeq.current) {
-        reply(t('Save ki sthiti spasht nahi hui. Dobara koshish se pehle haal ke record check karein.', 'सेव की स्थिति स्पष्ट नहीं हुई। दोबारा कोशिश से पहले हाल के रिकॉर्ड जाँचें।', 'Save outcome is uncertain. Please check recent records before retrying.'));
-      }
-    }, 6000);
-
-    const onSaveResult = (ev: Event) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(finishTimer);
-      window.removeEventListener('sarthi:save-result', onSaveResult);
+      return;
+    }
+    // A private promise for this exact revision. Other saves cannot settle it.
+    const submit = review.submit;
+    const uncertain = t('Dobara save karne se pehle record dekhein.', 'दोबारा सेव करने से पहले रिकॉर्ड देखें।', 'Check recent records before retrying.');
+    const active = () => myCancel === cancelSeq.current && role === roleRef.current;
+    let deadline: number | undefined;
+    try {
+      const result = submit();
+      resetCursor();
+      const ref = await Promise.race([result, new Promise<undefined>(resolve => {
+        deadline = window.setTimeout(() => resolve(undefined), 15000);
+      })]);
+      if (active()) reply(ref ? t(`Save ho gaya (${ref})`, `सेव हो गया (${ref})`, `Saved (${ref})`) : uncertain);
+    } catch {
+      if (active()) reply(uncertain);
+    } finally {
+      window.clearTimeout(deadline);
       confirmingRef.current = false;
-      const d = (ev as CustomEvent<{ ok?: boolean; reference?: string; error?: string }>).detail || {};
-      if (d.ok) {
-        const refTag = d.reference ? ` (${d.reference})` : '';
-        reply(t(`Save ho gaya${refTag}: ${step.hinglish_label}`, `सेव हो गया${refTag}: ${step.hinglish_label}`, `Saved${refTag}: ${stepText(step)}`));
-      } else {
-        const errTxt = d.error ? `: ${d.error}` : '';
-        reply(t(`Save nahi hua${errTxt}. Draft safe hai.`, `सेव नहीं हुआ${errTxt}। ड्राफ़्ट सुरक्षित है।`, `Could not save${errTxt}. Draft kept intact.`));
-      }
-    };
-
-    window.addEventListener('sarthi:save-result', onSaveResult);
-    SARTHI_ACTION_REGISTRY[step.target_id as SarthiDomId]?.execute(el, step.payload);
-    continueAfter(steps, index, 100, { operationId, spokenConfirmAllowed });
+    }
   };
 
   const continueAfter = (
@@ -324,7 +321,9 @@ export function useSarthi({
     setClarifications([]);
     void api.cancelAssistant({ clear_memory: false }).catch(() => {});
     resetCursor();
-    reply(t('Cancel kar diya. Kuch save nahi hua.', 'कैंसल कर दिया। कुछ सेव नहीं हुआ।', 'Cancelled. Nothing was saved.'));
+    reply(confirmingRef.current
+      ? t('Pehle record dekhein.', 'पहले रिकॉर्ड देखें।', 'Check recent records for the save result.')
+      : t('Rok diya.', 'रोक दिया।', 'Stopped.'));
   };
 
   const kill = () => {
@@ -667,7 +666,8 @@ export function useSarthi({
     updateDraftQty,
     removeDraftItem,
     discardDraft,
-    cursor,
+    cursor: reviewing ? { ...cursor, financialReview: true, reviewSummary: review.summary,
+      reviewReady: Boolean(review.submit), reviewFailed: review.failed } : cursor,
     realignCursor,
     onCursorArrived,
     confirm,

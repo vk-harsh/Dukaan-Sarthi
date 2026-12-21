@@ -266,8 +266,10 @@ try {
   await page.waitForSelector('text=Bill bhar diya hai');
   const count = (await bills()).length;
   await send('sarthi:bill-submit');
+  check('unbound event cannot save a bill', (await bills()).length === count);
+  await keys.press('F9');
   await page.waitForSelector('text=/Bill DS-.*save ho gaya/');
-  check('assistant can save the bill', (await bills()).length === count + 1);
+  check('manual save of assistant draft', (await bills()).length === count + 1);
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await typeAndEnter('butter');

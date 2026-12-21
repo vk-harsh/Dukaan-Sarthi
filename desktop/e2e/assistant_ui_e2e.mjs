@@ -94,6 +94,13 @@ await page.addInitScript(() => {
   };
 });
 
+for (const name of ['Dettol', 'Demo Soap', 'Demo Tea', 'Demo Rice']) {
+  const seed = await page.request.post(url.searchParams.get('api_base') + '/api/products', {
+    headers: { 'X-Dukaan-Token': url.searchParams.get('launch_token') },
+    data: { product_name: name, unit_price: 50, opening_stock: name === 'Dettol' ? 12 : 0 },
+  });
+  if (!seed.ok()) throw Error('Failed to seed low stock');
+}
 await page.goto(url.href, { waitUntil: 'networkidle' });
 await at(page, 'section.dashboard_kpis').waitFor();
 await setLang(page, 'en');
@@ -147,7 +154,43 @@ await page.locator('[data-testid="sarthi-review-box"]').waitFor({ timeout: 6000 
 const revTxt = await page.locator('[data-testid="sarthi-review-box"]').innerText();
 check('Review box displays customer & Rs 500', /sharma/i.test(revTxt) && /500/.test(revTxt), revTxt);
 await page.screenshot({ path: `${dir}/n5c_manual_review.png`, fullPage: false });
-await page.locator('[data-testid="sarthi-cancel-btn"]').click();
+const approve = page.getByTestId('sarthi-confirm-btn');
+await page.locator('[data-testid="sarthi-confirm-btn"]:enabled').waitFor();
+for (const width of [1366, 1024]) {
+  await page.setViewportSize({ width, height: 768 });
+  const fits = await page.evaluate(() => {
+    const rect = sel => document.querySelector(sel).getBoundingClientRect();
+    const form = rect('[data-sarthi-id="form.khata_add"]');
+    const dock = rect('[data-testid="assistant-panel"]');
+    const pill = rect('[data-testid="sarthi-cursor-pill"]');
+    const btn = rect('[data-testid="sarthi-confirm-btn"]');
+    return { form, dock, pill, ok: form.width > 320 && form.right <= dock.left && dock.bottom <= pill.top &&
+      btn.bottom <= innerHeight && btn.top >= 0 && document.documentElement.scrollWidth <= innerWidth };
+  });
+  check('Review and form unobscured at ' + width, fits.ok, fits);
+}
+await page.screenshot({ path: dir + '/review1024.png' });
+const reviewUpdated = page.waitForResponse(r => r.url().endsWith('/api/assistant/draft') && r.request().postDataJSON()?.review?.body?.amount === 5000);
+await page.getByTestId('khata-amount-input').fill('5000');
+const reviewed = await (await reviewUpdated).json();
+await page.getByTestId('sarthi-review-box').getByText(/5,000/).waitFor();
+const commit = page.waitForResponse(r => r.url().endsWith('/api/khata/commit'));
+await approve.click();
+const saved = await commit;
+const data = saved.request().postDataJSON();
+const approval = data.assistant_approval;
+check('Manual approval commits only the displayed revision', saved.ok() && data.amount === 5000 &&
+  approval?.draft_revision === reviewed.revision && approval.draft_id === reviewed.draft_id && approval.operation_id, saved.status());
+await page.getByText(/Saved \(KH-/).waitFor();
+await page.setViewportSize({ width: 1366, height: 768 });
+await ask(page, '2 Dettol bill mein daalo');
+await page.locator('[data-testid="sarthi-confirm-btn"]:enabled').waitFor();
+const billCommit = page.waitForResponse(r => r.url().endsWith('/api/bills/commit'));
+await approve.click();
+const invoice = await billCommit;
+const bill = invoice.request().postDataJSON();
+check('Assistant bill carries a separate approval', invoice.ok() && bill.items[0].quantity === 2 &&
+  bill.assistant_approval?.operation_id && bill.assistant_approval.operation_id !== approval.operation_id, invoice.status());
 
 // 6. Dark conversation + Hindi clarification + 1024x768 & 1600x900 overflow check
 await setDark(page, true);
