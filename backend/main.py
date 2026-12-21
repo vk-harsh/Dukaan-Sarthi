@@ -444,6 +444,7 @@ class KhataCommitRequest(BaseModel):
     confirmed: bool = False
     idempotency_key: Optional[str] = None
     confirmation_id: Optional[str] = None
+    assistant_approval: Optional[Dict[str, Any]] = None
 
 
 class BackupRequest(BaseModel):
@@ -815,8 +816,65 @@ async def khata_parse(request: KhataParseRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _assistant_shop_id() -> str:
+    """Strictly server-derived shop identity — never trust client-supplied shop_id."""
+    return str(RUNTIME_DIR.name or "default").strip()[:64] or "default"
+
+
+def _authorize_assistant_commit(
+    http_req: Request,
+    approval: Optional[Dict[str, Any]],
+    expected_amount: Optional[float] = None,
+    expected_customer: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Atomic one-use authorization gate called directly before committing an assistant-originated
+    financial write. Returns a deterministic SQLite idempotency key `asst:<op_id>`, or None
+    for ordinary manual saves where `approval` is omitted.
+    """
+    if not approval:
+        return None
+    role = _current_role(http_req)
+    shop_id = _assistant_shop_id()
+    session_id = str(approval.get("session_id") or "").strip()
+    if not session_id:
+        raise HTTPException(status_code=403, detail="Missing scoped session_id for assistant approval.")
+    input_source = str(approval.get("input_source") or "typed")
+    if input_source in ("microphone", "wake_word"):
+        raise HTTPException(status_code=403, detail="SPOKEN_CONFIRM_FORBIDDEN: explicit manual review click required.")
+    op_id = str(approval.get("operation_id") or "").strip()
+    if not op_id:
+        raise HTTPException(status_code=409, detail="STALE_DRAFT: missing operation_id.")
+    draft_id = str(approval["draft_id"]) if approval.get("draft_id") else None
+    draft_rev = int(approval["draft_revision"]) if approval.get("draft_revision") is not None else None
+    exp_paise = int(round(float(expected_amount) * 100)) if expected_amount is not None else None
+    tok, err = DEFAULT_COMMAND_SERVICE.context.validate_confirmation(
+        session_id=session_id,
+        role=role,
+        input_source=input_source,
+        operation_id=op_id,
+        expected_draft_revision=draft_rev,
+        expected_draft_id=draft_id,
+        expected_amount_paise=exp_paise,
+        expected_customer=expected_customer,
+        shop_id=shop_id,
+        consume=True,
+    )
+    if err is not None or tok is None:
+        code = err.value if err else "STALE_DRAFT"
+        status = 403 if code in ("PERMISSION_REQUIRED", "SPOKEN_CONFIRM_FORBIDDEN") else 409
+        raise HTTPException(status_code=status, detail=f"{code}: assistant approval rejected.")
+    return f"asst:{tok.operation_id}"
+
+
 @app.post("/api/khata/commit", response_model=Dict[str, Any])
-async def khata_commit(request: KhataCommitRequest):
+async def khata_commit(http_req: Request, request: KhataCommitRequest):
+    asst_idem = _authorize_assistant_commit(
+        http_req,
+        request.assistant_approval,
+        expected_amount=request.amount,
+        expected_customer=request.customer,
+    )
     try:
         return {
             "success": True,
@@ -828,7 +886,7 @@ async def khata_commit(request: KhataCommitRequest):
                 action=request.action,
                 amount=request.amount,
                 confirmed=request.confirmed,
-                idempotency_key=request.idempotency_key,
+                idempotency_key=asst_idem or request.idempotency_key,
                 confirmation_id=request.confirmation_id,
             ),
         }
@@ -1130,7 +1188,7 @@ async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] 
     role = _current_role(http_req)
     session_id = str(payload.get("session_id") or "default")
     clear_memory = bool(payload.get("clear_memory", False))
-    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    shop_id = _assistant_shop_id()
     info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role, shop_id=shop_id, clear_memory=clear_memory)
     return {"success": True, **info}
 
@@ -1139,7 +1197,7 @@ async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] 
 async def sync_assistant_draft(http_req: Request, payload: Dict[str, Any] = Body(...)):
     role = _current_role(http_req)
     session_id = str(payload.get("session_id") or "default")
-    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    shop_id = _assistant_shop_id()
     kind = str(payload.get("kind") or "").strip().lower()
     if kind in ("clear", "clear_purchase_list"):
         DEFAULT_COMMAND_SERVICE.context.clear_draft(
@@ -1170,7 +1228,7 @@ async def confirm_assistant_operation(http_req: Request, payload: Dict[str, Any]
     """One-time trusted confirmation boundary: rejects double-click, stale revision, edited draft, role/shop switch, or voice source."""
     role = _current_role(http_req)
     session_id = str(payload.get("session_id") or "default")
-    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    shop_id = _assistant_shop_id()
     input_source = str(payload.get("input_source") or "typed")
     operation_id = str(payload["operation_id"]) if payload.get("operation_id") else None
     draft_id = str(payload["draft_id"]) if payload.get("draft_id") else None
@@ -1208,7 +1266,7 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
     input_source = str(payload.get("input_source") or "typed")
     lang = str(payload.get("lang") or "hinglish")
     session_id = str(payload.get("session_id") or "default")
-    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    shop_id = _assistant_shop_id()
     operation_id = str(payload["operation_id"]) if payload.get("operation_id") else None
     planner_mode = str(payload.get("planner_mode") or "legacy").strip().lower()
     prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
@@ -1507,7 +1565,13 @@ async def customers_delete(customer_id: int, http_req: Request, reason: str = "o
 
 
 @app.post("/api/daybook/entry")
-async def daybook_add(payload: Dict[str, Any] = Body(...)):
+async def daybook_add(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    asst_idem = _authorize_assistant_commit(
+        http_req,
+        payload.get("assistant_approval"),
+        expected_amount=float(payload.get("amount", 0.0)),
+        expected_customer=str(payload.get("party_name") or "") or None,
+    )
     try:
         return {
             "success": True,
@@ -1520,7 +1584,7 @@ async def daybook_add(payload: Dict[str, Any] = Body(...)):
                 note=payload.get("note", ""),
                 business_date=payload.get("business_date"),
                 confirmed=bool(payload.get("confirmed", False)),
-                idempotency_key=payload.get("idempotency_key"),
+                idempotency_key=asst_idem or payload.get("idempotency_key"),
             ),
         }
     except ValueError as e:
@@ -1598,7 +1662,12 @@ async def bills_draft(payload: Dict[str, Any] = Body(...)):
 
 
 @app.post("/api/bills/commit")
-async def bills_commit(payload: Dict[str, Any] = Body(...)):
+async def bills_commit(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    asst_idem = _authorize_assistant_commit(
+        http_req,
+        payload.get("assistant_approval"),
+        expected_customer=str(payload.get("customer_name") or "") or None,
+    )
     try:
         bill = shop_ops.commit_bill(
             customer_name=payload.get("customer_name", "Walk-in"),
@@ -1607,7 +1676,7 @@ async def bills_commit(payload: Dict[str, Any] = Body(...)):
             gst_inclusive=bool(payload.get("gst_inclusive", False)),
             confirmed=bool(payload.get("confirmed", False)),
             active_table=payload.get("active_table"),
-            idempotency_key=payload.get("idempotency_key"),
+            idempotency_key=asst_idem or payload.get("idempotency_key"),
             amount_paid=payload.get("amount_paid"),
         )
         live_analytics.sync(bill["invoice_no"], [i["product_id"] for i in bill["items"] if i.get("product_id")])

@@ -402,6 +402,8 @@ class AssistantContextStore:
         operation_id: Optional[str] = None,
         expected_draft_revision: Optional[int] = None,
         expected_draft_id: Optional[str] = None,
+        expected_amount_paise: Optional[int] = None,
+        expected_customer: Optional[str] = None,
         shop_id: str = "default",
         consume: bool = False,
         now: Optional[float] = None,
@@ -451,6 +453,14 @@ class AssistantContextStore:
             if expected_draft_id and tok_draft_id and tok_draft_id != expected_draft_id:
                 st.pending_confirmation = None
                 return None, ErrorCode.STALE_DRAFT
+            if expected_amount_paise is not None and tok.amount_paise is not None and int(expected_amount_paise) != int(tok.amount_paise):
+                st.pending_confirmation = None
+                return None, ErrorCode.STALE_DRAFT
+            if expected_customer is not None and tok.customer_key:
+                exp_ck = str(expected_customer).strip().lower()
+                if exp_ck != tok.customer_key:
+                    st.pending_confirmation = None
+                    return None, ErrorCode.STALE_DRAFT
             # Hard safety rule: spoken/wake_word inputs can NEVER confirm when spoken_confirm_allowed is False
             if input_source in ("microphone", "wake_word") and not tok.spoken_confirm_allowed:
                 return None, ErrorCode.SPOKEN_CONFIRM_FORBIDDEN

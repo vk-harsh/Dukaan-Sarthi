@@ -854,7 +854,7 @@ class AssistantCommandService:
 
         # 12. Existing deterministic router compatibility (wrapped cleanly in unified contract)
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
-        return self._wrap_legacy(req_id, op_id, src, lk, safe_role, session_id, ctx_ver, legacy)
+        return self._wrap_legacy(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, legacy)
 
     def _run_tool_cmd(
         self, req_id: str, op_id: str, src: InputSource, lk: LangCode, role: str,
@@ -896,7 +896,7 @@ class AssistantCommandService:
         )
 
     def _wrap_legacy(
-        self, req_id: str, op_id: str, src: InputSource, lk: LangCode, role: str, session_id: str, ctx_ver: int,
+        self, req_id: str, op_id: str, src: InputSource, lk: LangCode, role: str, session_id: str, shop_id: str, ctx_ver: int,
         legacy: Dict[str, Any],
     ) -> AssistantCommand:
         it = str(legacy.get("intent_type") or "UNKNOWN")
@@ -964,6 +964,7 @@ class AssistantCommandService:
                 amount_paise=int(round(float(legacy_out["amount_hint"]) * 100)) if legacy_out.get("amount_hint") is not None else None,
                 customer_key=legacy_out.get("customer_hint"),
                 spoken_confirm_allowed=False,
+                shop_id=shop_id,
             )
             tok_dict = tok.to_dict()
 
