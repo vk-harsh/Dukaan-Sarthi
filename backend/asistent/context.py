@@ -1,11 +1,16 @@
 """
-Night 5A Session-Scoped Short-Term Assistant Context.
-Stores ONLY minimal transient state needed for:
-  - Bound confirmations (TTL + draft revision + role + action digest)
+Night 5A/5B Session-Scoped Short-Term Assistant Context & Offline Memory.
+
+Isolated strictly by (session_id, shop_id, role) — zero shared global customer state.
+Stores ONLY minimal transient metadata needed for:
+  - Bound one-time confirmations (TTL + draft_id + draft_revision + role + shop + action digest)
   - Clarification candidate lists (stable IDs + ordinal resolution)
-  - Active draft metadata (billing/khata revision)
+  - Active drafts (billing / khata / editable unsaved purchase_list) with monotonic revisions
+    and out-of-order client_seq rejection
+  - Short conversation memory (bounded turn ring, capped result IDs, last time range/metric)
   - Operation-ID cancellation tracking (prevents stale callbacks from executing)
-Cleared automatically on cancel, expiry, role switch, or session reset.
+
+Cleared on Stop, Escape, chat clear, role change, shop switch, logout, or TTL expiry.
 Never stores raw audio, passwords, PINs, API keys, or unrestricted history.
 """
 
@@ -29,6 +34,9 @@ DEFAULT_CONFIRM_TTL_SEC = 60.0
 DEFAULT_CLARIFY_TTL_SEC = 60.0
 DEFAULT_SESSION_TTL_SEC = 1800.0
 MAX_SESSIONS = 64
+MAX_RECENT_TURNS = 8
+MAX_RESULT_REFS = 50
+MAX_CANCELLED_OPS = 50
 
 _ORDINAL_MAP = {
     "first": 1, "1st": 1, "one": 1, "1": 1, "pehla": 1, "pehle": 1, "pahla": 1, "पहला": 1, "पहले": 1, "एक": 1,
@@ -38,6 +46,11 @@ _ORDINAL_MAP = {
     "fifth": 5, "5th": 5, "five": 5, "5": 5, "panchwa": 5, "पांचवां": 5,
     "last": -1, "aakhri": -1, "akhiri": -1, "aakhiri": -1, "आखिरी": -1, "अंतिम": -1,
 }
+
+_MATERIAL_DRAFT_KEYS = (
+    "amount", "amount_paise", "customer", "customer_id", "customer_name",
+    "entry_type", "payment_mode", "direction", "items", "total_paise",
+)
 
 
 @dataclass
@@ -49,39 +62,69 @@ class PendingClarification:
     created_at: float
     expires_at: float
     role: str
+    shop_id: str = "default"
     original_text: str = ""
+    context_version: int = 0
 
 
 @dataclass
 class ActiveDraft:
-    kind: str  # "billing" | "khata"
+    kind: str  # "billing" | "khata" | "purchase_list"
+    draft_id: str = ""
     revision: int = 1
+    client_seq: int = 0
     data: Dict[str, Any] = field(default_factory=dict)
+    updated_at: float = 0.0
+
+
+@dataclass
+class ConversationMemory:
+    """Bounded offline working memory for contextual follow-ups ('those', 'top 3', 'why?')."""
+    last_result_kind: str = ""
+    last_product_ids: List[int] = field(default_factory=list)
+    last_result_order: List[str] = field(default_factory=list)
+    last_time_range: str = ""
+    last_measurement: str = ""
+    last_tool_name: str = ""
+    last_summary: str = ""
+    recent_turns: List[Dict[str, str]] = field(default_factory=list)
     updated_at: float = 0.0
 
 
 @dataclass
 class SessionState:
     session_id: str
+    shop_id: str = "default"
     role: str = "staff"
     version: int = 0
     last_touch: float = 0.0
     active_operation_id: Optional[str] = None
     cancelled_operations: List[str] = field(default_factory=list)
     completed_operations: List[str] = field(default_factory=list)
+    consumed_confirmations: List[str] = field(default_factory=list)
     pending_confirmation: Optional[BoundConfirmation] = None
     pending_clarification: Optional[PendingClarification] = None
     active_draft: Optional[ActiveDraft] = None
+    purchase_list_draft: Optional[ActiveDraft] = None
+    memory: ConversationMemory = field(default_factory=ConversationMemory)
 
 
 class AssistantContextStore:
-    """Thread-safe in-memory session context store."""
+    """Thread-safe in-memory session context store isolated by (session_id, shop_id, role)."""
 
     def __init__(self, confirm_ttl: float = DEFAULT_CONFIRM_TTL_SEC, clarify_ttl: float = DEFAULT_CLARIFY_TTL_SEC):
         self._lock = threading.Lock()
         self._sessions: Dict[str, SessionState] = {}
         self.confirm_ttl = confirm_ttl
         self.clarify_ttl = clarify_ttl
+
+    @staticmethod
+    def _clean_sid(session_id: str) -> str:
+        return (session_id or "default").strip()[:64] or "default"
+
+    @staticmethod
+    def _clean_shop(shop_id: str) -> str:
+        return (shop_id or "default").strip()[:64] or "default"
 
     def _evict_expired_locked(self, now: float) -> None:
         stale = [sid for sid, st in self._sessions.items() if (now - st.last_touch) > DEFAULT_SESSION_TTL_SEC]
@@ -92,65 +135,79 @@ class AssistantContextStore:
             for sid, _ in oldest[: len(self._sessions) - MAX_SESSIONS]:
                 self._sessions.pop(sid, None)
 
-    def _get_locked(self, session_id: str, role: str, now: float) -> SessionState:
+    def _reset_sensitive_locked(self, st: SessionState) -> None:
+        st.pending_confirmation = None
+        st.pending_clarification = None
+        st.memory = ConversationMemory()
+        st.version += 1
+
+    def _get_locked(self, session_id: str, role: str, now: float, shop_id: str = "default") -> SessionState:
         self._evict_expired_locked(now)
-        sid = (session_id or "default").strip()[:64] or "default"
+        sid = self._clean_sid(session_id)
+        shid = self._clean_shop(shop_id)
         st = self._sessions.get(sid)
         if st is None:
-            st = SessionState(session_id=sid, role=role, last_touch=now)
+            st = SessionState(session_id=sid, shop_id=shid, role=role, last_touch=now)
             self._sessions[sid] = st
-        elif st.role != role:
-            # Strict security invariant: role change ALWAYS clears pending confirmations & clarifications
+        elif st.role != role or st.shop_id != shid:
+            # Strict security invariant: role or shop switch ALWAYS clears pending confirmations,
+            # clarifications, and conversation memory so context never leaks across privilege or shop boundaries.
             st.role = role
-            st.pending_confirmation = None
-            st.pending_clarification = None
-            st.version += 1
+            if st.shop_id != shid:
+                st.active_draft = None
+                st.purchase_list_draft = None
+            st.shop_id = shid
+            self._reset_sensitive_locked(st)
         st.last_touch = now
         if st.pending_confirmation and now > st.pending_confirmation.expires_at:
             st.pending_confirmation = None
         if st.pending_clarification and now > st.pending_clarification.expires_at:
             st.pending_clarification = None
+        if st.memory.updated_at and (now - st.memory.updated_at) > DEFAULT_SESSION_TTL_SEC:
+            st.memory = ConversationMemory()
         return st
 
-    def snapshot_version(self, session_id: str, role: str) -> int:
+    def snapshot_version(self, session_id: str, role: str, shop_id: str = "default") -> int:
         with self._lock:
-            return self._get_locked(session_id, role, time.time()).version
+            return self._get_locked(session_id, role, time.time(), shop_id).version
 
-    def begin_operation(self, session_id: str, role: str, operation_id: Optional[str] = None) -> Tuple[str, int]:
+    def begin_operation(self, session_id: str, role: str, operation_id: Optional[str] = None, shop_id: str = "default") -> Tuple[str, int]:
         now = time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, now)
+            st = self._get_locked(session_id, role, now, shop_id)
             op_id = operation_id or new_id("op")
             st.active_operation_id = op_id
             st.version += 1
             return op_id, st.version
 
-    def mark_completed(self, session_id: str, role: str, operation_id: str) -> None:
+    def mark_completed(self, session_id: str, role: str, operation_id: str, shop_id: str = "default") -> None:
         now = time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, now)
+            st = self._get_locked(session_id, role, now, shop_id)
             if operation_id not in st.completed_operations:
                 st.completed_operations.append(operation_id)
-                st.completed_operations = st.completed_operations[-50:]
+                st.completed_operations = st.completed_operations[-MAX_CANCELLED_OPS:]
             if st.active_operation_id == operation_id:
                 st.active_operation_id = None
             if st.pending_confirmation and st.pending_confirmation.operation_id == operation_id:
                 st.pending_confirmation = None
             st.version += 1
 
-    def cancel_all(self, session_id: str, role: str) -> Dict[str, Any]:
+    def cancel_all(self, session_id: str, role: str, shop_id: str = "default", clear_memory: bool = False) -> Dict[str, Any]:
         now = time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, now)
+            st = self._get_locked(session_id, role, now, shop_id)
             cancelled_op = st.active_operation_id
             if cancelled_op and cancelled_op not in st.cancelled_operations:
                 st.cancelled_operations.append(cancelled_op)
-                st.cancelled_operations = st.cancelled_operations[-50:]
+                st.cancelled_operations = st.cancelled_operations[-MAX_CANCELLED_OPS:]
             had_confirm = st.pending_confirmation is not None
             had_clarify = st.pending_clarification is not None
             st.active_operation_id = None
             st.pending_confirmation = None
             st.pending_clarification = None
+            if clear_memory:
+                st.memory = ConversationMemory()
             st.version += 1
             return {
                 "cancelled_operation_id": cancelled_op,
@@ -160,39 +217,141 @@ class AssistantContextStore:
                 "context_version": st.version,
             }
 
-    def is_cancelled(self, session_id: str, role: str, operation_id: str) -> bool:
+    def clear_session(self, session_id: str, role: str, shop_id: str = "default") -> None:
         with self._lock:
-            st = self._get_locked(session_id, role, time.time())
+            sid = self._clean_sid(session_id)
+            self._sessions.pop(sid, None)
+
+    def is_cancelled(self, session_id: str, role: str, operation_id: str, shop_id: str = "default") -> bool:
+        with self._lock:
+            st = self._get_locked(session_id, role, time.time(), shop_id)
             return operation_id in st.cancelled_operations
 
-    # ── Draft state ────────────────────────────────────────────────────
-    def set_draft(self, session_id: str, role: str, kind: str, data: Dict[str, Any]) -> ActiveDraft:
+    # ── Conversation Memory (Bounded Offline) ──────────────────────────
+    def record_turn(
+        self,
+        session_id: str,
+        role: str,
+        user_label: str,
+        assistant_label: str,
+        shop_id: str = "default",
+        result_kind: Optional[str] = None,
+        product_ids: Optional[List[int]] = None,
+        result_order: Optional[List[str]] = None,
+        time_range: Optional[str] = None,
+        measurement: Optional[str] = None,
+        tool_name: Optional[str] = None,
+    ) -> None:
         now = time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, now)
-            rev = (st.active_draft.revision + 1) if st.active_draft else 1
-            draft = ActiveDraft(kind=kind, revision=rev, data=dict(data), updated_at=now)
-            st.active_draft = draft
-            # Changing a draft invalidates any stale confirmation bound to an older revision!
-            if st.pending_confirmation and st.pending_confirmation.draft_revision != rev:
-                st.pending_confirmation = None
-            st.version += 1
-            return draft
+            st = self._get_locked(session_id, role, now, shop_id)
+            mem = st.memory
+            mem.recent_turns.append({
+                "role": "user",
+                "text": str(user_label or "")[:160],
+                "reply": str(assistant_label or "")[:240],
+            })
+            mem.recent_turns = mem.recent_turns[-MAX_RECENT_TURNS:]
+            if result_kind is not None:
+                mem.last_result_kind = result_kind
+            if product_ids is not None:
+                mem.last_product_ids = [int(x) for x in product_ids[:MAX_RESULT_REFS]]
+            if result_order is not None:
+                mem.last_result_order = [str(x)[:64] for x in result_order[:MAX_RESULT_REFS]]
+            if time_range is not None:
+                mem.last_time_range = str(time_range)[:40]
+            if measurement is not None:
+                mem.last_measurement = str(measurement)[:40]
+            if tool_name is not None:
+                mem.last_tool_name = str(tool_name)[:64]
+            mem.last_summary = str(assistant_label or "")[:240]
+            mem.updated_at = now
 
-    def get_draft(self, session_id: str, role: str) -> Optional[ActiveDraft]:
+    def get_memory(self, session_id: str, role: str, shop_id: str = "default") -> ConversationMemory:
         with self._lock:
-            st = self._get_locked(session_id, role, time.time())
+            st = self._get_locked(session_id, role, time.time(), shop_id)
+            m = st.memory
+            return ConversationMemory(
+                last_result_kind=m.last_result_kind,
+                last_product_ids=list(m.last_product_ids),
+                last_result_order=list(m.last_result_order),
+                last_time_range=m.last_time_range,
+                last_measurement=m.last_measurement,
+                last_tool_name=m.last_tool_name,
+                last_summary=m.last_summary,
+                recent_turns=list(m.recent_turns),
+                updated_at=m.updated_at,
+            )
+
+    def clear_memory(self, session_id: str, role: str, shop_id: str = "default") -> None:
+        with self._lock:
+            st = self._get_locked(session_id, role, time.time(), shop_id)
+            st.memory = ConversationMemory()
+            st.version += 1
+
+    # ── Draft state (Billing / Khata / Unsaved Purchase List) ──────────
+    @staticmethod
+    def _is_material_change(prev: Dict[str, Any], nxt: Dict[str, Any]) -> bool:
+        for k in _MATERIAL_DRAFT_KEYS:
+            if prev.get(k) != nxt.get(k):
+                return True
+        return False
+
+    def set_draft(
+        self,
+        session_id: str,
+        role: str,
+        kind: str,
+        data: Dict[str, Any],
+        draft_id: Optional[str] = None,
+        client_seq: Optional[int] = None,
+        shop_id: str = "default",
+    ) -> Tuple[ActiveDraft, bool]:
+        """Returns (draft, accepted). Rejects out-of-order updates when client_seq < current client_seq."""
+        now = time.time()
+        with self._lock:
+            st = self._get_locked(session_id, role, now, shop_id)
+            slot = st.purchase_list_draft if kind == "purchase_list" else st.active_draft
+            if slot is not None and client_seq is not None and int(client_seq) < slot.client_seq:
+                # Out-of-order stale client update: ignore safely without touching revision or approval.
+                return slot, False
+
+            same_kind = slot is not None and slot.kind == kind
+            did = (draft_id or (slot.draft_id if same_kind and slot.draft_id else new_id("dft"))).strip()[:64]
+            rev = (slot.revision + 1) if slot else 1
+            seq = int(client_seq) if client_seq is not None else ((slot.client_seq + 1) if slot else 1)
+            material = (slot is None) or (not same_kind) or (slot.draft_id != did) or self._is_material_change(slot.data, data)
+
+            draft = ActiveDraft(kind=kind, draft_id=did, revision=rev, client_seq=seq, data=dict(data), updated_at=now)
+            if kind == "purchase_list":
+                st.purchase_list_draft = draft
+            else:
+                st.active_draft = draft
+                # Material edit on billing/khata ALWAYS invalidates any pending confirmation!
+                if material or (st.pending_confirmation and st.pending_confirmation.draft_revision != rev):
+                    st.pending_confirmation = None
+            st.version += 1
+            return draft, True
+
+    def get_draft(self, session_id: str, role: str, kind: Optional[str] = None, shop_id: str = "default") -> Optional[ActiveDraft]:
+        with self._lock:
+            st = self._get_locked(session_id, role, time.time(), shop_id)
+            if kind == "purchase_list":
+                return st.purchase_list_draft
             return st.active_draft
 
-    def clear_draft(self, session_id: str, role: str) -> None:
+    def clear_draft(self, session_id: str, role: str, kind: Optional[str] = None, shop_id: str = "default") -> None:
         now = time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, now)
-            st.active_draft = None
-            st.pending_confirmation = None
+            st = self._get_locked(session_id, role, now, shop_id)
+            if kind == "purchase_list":
+                st.purchase_list_draft = None
+            else:
+                st.active_draft = None
+                st.pending_confirmation = None
             st.version += 1
 
-    # ── Bound Confirmation ─────────────────────────────────────────────
+    # ── Bound One-Time Confirmation ────────────────────────────────────
     def bind_confirmation(
         self,
         session_id: str,
@@ -205,12 +364,15 @@ class AssistantContextStore:
         amount_paise: Optional[int] = None,
         customer_key: Optional[str] = None,
         spoken_confirm_allowed: bool = False,
+        draft_id: Optional[str] = None,
+        shop_id: str = "default",
         now: Optional[float] = None,
     ) -> BoundConfirmation:
         ts = now if now is not None else time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, ts)
+            st = self._get_locked(session_id, role, ts, shop_id)
             draft_rev = st.active_draft.revision if st.active_draft else 0
+            eff_draft_id = draft_id or (st.active_draft.draft_id if st.active_draft else "")
             tok = BoundConfirmation(
                 operation_id=operation_id,
                 action_type=action_type,
@@ -225,7 +387,7 @@ class AssistantContextStore:
                 customer_key=(customer_key or "").strip().lower() or None,
                 spoken_confirm_allowed=bool(spoken_confirm_allowed),
                 summary=summary,
-                payload=dict(payload),
+                payload={**dict(payload), "_draft_id": eff_draft_id, "_shop_id": st.shop_id},
             )
             st.pending_confirmation = tok
             st.active_operation_id = operation_id
@@ -239,21 +401,29 @@ class AssistantContextStore:
         input_source: str,
         operation_id: Optional[str] = None,
         expected_draft_revision: Optional[int] = None,
+        expected_draft_id: Optional[str] = None,
+        shop_id: str = "default",
+        consume: bool = False,
         now: Optional[float] = None,
     ) -> Tuple[Optional[BoundConfirmation], Optional[ErrorCode]]:
         ts = now if now is not None else time.time()
-        sid = (session_id or "default").strip()[:64] or "default"
+        sid = self._clean_sid(session_id)
+        shid = self._clean_shop(shop_id)
         with self._lock:
             existing = self._sessions.get(sid)
-            if existing is not None and existing.role != role:
+            if existing is not None and (existing.role != role or existing.shop_id != shid):
                 had_pending = existing.pending_confirmation is not None
                 existing.role = role
-                existing.pending_confirmation = None
-                existing.pending_clarification = None
-                existing.version += 1
+                if existing.shop_id != shid:
+                    existing.active_draft = None
+                    existing.purchase_list_draft = None
+                existing.shop_id = shid
+                self._reset_sensitive_locked(existing)
                 if had_pending:
                     return None, ErrorCode.PERMISSION_REQUIRED
-            st = self._get_locked(session_id, role, ts)
+            st = self._get_locked(session_id, role, ts, shop_id)
+            if operation_id and operation_id in st.consumed_confirmations:
+                return None, ErrorCode.STALE_DRAFT
             tok = st.pending_confirmation
             if tok is None:
                 return None, ErrorCode.STALE_DRAFT
@@ -261,6 +431,9 @@ class AssistantContextStore:
                 st.pending_confirmation = None
                 return None, ErrorCode.STALE_DRAFT
             if tok.role != role:
+                st.pending_confirmation = None
+                return None, ErrorCode.PERMISSION_REQUIRED
+            if tok.payload.get("_shop_id") and tok.payload.get("_shop_id") != shid:
                 st.pending_confirmation = None
                 return None, ErrorCode.PERMISSION_REQUIRED
             if operation_id and tok.operation_id != operation_id:
@@ -274,9 +447,18 @@ class AssistantContextStore:
                 return None, ErrorCode.STALE_DRAFT
             if expected_draft_revision is not None and tok.draft_revision != expected_draft_revision:
                 return None, ErrorCode.STALE_DRAFT
+            tok_draft_id = str(tok.payload.get("_draft_id") or "")
+            if expected_draft_id and tok_draft_id and tok_draft_id != expected_draft_id:
+                st.pending_confirmation = None
+                return None, ErrorCode.STALE_DRAFT
             # Hard safety rule: spoken/wake_word inputs can NEVER confirm when spoken_confirm_allowed is False
             if input_source in ("microphone", "wake_word") and not tok.spoken_confirm_allowed:
                 return None, ErrorCode.SPOKEN_CONFIRM_FORBIDDEN
+            if consume:
+                st.pending_confirmation = None
+                st.consumed_confirmations.append(tok.operation_id)
+                st.consumed_confirmations = st.consumed_confirmations[-MAX_CANCELLED_OPS:]
+                st.version += 1
             return tok, None
 
     # ── Clarification & Ordinal Resolution ─────────────────────────────
@@ -288,11 +470,12 @@ class AssistantContextStore:
         prompt: str,
         candidates: List[ClarificationCandidate],
         original_text: str = "",
+        shop_id: str = "default",
         now: Optional[float] = None,
     ) -> PendingClarification:
         ts = now if now is not None else time.time()
         with self._lock:
-            st = self._get_locked(session_id, role, ts)
+            st = self._get_locked(session_id, role, ts, shop_id)
             clr = PendingClarification(
                 clarification_id=new_id("clr"),
                 kind=kind,
@@ -301,15 +484,17 @@ class AssistantContextStore:
                 created_at=ts,
                 expires_at=ts + self.clarify_ttl,
                 role=role,
+                shop_id=st.shop_id,
                 original_text=original_text,
+                context_version=st.version,
             )
             st.pending_clarification = clr
             st.version += 1
             return clr
 
-    def get_clarification(self, session_id: str, role: str) -> Optional[PendingClarification]:
+    def get_clarification(self, session_id: str, role: str, shop_id: str = "default") -> Optional[PendingClarification]:
         with self._lock:
-            st = self._get_locked(session_id, role, time.time())
+            st = self._get_locked(session_id, role, time.time(), shop_id)
             return st.pending_clarification
 
     def resolve_clarification(
@@ -317,13 +502,14 @@ class AssistantContextStore:
         session_id: str,
         role: str,
         reply_text: str,
+        shop_id: str = "default",
         now: Optional[float] = None,
     ) -> Optional[ClarificationCandidate]:
         ts = now if now is not None else time.time()
         raw = str(reply_text or "").strip().lower()
         clean = re.sub(r"[.!?,।\s]+", " ", raw).strip()
         with self._lock:
-            st = self._get_locked(session_id, role, ts)
+            st = self._get_locked(session_id, role, ts, shop_id)
             clr = st.pending_clarification
             if not clr or ts > clr.expires_at or not clr.candidates:
                 st.pending_clarification = None
@@ -340,14 +526,13 @@ class AssistantContextStore:
                     elif 1 <= idx <= len(clr.candidates):
                         chosen = clr.candidates[idx - 1]
                     break
-            # 2. Label substring match ("yesterday", "tomorrow", "beete kal", customer name, product name)
+            # 2. Label substring match ONLY against the original ordered candidate list
             if chosen is None:
                 for cand in clr.candidates:
                     cl = cand.label.lower()
                     if clean and (clean in cl or cl in clean):
                         chosen = cand
                         break
-                    # Check explicit aliases stored in payload["aliases"]
                     aliases = cand.payload.get("aliases") or []
                     if any(str(a).lower() in clean for a in aliases):
                         chosen = cand

@@ -37,6 +37,14 @@ from asistent.contracts import (
     normalize_input_source,
     normalize_lang,
 )
+from asistent.entity_resolution import (
+    customer_candidates,
+    find_matching_customers,
+    find_matching_products,
+    product_candidates,
+    verify_entity_exists,
+)
+from asistent.planner import BoundedPlan, PlanStep, execute_plan
 from asistent.tool_registry import DEFAULT_TOOL_REGISTRY, ToolRegistry
 from bi_engine.hinglish_lexicon import (
     normalize_devanagari_text,
@@ -309,6 +317,72 @@ def _is_ambiguous_kal(ql: str, raw: str) -> bool:
     return not has_past and not has_future
 
 
+def _extract_top_n(ql: str, default: int = 3) -> int:
+    m = re.search(r"\b(?:top|first|pehla|pehle|pahle)\s+(\d+|one|two|three|four|five|ten)\b", ql)
+    words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5}
+    if m:
+        raw = m.group(1)
+        return max(1, min(10, int(raw) if raw.isdigit() else words.get(raw, default)))
+    m2 = re.search(r"\b(\d+|one|two|three|four|five|teen|do|paanch)\s+(?:ki|items?|products?)\b", ql)
+    if m2:
+        raw = m2.group(1)
+        return max(1, min(10, int(raw) if raw.isdigit() else words.get(raw, default)))
+    return default
+
+
+def _is_forecast_plus_order_list(ql: str, raw: str) -> bool:
+    has_fc = bool(re.search(r"\b(?:forecast|predict|prediction|expected|umeed|andaza)\b", ql)) or any(k in raw for k in ("अनुमान", "अंदाज़ा", "उम्मीद"))
+    has_order = bool(re.search(r"\b(?:order\s+list|purchase\s+list|reorder\s+list|khareed\s+list|order\s+bana)\b", ql)) or any(k in raw for k in ("ऑर्डर लिस्ट", "खरीद सूची"))
+    return has_fc and has_order
+
+
+def _is_followup_fastest(ql: str, raw: str) -> bool:
+    has_ref = bool(re.search(r"\b(?:those|them|these|unmein|unme|inmein|inme|of\s+these|of\s+those)\b", ql)) or any(k in raw for k in ("उनमें", "इनमें", "उनमे"))
+    has_fast = bool(re.search(r"\b(?:fastest|fast[\s-]*selling|sell\s+fastest|most\s+sold|tez|sabse\s+tez|zyada\s+bikta)\b", ql)) or any(k in raw for k in ("तेज़", "तेज"))
+    return has_ref and has_fast
+
+
+def _is_purchase_list_request(ql: str, raw: str) -> bool:
+    return bool(re.search(r"\b(?:make|prepare|create|build|show)?\s*(?:a\s+)?(?:purchase|order|reorder|khareed)\s+list\b", ql)) or any(k in raw for k in ("खरीद सूची", "ऑर्डर लिस्ट"))
+
+
+def _is_remove_last_draft_item(ql: str, raw: str) -> bool:
+    return bool(re.search(r"\b(?:remove|delete|hatao|hata\s+do)\s+(?:the\s+)?(?:last|aakhri|akhiri)\s*(?:one|item)?\b|\b(?:aakhri|last)\s+(?:wala\s+)?(?:hatao|hata\s+do)\b", ql)) or ("आखिरी" in raw and "हटा" in raw)
+
+
+def _is_why_followup(ql: str, raw: str) -> bool:
+    return bool(re.fullmatch(r"(?:why|kyun|kyu|kaise|reason|क्यों)\s*[?.।]*", ql.strip()))
+
+
+def _detect_ambiguous_entity_lookup(ql: str, raw: str, services_ctx: Any) -> Optional[Tuple[str, str, List[ClarificationCandidate]]]:
+    """Check live authorized DB when user specifies a product/customer ambiguously (Gap A3)."""
+    ops = getattr(services_ctx, "shop_ops", None) if services_ctx is not None else None
+    if ops is None:
+        return None
+    # Customer credit/lookup phrasing ("add credit for Ramesh", "Ramesh ka udhaar likho")
+    m_cust = re.search(r"\b(?:add\s+credit\s+for|credit\s+for|khata\s+of|balance\s+of)\s+([a-z][a-z\s]{1,28})$", raw.strip(), flags=re.I)
+    if not m_cust:
+        m_cust = re.match(r"^([a-z][a-z\s]{1,25}?)\s+(?:ji\s+)?(?:ko|ke|ka)\s+(?:udhaar|udhar|khata|balance|credit)\b", ql.strip(), flags=re.I)
+    if m_cust:
+        q_name = m_cust.group(1).strip()
+        if q_name.lower() not in ("customer", "grahak", "sabhi", "all", "total", "kitna", "kiska"):
+            matches = find_matching_customers(ops, q_name, limit=5)
+            if len(matches) > 1:
+                return "customer", q_name, customer_candidates(matches)
+
+    # Product lookup/add phrasing ("add tea", "find tea", "tea ka stock")
+    m_prod = re.search(r"^(?:add|check|find|show\s+stock\s+for|stock\s+of|price\s+of)\s+(?:the\s+)?([a-z][a-z0-9\s]{1,28})$", raw.strip(), flags=re.I)
+    if not m_prod:
+        m_prod = re.match(r"^([a-z][a-z0-9\s]{1,25}?)\s+(?:ka\s+stock|ki\s+price|ka\s+rate)\b", ql.strip(), flags=re.I)
+    if m_prod:
+        q_prod = m_prod.group(1).strip()
+        if q_prod.lower() not in ("inventory", "products", "product", "customer", "billing", "reports", "item", "items", "low stock", "all"):
+            matches = find_matching_products(ops, q_prod, limit=5)
+            if len(matches) > 1:
+                return "product", q_prod, product_candidates(matches)
+    return None
+
+
 def _detect_draft_correction(ql: str, raw: str) -> Optional[Dict[str, Any]]:
     ql_num = normalize_indian_numbers_and_units(ql)
     m_qty = re.search(r"\b(?:actually\s+)?(?:make\s+(?:it|that)|change\s+(?:qty|quantity)\s+to|set\s+(?:qty|quantity)\s+to)\s+(\d+(?:\.\d+)?)(?:\s*(?:packets?|pack|kg|kilo|pcs|pieces?|litres?|ltr))?\b", ql_num)
@@ -350,6 +424,7 @@ class AssistantCommandService:
         input_source: str = "typed",
         lang: str = "en",
         session_id: str = "default",
+        shop_id: str = "default",
         assistant_name: str = "Sarthi",
         voice_confirm_max_rupees: float = 500.0,
         services_ctx: Any = None,
@@ -359,6 +434,7 @@ class AssistantCommandService:
         src = normalize_input_source(input_source)
         lk = normalize_lang(lang)
         safe_role = "owner" if role == "owner" else "staff"
+        safe_shop = (shop_id or "default").strip()[:64] or "default"
         raw_input = str(text or "").strip()
 
         if not raw_input or len(raw_input) > 500:
@@ -376,7 +452,7 @@ class AssistantCommandService:
 
         # 1. Emergency stop / cancellation (ALWAYS immediate, never blocked, never sent to Gemini)
         if _STOP_RE.match(raw) or _STOP_RE.match(ql):
-            info = self.context.cancel_all(session_id, safe_role)
+            info = self.context.cancel_all(session_id, safe_role, shop_id=safe_shop)
             if info["already_completed"]:
                 msg = _msg(lk, "Stopped. The previous action had already finished.", "रुक गया। पिछला काम पहले ही पूरा हो चुका था।", "Ruk gaya. Pichhla kaam pehle hi poora ho chuka tha.")
             elif info["had_pending_confirmation"] or info["had_pending_clarification"] or info["cancelled_operation_id"]:
@@ -392,14 +468,27 @@ class AssistantCommandService:
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "cancel_pending", "clean_text": raw, "prefix_stripped": prefix_stripped},
             )
 
-        op_id, ctx_ver = self.context.begin_operation(session_id, safe_role, operation_id=operation_id)
+        op_id, ctx_ver = self.context.begin_operation(session_id, safe_role, operation_id=operation_id, shop_id=safe_shop)
 
         # 2. Pending clarification resolution (ordinals: first / second / last / pehla / doosra)
-        chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input)
+        chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
         if chosen_clar is not None:
             resolved_tool = chosen_clar.payload.get("tool_name")
             if resolved_tool and services_ctx is not None:
-                return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, ctx_ver, resolved_tool, chosen_clar.payload.get("args") or {}, services_ctx)
+                return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input, resolved_tool, chosen_clar.payload.get("args") or {}, services_ctx)
+            # Recheck live existence for DB-backed product/customer clarifications (Gap A3)
+            if services_ctx is not None and ("product_id" in chosen_clar.payload or "customer_id" in chosen_clar.payload):
+                exists, _why = verify_entity_exists(getattr(services_ctx, "shop_ops", None), chosen_clar.payload)
+                if not exists:
+                    return AssistantCommand(
+                        request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                        normalized_intent="clarification_stale", command_class=CommandClass.CLARIFICATION,
+                        risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.FAILED,
+                        allow_ai_fallback=False, context_version=ctx_ver,
+                        error_code=ErrorCode.STALE_DRAFT,
+                        message=localized_error(ErrorCode.STALE_DRAFT, lk),
+                        legacy_payload={"intent_type": "CONTROL", "sub_intent": "clarification_stale"},
+                    )
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="clarification_resolved", command_class=CommandClass.CLARIFICATION,
@@ -557,12 +646,148 @@ class AssistantCommandService:
                 legacy_payload={"intent_type": "READ", "sub_intent": "clarify_kal_tense", "clean_text": raw},
             )
 
+        # 9b. Compound local multi-step plan: forecast tomorrow + low-stock unsaved order list
+        if _is_forecast_plus_order_list(ql, raw_input):
+            plan = BoundedPlan(
+                version=1,
+                steps=[
+                    PlanStep(step_id="fc", tool="get_sales_forecast", args={"horizon": 1, "start_from_tomorrow": True}),
+                    PlanStep(step_id="ord", tool="prepare_purchase_list_draft", args={"top_n": _extract_top_n(ql, default=5)}),
+                ],
+            )
+            if services_ctx is None:
+                return AssistantCommand(
+                    request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                    normalized_intent="forecast_and_order_list", command_class=CommandClass.PREPARE_DRAFT,
+                    risk_category=RiskCategory.DRAFT_OR_UI, status=ExecutionStatus.UNDERSTOOD,
+                    allow_ai_fallback=False, context_version=ctx_ver,
+                    legacy_payload={"intent_type": "READ", "sub_intent": "forecast_and_order_list", "plan_steps": [s.tool for s in plan.steps]},
+                )
+            p_res = execute_plan(plan, services_ctx, safe_role, lk, self.context, session_id, op_id, shop_id=safe_shop)
+            if p_res["last_product_ids"]:
+                self.context.record_turn(
+                    session_id, safe_role, raw_input, p_res["summary"], shop_id=safe_shop,
+                    result_kind=p_res["last_result_kind"], product_ids=p_res["last_product_ids"],
+                    measurement="reorder_draft", tool_name="prepare_purchase_list_draft",
+                )
+            return AssistantCommand(
+                request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                normalized_intent="forecast_and_order_list", command_class=CommandClass.PREPARE_DRAFT,
+                risk_category=RiskCategory.DRAFT_OR_UI, status=p_res["status_enum"],
+                allow_ai_fallback=False, context_version=ctx_ver,
+                cancelled=p_res["cancelled"],
+                tool_name="prepare_purchase_list_draft" if p_res["draft_data"] else "get_sales_forecast",
+                result_data={"plan_steps": p_res["steps"], "draft": p_res["draft_data"], "outputs": {k: v.get("data") for k, v in p_res["outputs"].items() if v.get("status") == "succeeded"}},
+                message=p_res["summary"],
+                legacy_payload={
+                    "intent_type": "READ",
+                    "sub_intent": "forecast_and_order_list",
+                    "execution_status_override": p_res["execution_status"],
+                    "draft_preview": p_res["draft_data"],
+                },
+            )
+
+        # 9c. Conversational follow-ups powered by bounded offline memory (Checkpoint C)
+        mem = self.context.get_memory(session_id, safe_role, shop_id=safe_shop)
+        if _is_why_followup(ql, raw_input):
+            if not mem.last_summary:
+                return AssistantCommand(
+                    request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                    normalized_intent="clarify_context", command_class=CommandClass.CLARIFICATION,
+                    risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.NEEDS_CLARIFICATION,
+                    allow_ai_fallback=False, context_version=ctx_ver,
+                    message=_msg(lk, "Which result would you like me to explain?", "आप किस जानकारी का कारण जानना चाहते हैं?", "Aap kis cheez ka kaaran jaanna chahte hain?"),
+                    legacy_payload={"intent_type": "READ", "sub_intent": "clarify_context"},
+                )
+            return AssistantCommand(
+                request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                normalized_intent="explain_previous", command_class=CommandClass.READ,
+                risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.SUCCEEDED,
+                allow_ai_fallback=False, context_version=ctx_ver,
+                message=_msg(lk, f"Based on the previous check ({mem.last_measurement or 'recorded data'}): {mem.last_summary}", f"पिछली जाँच के आधार पर: {mem.last_summary}", f"Pichhli jaanch ke aadhar par: {mem.last_summary}"),
+                legacy_payload={"intent_type": "READ", "sub_intent": "explain_previous"},
+            )
+
+        if _is_remove_last_draft_item(ql, raw_input):
+            pl_draft = self.context.get_draft(session_id, safe_role, kind="purchase_list", shop_id=safe_shop)
+            if pl_draft is not None and isinstance(pl_draft.data.get("items"), list) and pl_draft.data["items"]:
+                items_copy = list(pl_draft.data["items"])
+                removed = items_copy.pop()
+                new_data = {**pl_draft.data, "items": items_copy, "product_ids": [x["product_id"] for x in items_copy]}
+                updated, _ = self.context.set_draft(session_id, safe_role, "purchase_list", new_data, draft_id=pl_draft.draft_id, shop_id=safe_shop)
+                return AssistantCommand(
+                    request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                    normalized_intent="edit_purchase_list_draft", command_class=CommandClass.EDIT_DRAFT,
+                    risk_category=RiskCategory.DRAFT_OR_UI, status=ExecutionStatus.SUCCEEDED,
+                    allow_ai_fallback=False, context_version=ctx_ver,
+                    result_data=updated.data,
+                    message=_msg(
+                        lk,
+                        f"Removed {removed['product_name']} from the unsaved purchase list ({len(items_copy)} left).",
+                        f"असहेजी खरीद सूची से {removed['product_name']} हटा दिया ({len(items_copy)} शेष)।",
+                        f"Unsaved purchase list se {removed['product_name']} hata diya ({len(items_copy)} bache).",
+                    ),
+                    legacy_payload={"intent_type": "CONTROL", "sub_intent": "edit_purchase_list_draft", "draft_preview": updated.data},
+                )
+
+        if _is_followup_fastest(ql, raw_input):
+            if not mem.last_product_ids:
+                return AssistantCommand(
+                    request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                    normalized_intent="clarify_context", command_class=CommandClass.CLARIFICATION,
+                    risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.NEEDS_CLARIFICATION,
+                    allow_ai_fallback=False, context_version=ctx_ver,
+                    message=_msg(lk, "Which group of products should I compare? Ask e.g. 'Which products are low in stock?' first.", "किन उत्पादों की तुलना करूँ? पहले पूछें 'कौन से उत्पाद कम स्टॉक में हैं?'", "Kin products ko compare karoon? Pehle poochein 'Kaunsa maal khatam hai?'"),
+                    legacy_payload={"intent_type": "READ", "sub_intent": "clarify_context"},
+                )
+            if services_ctx is not None:
+                return self._run_tool_cmd(
+                    req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input,
+                    "rank_products_by_velocity", {"product_ids": mem.last_product_ids, "window_days": 30}, services_ctx,
+                )
+
+        if _is_purchase_list_request(ql, raw_input):
+            top_n = _extract_top_n(ql, default=3)
+            args_pl: Dict[str, Any] = {"top_n": top_n}
+            if mem.last_product_ids:
+                args_pl["product_ids"] = mem.last_product_ids
+            if services_ctx is not None:
+                cmd_out = self._run_tool_cmd(
+                    req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input,
+                    "prepare_purchase_list_draft", args_pl, services_ctx,
+                )
+                if cmd_out.result_data and cmd_out.result_data.get("unsaved"):
+                    self.context.set_draft(session_id, safe_role, "purchase_list", cmd_out.result_data, draft_id=cmd_out.result_data.get("draft_id"), shop_id=safe_shop)
+                    cmd_out.legacy_payload["draft_preview"] = cmd_out.result_data
+                return cmd_out
+
+        # 9d. Live DB product & customer ambiguity check (Gap A3)
+        amb_ent = _detect_ambiguous_entity_lookup(ql, raw_input, services_ctx)
+        if amb_ent is not None:
+            ent_kind, ent_q, cands = amb_ent
+            prompt = _msg(
+                lk,
+                f"Multiple {ent_kind}s matched \"{ent_q}\". Which one do you mean?",
+                f"\"{ent_q}\" से कई विकल्प मिले। आप कौन सा चाहते हैं?",
+                f"\"{ent_q}\" se kai match mile. Kaun sa chahiye?",
+            )
+            self.context.set_clarification(session_id, safe_role, f"{ent_kind}_ambiguity", prompt, cands, original_text=raw_input, shop_id=safe_shop)
+            return AssistantCommand(
+                request_id=req_id, operation_id=op_id, input_source=src, language=lk,
+                normalized_intent=f"clarify_{ent_kind}", command_class=CommandClass.CLARIFICATION,
+                risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.NEEDS_CLARIFICATION,
+                allow_ai_fallback=False, context_version=ctx_ver,
+                error_code=ErrorCode.CUSTOMER_AMBIGUOUS if ent_kind == "customer" else ErrorCode.PRODUCT_NOT_FOUND,
+                message=prompt, clarification_options=cands,
+                legacy_payload={"intent_type": "READ", "sub_intent": f"clarify_{ent_kind}", "clean_text": raw},
+            )
+
         # 10. Dedicated prediction & business tool matching (before generic NL2SQL!)
         tool_match = _match_business_tool(ql, raw_input)
         if tool_match is not None:
             tname, targs = tool_match
             if services_ctx is not None:
-                return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, ctx_ver, tname, targs, services_ctx)
+                return self._run_tool_cmd(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, raw_input, tname, targs, services_ctx)
             pol = evaluate_policy(CommandClass.READ, RiskCategory.HIGH_RISK_OWNER if tname == "get_owner_profit" else RiskCategory.SAFE_READ_NAV, tname, safe_role, src)
             if not pol.allowed:
                 return AssistantCommand(
@@ -599,7 +824,7 @@ class AssistantCommandService:
                     legacy_payload={"intent_type": "CONTROL", "sub_intent": "no_active_draft", "patch": dcorr},
                 )
             new_data = {**active.data, **dcorr}
-            updated = self.context.set_draft(session_id, safe_role, active.kind, new_data)
+            updated, _accepted = self.context.set_draft(session_id, safe_role, active.kind, new_data, shop_id=safe_shop)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="update_draft", command_class=CommandClass.EDIT_DRAFT,
@@ -632,7 +857,8 @@ class AssistantCommandService:
         return self._wrap_legacy(req_id, op_id, src, lk, safe_role, session_id, ctx_ver, legacy)
 
     def _run_tool_cmd(
-        self, req_id: str, op_id: str, src: InputSource, lk: LangCode, role: str, ctx_ver: int,
+        self, req_id: str, op_id: str, src: InputSource, lk: LangCode, role: str,
+        session_id: str, shop_id: str, ctx_ver: int, user_text: str,
         tool_name: str, args: Dict[str, Any], services_ctx: Any,
     ) -> AssistantCommand:
         res = self.tools.execute(tool_name, args, services_ctx, role=role, lang=lk)
@@ -648,12 +874,22 @@ class AssistantCommandService:
                 error_code=ec, message=res["message"], tool_name=tool_name,
                 legacy_payload={"intent_type": "READ", "sub_intent": tool_name, "allowed_roles": ["owner"] if ec == ErrorCode.PERMISSION_REQUIRED else ["owner", "staff"]},
             )
+        data = res.get("data") or {}
+        pids = data.get("product_ids") if isinstance(data.get("product_ids"), list) else None
+        self.context.record_turn(
+            session_id, role, user_text, res["summary"], shop_id=shop_id,
+            result_kind=str(data.get("kind") or tool_name),
+            product_ids=[int(x) for x in pids] if pids is not None else None,
+            time_range=f"last_{data.get('window_days')}_days" if data.get("window_days") else None,
+            measurement=str(data.get("measurement") or tool_name),
+            tool_name=tool_name,
+        )
         return AssistantCommand(
             request_id=req_id, operation_id=op_id, input_source=src, language=lk,
             normalized_intent=tool_name, command_class=CommandClass.READ,
             risk_category=RiskCategory.SAFE_READ_NAV, status=ExecutionStatus.SUCCEEDED,
             selected_action=tool_name, arguments=args, allow_ai_fallback=False,
-            context_version=ctx_ver, tool_name=tool_name, result_data=res["data"],
+            context_version=ctx_ver, tool_name=tool_name, result_data=data,
             error_code=res.get("error_code"),
             message=res["summary"],
             legacy_payload={"intent_type": "READ", "sub_intent": tool_name, "tool_name": tool_name, "latency_ms": res["latency_ms"], "allowed_roles": ["owner", "staff"]},

@@ -9,8 +9,9 @@ from fastapi import APIRouter, Query, Request
 from bi_engine.backup import list_backups
 from bi_engine.bi_insights import generate_bi_insights
 from bi_engine.demand_inventory import compute_product_demand
+from datetime import date
 from bi_engine.forecast_eval import ForecastCache
-from bi_engine.sales_forecast import forecast_sales
+from bi_engine.sales_forecast import _message as _forecast_message
 from bi_engine.today import today_jobs
 
 Lang = Literal["hinglish", "hi", "en"]
@@ -39,7 +40,53 @@ def create_today_router(services: Callable[[], Any], current_role: Callable[[Req
 
     @router.get("/api/forecast/sales")
     def sales_forecast(days: int = Query(7, ge=1, le=14), lang: Lang = "hinglish"):
-        return {"success": True, **forecast_sales(services().shop_ops.op_store, days, lang)}
+        # Unified Night 5B source: delegates to the exact same ForecastCache & selected model as
+        # /api/forecast/evaluate and Sarthi Assistant so displayed numbers and dates never disagree.
+        s = services()
+        cache = _cache_for(s.RUNTIME_DIR)
+        res = cache.get_or_compute(s.shop_ops.op_store, horizon=days, lang=lang, start_from_tomorrow=False)
+        enough = bool(res.get("enough_data"))
+        basis_days = int(res.get("basis_days") or 0)
+        low_conf = bool(res.get("low_confidence"))
+        today_d = date.fromisoformat(res["today_date"]) if res.get("today_date") else date.today()
+        from bi_engine.forecast_data import prepare_daily_sales
+        series = prepare_daily_sales(s.shop_ops.op_store, window_days=28, include_partial_today=False)
+        history = [
+            {"business_date": d_str, "total": float(v)}
+            for d_str, v in zip(series.dates[-28:], series.net_sales[-28:])
+        ]
+        compat_days = [
+            {
+                "business_date": d["business_date"],
+                "expected": float(d["expected"]),
+                "low": float(d["low"]) if d.get("low") is not None else float(d["expected"]),
+                "high": float(d["high"]) if d.get("high") is not None else float(d["expected"]),
+                "interval_available": d.get("low") is not None and d.get("high") is not None,
+            }
+            for d in (res.get("days") or [])
+        ]
+        msg = (
+            _forecast_message(compat_days, today_d, basis_days, low_conf, lang)
+            if enough and compat_days
+            else str(res.get("selection_reason") or "")
+        )
+        return {
+            "success": True,
+            "enough_data": enough,
+            "basis_days": basis_days,
+            "low_confidence": low_conf,
+            "history": history,
+            "today_date": res.get("today_date"),
+            "tomorrow_date": res.get("tomorrow_date"),
+            "tomorrow": res.get("tomorrow"),
+            "includes_today": res.get("includes_today"),
+            "selected_model": res.get("selected_model"),
+            "display_name": res.get("display_name"),
+            "interval_method": res.get("interval_method"),
+            "cache_hit": res.get("cache_hit", False),
+            "days": compat_days,
+            "message": msg,
+        }
 
     @router.get("/api/forecast/evaluate")
     def forecast_evaluate(

@@ -35,7 +35,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 from asistent.command_policy import effective_ai_provider, scrub_sensitive_text
 from asistent.command_service import DEFAULT_COMMAND_SERVICE
-from asistent.gemini_planner import mask_api_key, plan_with_gemini, sanitize_api_error
+from asistent.gemini_planner import mask_api_key, plan_bounded_with_gemini, plan_with_gemini, sanitize_api_error
+from asistent.planner import execute_plan
 from asistent.privacy_router import PrivacyRouterSkill, RequestType, create_privacy_router
 from asistent.tool_registry import DEFAULT_TOOL_REGISTRY
 from asistent.router import RouteResult, SpeedRouter, create_speed_router
@@ -1128,7 +1129,9 @@ async def list_assistant_tools(http_req: Request):
 async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] = Body(default={})):
     role = _current_role(http_req)
     session_id = str(payload.get("session_id") or "default")
-    info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role)
+    clear_memory = bool(payload.get("clear_memory", False))
+    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role, shop_id=shop_id, clear_memory=clear_memory)
     return {"success": True, **info}
 
 
@@ -1136,14 +1139,67 @@ async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] 
 async def sync_assistant_draft(http_req: Request, payload: Dict[str, Any] = Body(...)):
     role = _current_role(http_req)
     session_id = str(payload.get("session_id") or "default")
+    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
     kind = str(payload.get("kind") or "").strip().lower()
-    if kind == "clear":
-        DEFAULT_COMMAND_SERVICE.context.clear_draft(session_id, role)
+    if kind in ("clear", "clear_purchase_list"):
+        DEFAULT_COMMAND_SERVICE.context.clear_draft(
+            session_id, role, kind="purchase_list" if kind == "clear_purchase_list" else None, shop_id=shop_id
+        )
         return {"success": True, "active": False}
-    if kind not in ("billing", "khata"):
-        raise HTTPException(status_code=400, detail="kind must be 'billing', 'khata', or 'clear'")
-    draft = DEFAULT_COMMAND_SERVICE.context.set_draft(session_id, role, kind, dict(payload.get("data") or {}))
-    return {"success": True, "active": True, "kind": draft.kind, "revision": draft.revision}
+    if kind not in ("billing", "khata", "purchase_list"):
+        raise HTTPException(status_code=400, detail="kind must be 'billing', 'khata', 'purchase_list', 'clear', or 'clear_purchase_list'")
+    draft_id = str(payload["draft_id"]) if payload.get("draft_id") else None
+    client_seq = int(payload["client_seq"]) if payload.get("client_seq") is not None else None
+    draft, accepted = DEFAULT_COMMAND_SERVICE.context.set_draft(
+        session_id, role, kind, dict(payload.get("data") or {}),
+        draft_id=draft_id, client_seq=client_seq, shop_id=shop_id,
+    )
+    return {
+        "success": True,
+        "accepted": accepted,
+        "active": True,
+        "kind": draft.kind,
+        "draft_id": draft.draft_id,
+        "revision": draft.revision,
+        "client_seq": draft.client_seq,
+    }
+
+
+@app.post("/api/assistant/confirm")
+async def confirm_assistant_operation(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    """One-time trusted confirmation boundary: rejects double-click, stale revision, edited draft, role/shop switch, or voice source."""
+    role = _current_role(http_req)
+    session_id = str(payload.get("session_id") or "default")
+    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
+    input_source = str(payload.get("input_source") or "typed")
+    operation_id = str(payload["operation_id"]) if payload.get("operation_id") else None
+    draft_id = str(payload["draft_id"]) if payload.get("draft_id") else None
+    draft_rev = int(payload["draft_revision"]) if payload.get("draft_revision") is not None else None
+
+    if input_source in ("microphone", "wake_word"):
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "authorized": False, "error_code": "SPOKEN_CONFIRM_FORBIDDEN", "detail": "Explicit manual button or Enter confirmation is required."},
+        )
+
+    tok, err = DEFAULT_COMMAND_SERVICE.context.validate_confirmation(
+        session_id=session_id,
+        role=role,
+        input_source=input_source,
+        operation_id=operation_id,
+        expected_draft_revision=draft_rev,
+        expected_draft_id=draft_id,
+        shop_id=shop_id,
+        consume=True,
+    )
+    if err is not None or tok is None:
+        code = err.value if err else "STALE_DRAFT"
+        status = 403 if code in ("PERMISSION_REQUIRED", "SPOKEN_CONFIRM_FORBIDDEN") else 409
+        return JSONResponse(
+            status_code=status,
+            content={"success": False, "authorized": False, "error_code": code, "detail": f"Confirmation rejected: {code}."},
+        )
+    return {"success": True, "authorized": True, "operation_id": tok.operation_id, "draft_revision": tok.draft_revision, "confirmation": tok.to_dict()}
 
 
 @app.post("/api/intent/route")
@@ -1152,7 +1208,9 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
     input_source = str(payload.get("input_source") or "typed")
     lang = str(payload.get("lang") or "hinglish")
     session_id = str(payload.get("session_id") or "default")
+    shop_id = str(payload.get("shop_id") or RUNTIME_DIR.name or "default")
     operation_id = str(payload["operation_id"]) if payload.get("operation_id") else None
+    planner_mode = str(payload.get("planner_mode") or "legacy").strip().lower()
     prof = shop_ops.get_shop_profile() if shop_ops else {"assistant_name": "Sarthi"}
     max_voice = float(payload.get("voice_confirm_max_rupees", 500.0))
     # Role is ALWAYS derived from the authenticated request session, never client payload.
@@ -1165,12 +1223,16 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         input_source=input_source,
         lang=lang,
         session_id=session_id,
+        shop_id=shop_id,
         assistant_name=prof.get("assistant_name", "Sarthi"),
         voice_confirm_max_rupees=max_voice,
         services_ctx=svc_ctx,
         operation_id=operation_id,
     )
     routed = cmd.to_dict()
+    if routed.get("execution_status_override"):
+        routed["execution_status"] = routed.pop("execution_status_override")
+
     fallback_to_local = False
     fallback_reason = ""
     ai_used = "local"
@@ -1186,7 +1248,67 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
         and eff_provider == "gemini"
     ):
         key = _get_gemini_key()
-        if key:
+        if key and planner_mode == "bounded" and svc_ctx is not None:
+            # Night 5B privacy-strict bounded multi-step planner path
+            known_names: list[str] = []
+            try:
+                known_names.extend(str(c["name"]) for c in shop_ops.list_customers())
+                known_names.extend(str(p["product_name"]) for p in shop_ops.inventory.list_products(include_cost=False))
+            except Exception:
+                pass
+            mem = DEFAULT_COMMAND_SERVICE.context.get_memory(session_id, role, shop_id=shop_id)
+            abstract_ctx = {
+                "has_previous_product_list": bool(mem.last_product_ids),
+                "previous_count": len(mem.last_product_ids),
+                "last_time_range": mem.last_time_range,
+                "last_measurement": mem.last_measurement,
+            }
+            g_res = await run_in_threadpool(
+                plan_bounded_with_gemini, text, key, role, known_names, abstract_ctx
+            )
+            # Re-check privacy & provider settings AFTER async call; discard if changed mid-flight!
+            still_allowed = (
+                effective_ai_provider(
+                    _get_ai_provider(),
+                    local_mode=privacy_router.is_local_mode() if privacy_router else True,
+                    submission_mode=is_submission_mode(),
+                )
+                == "gemini"
+                and not DEFAULT_COMMAND_SERVICE.context.is_cancelled(session_id, role, cmd.operation_id, shop_id=shop_id)
+            )
+            if not still_allowed:
+                fallback_to_local = True
+                fallback_reason = "Privacy or cancellation state changed; model response discarded."
+            elif g_res.get("ok") and g_res.get("kind") == "plan":
+                ai_used = "gemini"
+                p_res = await run_in_threadpool(
+                    execute_plan,
+                    g_res["plan"], svc_ctx, role, lang,
+                    DEFAULT_COMMAND_SERVICE.context, session_id, cmd.operation_id, shop_id,
+                )
+                routed["execution_status"] = p_res["execution_status"]
+                routed["cancelled"] = p_res["cancelled"]
+                routed["message"] = p_res["summary"]
+                routed["plan_steps"] = p_res["steps"]
+                routed["draft_preview"] = p_res["draft_data"]
+                routed["intent_type"] = "READ"
+                routed["sub_intent"] = "bounded_gemini_plan"
+                routed["tool_name"] = "bounded_plan"
+                if p_res["last_product_ids"]:
+                    DEFAULT_COMMAND_SERVICE.context.record_turn(
+                        session_id, role, text, p_res["summary"], shop_id=shop_id,
+                        result_kind=p_res["last_result_kind"], product_ids=p_res["last_product_ids"],
+                        measurement=p_res["last_measurement"], tool_name="bounded_plan",
+                    )
+            elif g_res.get("ok") and g_res.get("kind") in ("clarify", "unsupported"):
+                ai_used = "gemini"
+                routed["execution_status"] = "needs_clarification" if g_res["kind"] == "clarify" else "unsupported"
+                routed["message"] = g_res.get("reason") or routed.get("message")
+                routed["sub_intent"] = g_res["kind"]
+            else:
+                fallback_to_local = True
+                fallback_reason = scrub_sensitive_text(str(g_res.get("error") or "Gemini unavailable; staying local."), (key,))
+        elif key:
             try:
                 # Schema names only (never row values); threadpool keeps the event loop free during the HTTP call.
                 schema_tables = {
@@ -1194,8 +1316,19 @@ async def unified_intent_route(http_req: Request, payload: Dict[str, Any] = Body
                     for t in ingestion_skill.list_tables()
                 }
                 plan = await run_in_threadpool(plan_with_gemini, text, key, schema_tables, role)
-                # If Gemini did not understand either, keep the local reply: it carries the helpful message.
-                if plan.get("intent_type") != "UNKNOWN":
+                # Re-check privacy & cancellation before applying legacy planner response
+                still_allowed = (
+                    effective_ai_provider(
+                        _get_ai_provider(),
+                        local_mode=privacy_router.is_local_mode() if privacy_router else True,
+                        submission_mode=is_submission_mode(),
+                    )
+                    == "gemini"
+                )
+                if not still_allowed:
+                    fallback_to_local = True
+                    fallback_reason = "Privacy settings changed; model response discarded."
+                elif plan.get("intent_type") != "UNKNOWN":
                     routed = {**routed, **plan}
                     ai_used = "gemini"
             except PermissionError as e:
@@ -1613,19 +1746,24 @@ async def execute_query(http_req: Request, request: Optional[QueryRequest] = Bod
 # ===== Asistent Endpoints =====
 
 @app.post("/api/asistent/chat", response_model=Dict[str, Any])
-async def asistent_chat(request: ChatRequest):
+async def asistent_chat(http_req: Request, request: ChatRequest):
+    # Legacy chat endpoint: never bypasses privacy mode or performs a second cloud call.
     try:
+        local_on = privacy_router.is_local_mode() if privacy_router else True
+        sub_on = is_submission_mode()
+        eff = effective_ai_provider(_get_ai_provider(), local_mode=local_on, submission_mode=sub_on)
         result: RouteResult = speed_router.route_text_command(request.message, request.context)
         return {
             "success": result.success,
             "tier": result.tier_used.value,
+            "effective_provider": eff,
             "result": result.result,
-            "error": result.error,
+            "error": scrub_sensitive_text(result.error) if result.error else None,
             "execution_ms": result.execution_ms,
         }
     except Exception as e:
-        logger.error(f"Chat error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error("Chat error: %s", scrub_sensitive_text(str(e)))
+        raise HTTPException(status_code=400, detail=scrub_sensitive_text(str(e)))
 
 
 @app.post("/api/asistent/guide", response_model=Dict[str, Any])

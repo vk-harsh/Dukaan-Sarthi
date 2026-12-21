@@ -14,11 +14,27 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from asistent.command_policy import OWNER_ONLY_ACTIONS
-from asistent.contracts import ErrorCode, RiskCategory, localized_error, normalize_lang
+from asistent.contracts import ErrorCode, RiskCategory, localized_error, new_id, normalize_lang
 from bi_engine.bi_insights import generate_bi_insights
 from bi_engine.demand_inventory import compute_product_demand
 from bi_engine.forecast_eval import ForecastCache
 from bi_engine.home_summary import hisaab, home_summary
+
+PLANNER_SAFE_TOOLS = frozenset({
+    "get_today_summary",
+    "get_yesterday_sales",
+    "get_last_week_sales",
+    "get_top_products",
+    "get_low_stock_products",
+    "get_outstanding_credit",
+    "get_credit_ageing",
+    "get_sales_forecast",
+    "get_forecast_evaluation",
+    "get_product_demand",
+    "get_business_insights",
+    "rank_products_by_velocity",
+    "prepare_purchase_list_draft",
+})
 
 _FORBIDDEN_ARG_RE = re.compile(
     r"(?i)\b(drop|delete|truncate|alter|insert|update|pragma|attach|exec|eval|system|cmd|powershell)\b|[\\/]etc[\\/]|win\.ini|\.\.[/\\]"
@@ -170,21 +186,225 @@ def _handle_owner_profit(ctx: Any, args: Dict[str, Any], role: str, lang: str) -
     return {"data": {"days": days, "profit": prof, "profit_covers_pct": cov}, "summary": msg}
 
 
+def _recent_daily_velocity(ctx: Any, window_days: int = 30) -> Dict[int, float]:
+    """Compute actual recent net units sold per day per product_id (cancelled bills excluded, returns subtracted)."""
+    since = (date.today() - timedelta(days=window_days - 1)).isoformat()
+    vel: Dict[int, float] = {}
+    with ctx.shop_ops.op_store._lock:
+        rows = ctx.shop_ops.op_store.conn.execute(
+            """
+            SELECT i.product_id,
+                   COALESCE(SUM(i.quantity_milli - i.returned_milli), 0) AS net_milli
+            FROM bills b
+            CROSS JOIN bill_items i ON i.invoice_no = b.invoice_no
+            WHERE b.is_cancelled = 0 AND b.business_date >= ? AND i.product_id IS NOT NULL
+            GROUP BY i.product_id
+            """,
+            (since,),
+        ).fetchall()
+    for r in rows:
+        pid = int(r["product_id"])
+        vel[pid] = round(max(0.0, float(r["net_milli"] or 0.0) / 1000.0) / float(window_days), 3)
+    return vel
+
+
 def _handle_low_stock(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
     st = ctx.shop_ops.inventory.stock_status()
-    items = [p for p in st.get("items", []) if p.get("status") in ("out", "low")][:8]
+    raw_items = [p for p in st.get("items", []) if p.get("status") in ("out", "low")]
+    vel = _recent_daily_velocity(ctx, window_days=30)
+    enriched: List[Dict[str, Any]] = []
+    for p in raw_items[:20]:
+        pid = int(p.get("id") or p.get("product_id") or 0)
+        enriched.append({
+            "product_id": pid,
+            "product_name": str(p.get("product_name") or ""),
+            "stock": float(p.get("stock") or 0.0),
+            "unit": str(p.get("unit") or "unit"),
+            "status": str(p.get("status") or "low"),
+            "avg_daily_sold_recent": vel.get(pid, 0.0),
+        })
     counts = st.get("counts", {})
-    if not items:
+    pids = [x["product_id"] for x in enriched if x["product_id"] > 0]
+    if not enriched:
         msg = _t(lang, "All tracked products are well stocked.", "सभी ट्रैक किए गए उत्पाद पर्याप्त स्टॉक में हैं।", "Sabhi tracked products ka stock theek hai.")
     else:
-        names = ", ".join(f"{p['product_name']} ({p['stock']:g})" for p in items[:5])
+        names = ", ".join(f"{p['product_name']} ({p['stock']:g} {p['unit']})" for p in enriched[:5])
+        more = f" (+{len(enriched) - 5} more)" if len(enriched) > 5 else ""
         msg = _t(
             lang,
-            f"{counts.get('out', 0)} out of stock and {counts.get('low', 0)} low stock. Priority: {names}.",
-            f"{counts.get('out', 0)} उत्पाद खत्म और {counts.get('low', 0)} कम स्टॉक में हैं। मुख्य: {names}।",
-            f"{counts.get('out', 0)} item khatam aur {counts.get('low', 0)} kam stock mein hain. Khaas: {names}.",
+            f"{counts.get('out', 0)} out of stock and {counts.get('low', 0)} low stock: {names}{more}.",
+            f"{counts.get('out', 0)} उत्पाद खत्म और {counts.get('low', 0)} कम स्टॉक में हैं: {names}{more}।",
+            f"{counts.get('out', 0)} item khatam aur {counts.get('low', 0)} kam stock mein hain: {names}{more}.",
         )
-    return {"data": {"counts": counts, "items": items}, "summary": msg}
+    return {
+        "data": {
+            "counts": counts,
+            "items": enriched,
+            "product_ids": pids,
+            "window_days": 30,
+            "measurement": "stock_status",
+        },
+        "summary": msg,
+    }
+
+
+def _handle_rank_velocity(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
+    raw_ids = args.get("product_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return {
+            "data": {"items": [], "product_ids": [], "mixed_units": False, "window_days": 30},
+            "summary": _t(lang, "No products selected to rank.", "रैंक करने के लिए कोई उत्पाद नहीं चुना गया।", "Rank karne ke liye koi product nahi mila."),
+            "error_code": ErrorCode.INVALID_TOOL_ARGS,
+        }
+    allowed_ids = []
+    seen = set()
+    for x in raw_ids[:50]:
+        try:
+            pid = int(x)
+        except (TypeError, ValueError):
+            continue
+        if pid > 0 and pid not in seen:
+            seen.add(pid)
+            allowed_ids.append(pid)
+
+    window_days = max(7, min(90, int(args.get("window_days") or 30)))
+    vel = _recent_daily_velocity(ctx, window_days=window_days)
+    # Re-fetch ONLY current authorized products matching the explicit subset
+    prod_map = {int(p["id"]): p for p in ctx.shop_ops.inventory.list_products(include_cost=False)}
+    ranked: List[Dict[str, Any]] = []
+    for pid in allowed_ids:
+        p = prod_map.get(pid)
+        if not p:
+            continue
+        ranked.append({
+            "product_id": pid,
+            "product_name": str(p.get("product_name") or ""),
+            "stock": float(p.get("stock") or 0.0),
+            "unit": str(p.get("unit") or "unit"),
+            "avg_daily_sold": vel.get(pid, 0.0),
+            "window_days": window_days,
+        })
+    ranked.sort(key=lambda r: (-r["avg_daily_sold"], r["product_name"].lower(), r["product_id"]))
+    units = {r["unit"].strip().lower() for r in ranked}
+    mixed_units = len(units) > 1
+    pids_out = [r["product_id"] for r in ranked]
+    if not ranked:
+        msg = _t(lang, "None of those products are available right now.", "उनमें से कोई भी उत्पाद अभी उपलब्ध नहीं है।", "Unmein se koi product abhi uplabdh nahi hai.")
+    else:
+        lines = [f"{i+1}. {r['product_name']} — {r['avg_daily_sold']:g} {r['unit']}/day" for i, r in enumerate(ranked[:6])]
+        hdr = _t(
+            lang,
+            f"Ranked by recent units sold per day (last {window_days} days, within the previous list):",
+            f"पिछले {window_days} दिनों में प्रति दिन बिक्री के अनुसार (उसी सूची में से):",
+            f"Pichhle {window_days} din ke rozana bikri rate ke hisaab se (usi list mein se):",
+        )
+        unit_note = ""
+        if mixed_units:
+            unit_note = _t(
+                lang,
+                "\nNote: Products use different units (e.g. kg vs packet); compare each in its own unit.",
+                "\nनोट: उत्पादों की इकाइयाँ अलग-अलग हैं (जैसे kg बनाम packet); हर इकाई को अलग समझें।",
+                "\nNote: Products ki units alag hain (jaise kg vs packet); har unit ko alag dekhein.",
+            )
+        msg = f"{hdr}\n" + "\n".join(lines) + unit_note
+    return {
+        "data": {
+            "items": ranked,
+            "product_ids": pids_out,
+            "window_days": window_days,
+            "mixed_units": mixed_units,
+            "measurement": "units_sold_per_day",
+        },
+        "summary": msg,
+    }
+
+
+def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
+    raw_ids = args.get("product_ids")
+    top_n = max(1, min(10, int(args.get("top_n") or 3)))
+    lead_time_days = max(1, min(30, int(args.get("lead_time_days") or 3)))
+    cover_days = max(1, min(60, int(args.get("cover_days") or 7)))
+
+    dem = compute_product_demand(ctx.shop_ops.op_store, lead_time_days=lead_time_days, cover_days=cover_days, lang=lang)
+    by_id = {int(it["product_id"]): it for it in dem.get("items", [])}
+
+    chosen_ids: List[int] = []
+    if isinstance(raw_ids, list) and raw_ids:
+        seen = set()
+        for x in raw_ids[:50]:
+            try:
+                pid = int(x)
+            except (TypeError, ValueError):
+                continue
+            if pid > 0 and pid in by_id and pid not in seen:
+                seen.add(pid)
+                chosen_ids.append(pid)
+    else:
+        # Fallback when invoked standalone (e.g., forecast + low-stock order list)
+        st = ctx.shop_ops.inventory.stock_status()
+        low_ids = [int(p.get("id") or p.get("product_id") or 0) for p in st.get("items", []) if p.get("status") in ("out", "low")]
+        chosen_ids = [pid for pid in low_ids if pid in by_id]
+
+    selected_ids = chosen_ids[:top_n]
+    draft_items: List[Dict[str, Any]] = []
+    for pid in selected_ids:
+        it = by_id[pid]
+        daily = float(it.get("estimated_daily_demand") or 0.0)
+        stock = float(it.get("stock") or 0.0)
+        sugg = float(it.get("suggested_order_qty") or 0.0)
+        if sugg <= 0:
+            # Conservative fallback only when real reorder level or daily demand exists
+            reorder_pt = float(it.get("reorder_point") or 0.0)
+            target = max(daily * (lead_time_days + cover_days), reorder_pt)
+            sugg = max(0.0, round(target - stock, 2))
+        if sugg <= 0:
+            sugg = 1.0  # minimum editable suggestion line so shopkeeper can adjust manually
+        draft_items.append({
+            "product_id": pid,
+            "product_name": str(it["product_name"]),
+            "current_stock": stock,
+            "suggested_qty": sugg,
+            "unit": str(it.get("unit") or "unit"),
+            "avg_daily_sold": daily,
+            "days_of_stock_left": it.get("days_of_stock_left"),
+            "lead_time_days": lead_time_days,
+            "cover_days": cover_days,
+            "note": _t(lang, "Draft suggestion — edit before buying", "ड्राफ़्ट सुझाव — खरीदने से पहले बदल सकते हैं", "Draft sujhav — kharidne se pehle badal sakte hain"),
+        })
+
+    units = {d["unit"].strip().lower() for d in draft_items}
+    draft_id = new_id("pl")
+    assumptions = _t(
+        lang,
+        f"Assumes {lead_time_days}-day delivery lead time and {cover_days}-day stock cover. Unsaved draft — no purchase or stock change recorded.",
+        f"{lead_time_days} दिन डिलीवरी समय और {cover_days} दिन के स्टॉक कवर पर आधारित। यह असहेजा ड्राफ़्ट है — कोई खरीद या स्टॉक बदलाव नहीं हुआ।",
+        f"{lead_time_days} din delivery aur {cover_days} din stock cover maan kar banaya gaya. Yeh unsaved draft hai — koi purchase ya stock change nahi hua.",
+    )
+    if not draft_items:
+        msg = _t(lang, "No qualifying low-stock products to add to a purchase draft.", "खरीद सूची के लिए कोई योग्य कम-स्टॉक उत्पाद नहीं मिला।", "Purchase list ke liye koi kam-stock product nahi mila.")
+    else:
+        lines = [f"{i+1}. {d['product_name']}: {d['suggested_qty']:g} {d['unit']} (stock {d['current_stock']:g})" for i, d in enumerate(draft_items)]
+        hdr = _t(
+            lang,
+            f"Prepared unsaved purchase list ({len(draft_items)} {'item' if len(draft_items) == 1 else 'items'}):",
+            f"असहेजी खरीद सूची तैयार ({len(draft_items)} उत्पाद):",
+            f"Unsaved purchase list taiyaar hai ({len(draft_items)} item):",
+        )
+        msg = f"{hdr}\n" + "\n".join(lines) + f"\n{assumptions}"
+    return {
+        "data": {
+            "draft_id": draft_id,
+            "kind": "purchase_list",
+            "unsaved": True,
+            "mixed_units": len(units) > 1,
+            "assumptions": assumptions,
+            "lead_time_days": lead_time_days,
+            "cover_days": cover_days,
+            "items": draft_items,
+            "product_ids": [d["product_id"] for d in draft_items],
+        },
+        "summary": msg,
+    }
 
 
 def _handle_outstanding_credit(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
@@ -357,20 +577,25 @@ class ToolRegistry:
             ToolSpec("get_forecast_evaluation", "Selected forecast model, MAE, WAPE, and evaluation horizon.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"horizon"}), _handle_forecast_evaluation),
             ToolSpec("get_product_demand", "Product demand, run-out risk, reorder list, rising trends, slow/dead stock.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"focus"}), _handle_product_demand),
             ToolSpec("get_business_insights", "Prioritized evidence-backed business insights (profit omitted for staff).", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset(), _handle_business_insights),
+            ToolSpec("rank_products_by_velocity", "Rank an explicit subset of product IDs by recent daily units sold.", ("owner", "staff"), RiskCategory.SAFE_READ_NAV, frozenset({"product_ids", "window_days"}), _handle_rank_velocity),
+            ToolSpec("prepare_purchase_list_draft", "Prepare an editable unsaved purchase list draft (no purchase or stock change).", ("owner", "staff"), RiskCategory.DRAFT_OR_UI, frozenset({"product_ids", "top_n", "lead_time_days", "cover_days"}), _handle_prepare_purchase_list_draft),
         ]
         for s in specs:
             self._tools[s.name] = s
 
-    def list_tools(self, role: str) -> List[Dict[str, Any]]:
+    def list_tools(self, role: str, planner_safe_only: bool = False) -> List[Dict[str, Any]]:
         out = []
         for s in self._tools.values():
-            if role in s.allowed_roles:
-                out.append({
-                    "name": s.name,
-                    "description": s.description,
-                    "risk_category": int(s.risk.value),
-                    "allowed_args": sorted(s.allowed_args),
-                })
+            if role not in s.allowed_roles:
+                continue
+            if planner_safe_only and s.name not in PLANNER_SAFE_TOOLS:
+                continue
+            out.append({
+                "name": s.name,
+                "description": s.description,
+                "risk_category": int(s.risk.value),
+                "allowed_args": sorted(s.allowed_args),
+            })
         return out
 
     def has_tool(self, name: str) -> bool:

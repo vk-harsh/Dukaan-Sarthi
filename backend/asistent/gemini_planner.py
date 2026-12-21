@@ -310,3 +310,193 @@ def plan_with_gemini(
         raise RuntimeError(f"Invalid Gemini structured plan: {sanitize_api_error(str(exc), clean_key)}") from exc
 
     return validate_gemini_plan(parsed, utterance, role)
+
+
+# ── Night 5B: Privacy-Strict Bounded Multi-Step Planner Adapter ────────────
+
+MAX_GEMINI_RESPONSE_CHARS = 8192
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_RUPEE_AMT_RE = re.compile(r"(?:₹|rs\.?|inr)\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:rupaye|rupees|rs|inr)\b", flags=re.IGNORECASE)
+_PIN_RE = re.compile(r"(?i)\b(?:pin|otp|password)\s*(?:is|:|=)?\s*\d{4,8}\b")
+
+
+def sanitize_for_gemini(
+    utterance: str,
+    known_names: Optional[List[str]] = None,
+) -> tuple[str, Dict[str, str], bool]:
+    """
+    Replace private customer/entity names, phone numbers, emails, rupee amounts, and PINs
+    with opaque local placeholders before sending anything to Gemini.
+    Returns (sanitized_text, redaction_map, confident_safe).
+    """
+    text = str(utterance or "").strip()
+    if not text or len(text) > 400:
+        return "", {}, False
+
+    mapping: Dict[str, str] = {}
+    out = text
+
+    # PIN/OTP/password queries must never go to cloud AI at all!
+    if _PIN_RE.search(out):
+        return "", {}, False
+
+    def _sub_all(pattern: re.Pattern[str], prefix: str, src: str) -> str:
+        idx = 1
+        def _rep(m: re.Match[str]) -> str:
+            nonlocal idx
+            tok = f"<{prefix}_{idx}>"
+            mapping[tok] = m.group(0)
+            idx += 1
+            return tok
+        return pattern.sub(_rep, src)
+
+    out = _sub_all(_EMAIL_RE, "EMAIL", out)
+    out = _sub_all(_PHONE_RE, "PHONE", out)
+    out = _sub_all(_RUPEE_AMT_RE, "AMT", out)
+
+    if known_names:
+        # Longest names first to prevent partial replacements
+        cleaned = sorted({str(n).strip() for n in known_names if len(str(n).strip()) >= 3}, key=len, reverse=True)
+        idx = 1
+        for name in cleaned[:200]:
+            pat = re.compile(rf"\b{re.escape(name)}\b", flags=re.IGNORECASE)
+            if pat.search(out):
+                tok = f"<ENTITY_{idx}>"
+                mapping[tok] = name
+                out = pat.sub(tok, out)
+                idx += 1
+
+    # Conservative uncertainty check: long digit sequences (account/ID/Aadhaar-like) keep request local
+    if re.search(r"\b\d{6,}\b", out):
+        return "", mapping, False
+
+    return out, mapping, True
+
+
+def _build_bounded_plan_prompt(
+    sanitized_text: str,
+    safe_tools: List[Dict[str, Any]],
+    role: str,
+    abstract_context: Optional[Dict[str, Any]] = None,
+) -> str:
+    tool_lines = [
+        f"- {t['name']}: {t['description']} | allowed_args={t['allowed_args']}"
+        for t in safe_tools
+    ]
+    ctx_summary = ""
+    if abstract_context:
+        safe_keys = {
+            k: abstract_context[k]
+            for k in ("has_previous_product_list", "previous_count", "last_time_range", "last_measurement")
+            if k in abstract_context
+        }
+        if safe_keys:
+            ctx_summary = f"Abstract context (no entity names/rows): {json.dumps(safe_keys)}\n"
+    return (
+        "You are Dukaan Sarthi's strict bounded planner. Output ONE JSON object only.\n"
+        "Allowed response shapes:\n"
+        '1. {"version": 1, "steps": [{"step_id": "s1", "tool": "<tool_name>", "args": {}, "ref_product_ids_from": "<optional prior step_id>"}]}\n'
+        '2. {"version": 1, "status": "needs_clarification", "reason": "<short reason>"}\n'
+        '3. {"version": 1, "status": "unsupported", "reason": "<short reason>"}\n'
+        "Rules: 1 to 5 steps max. Only use listed tools and allowed_args. No SQL, no code, no invented numbers, no financial commits, no extra keys.\n"
+        f"Role: {role}\n{ctx_summary}Allowed tools:\n" + "\n".join(tool_lines) + "\n\n"
+        f"Sanitized request: {sanitized_text}\n"
+    )
+
+
+def plan_bounded_with_gemini(
+    utterance: str,
+    api_key: Optional[str],
+    role: str = "staff",
+    known_names: Optional[List[str]] = None,
+    abstract_context: Optional[Dict[str, Any]] = None,
+    model: str = "gemini-2.5-flash",
+    timeout_sec: float = 6.0,
+) -> Dict[str, Any]:
+    """
+    Single bounded Gemini planner call (zero retries). Returns:
+      {"ok": True, "kind": "plan", "plan": BoundedPlan, "sanitized_text": str}
+      {"ok": True, "kind": "clarify" | "unsupported", "reason": str, "sanitized_text": str}
+      {"ok": False, "error_kind": "missing_key"|"unsafe_pii"|"rate_limited"|"timeout"|"unavailable"|"invalid_key"|"malformed_plan"|"blocked", "error": str}
+    """
+    from asistent.command_policy import scrub_sensitive_text
+    from asistent.planner import validate_plan
+    from asistent.tool_registry import DEFAULT_TOOL_REGISTRY
+
+    clean_key = str(api_key or "").strip()
+    if not clean_key:
+        return {"ok": False, "error_kind": "missing_key", "error": "Gemini API key is not configured."}
+
+    sanitized, _mapping, safe = sanitize_for_gemini(utterance, known_names=known_names)
+    if not safe:
+        return {"ok": False, "error_kind": "unsafe_pii", "error": "Request kept local because it could not be safely sanitized."}
+
+    safe_tools = DEFAULT_TOOL_REGISTRY.list_tools(role, planner_safe_only=True)
+    prompt = _build_bounded_plan_prompt(sanitized, safe_tools, role, abstract_context=abstract_context)
+    url = GEMINI_ENDPOINT_TEMPLATE.format(model=model)
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.0,
+            "responseMimeType": "application/json",
+            "maxOutputTokens": 512,
+        },
+    }
+
+    try:
+        import httpx
+        with httpx.Client(timeout=timeout_sec) as client:
+            resp = client.post(
+                url,
+                headers={"x-goog-api-key": clean_key, "Content-Type": "application/json"},
+                json=body,
+            )
+            if resp.status_code == 429:
+                return {"ok": False, "error_kind": "rate_limited", "error": "Gemini rate limit reached. Answering locally."}
+            if resp.status_code in (401, 403):
+                return {"ok": False, "error_kind": "invalid_key", "error": "Gemini API key was rejected. Check Settings."}
+            if resp.status_code >= 500:
+                return {"ok": False, "error_kind": "unavailable", "error": "Gemini service is temporarily unavailable."}
+            if resp.status_code >= 400:
+                return {"ok": False, "error_kind": "unavailable", "error": scrub_sensitive_text(f"HTTP {resp.status_code}", (clean_key,))}
+            if len(resp.text or "") > MAX_GEMINI_RESPONSE_CHARS:
+                return {"ok": False, "error_kind": "malformed_plan", "error": "Gemini response exceeded size limit."}
+            data = resp.json()
+    except Exception as exc:
+        ename = type(exc).__name__.lower()
+        err_kind = "timeout" if "timeout" in ename or "timeout" in str(exc).lower() else "unavailable"
+        return {"ok": False, "error_kind": err_kind, "error": scrub_sensitive_text(str(exc), (clean_key,))}
+
+    try:
+        cands = data.get("candidates")
+        if not isinstance(cands, list) or not cands:
+            return {"ok": False, "error_kind": "blocked", "error": "Gemini returned no usable plan."}
+        cand = cands[0]
+        finish = str(cand.get("finishReason") or "").upper()
+        if finish in ("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST"):
+            return {"ok": False, "error_kind": "blocked", "error": "Gemini blocked the request."}
+        raw_txt = cand["content"]["parts"][0]["text"]
+        if not isinstance(raw_txt, str) or len(raw_txt) > MAX_GEMINI_RESPONSE_CHARS:
+            return {"ok": False, "error_kind": "malformed_plan", "error": "Gemini output was invalid."}
+        raw_txt = re.sub(r"^```(?:json)?|```$", "", raw_txt.strip(), flags=re.MULTILINE).strip()
+        parsed = json.loads(raw_txt)
+        if not isinstance(parsed, dict):
+            return {"ok": False, "error_kind": "malformed_plan", "error": "Gemini output was not an object."}
+    except Exception:
+        return {"ok": False, "error_kind": "malformed_plan", "error": "Gemini returned malformed JSON."}
+
+    if parsed.get("version") == 1 and parsed.get("status") in ("needs_clarification", "unsupported"):
+        if set(parsed.keys()) - {"version", "status", "reason"}:
+            return {"ok": False, "error_kind": "malformed_plan", "error": "Unexpected fields in Gemini response."}
+        return {
+            "ok": True,
+            "kind": "clarify" if parsed["status"] == "needs_clarification" else "unsupported",
+            "reason": scrub_sensitive_text(str(parsed.get("reason") or "")[:140], (clean_key,)),
+            "sanitized_text": sanitized,
+        }
+
+    plan, reason = validate_plan(parsed, role=role, registry=DEFAULT_TOOL_REGISTRY)
+    if plan is None:
+        return {"ok": False, "error_kind": "malformed_plan", "error": f"Rejected invalid model plan: {reason}"}
+    return {"ok": True, "kind": "plan", "plan": plan, "sanitized_text": sanitized}
