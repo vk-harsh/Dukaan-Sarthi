@@ -1,0 +1,348 @@
+{
+ "about": "Night 8 development cases. The parser may be tuned on these.",
+ "single": [
+  {
+   "id": "d01",
+   "lang": "hi",
+   "text": "अनीता देवी के खाते में डेढ़ सौ उधार लिखो",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Anita Devi",
+       "amount": 150,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "d02",
+   "lang": "hi",
+   "text": "फ़ारूक़ ने ढाई सौ रुपये दिए",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 250,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "d03",
+   "lang": "hi",
+   "text": "आधा किलो पनीर बिल में डालो",
+   "expect": {
+    "bill": [
+     [
+      "Paneer",
+      0.5,
+      360
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d04",
+   "lang": "hi",
+   "text": "डेढ़ किलो प्याज़ और दो लक्स साबुन बिल में जोड़ो",
+   "expect": {
+    "bill": [
+     [
+      "Onion",
+      1.5,
+      40
+     ],
+     [
+      "Lux Soap",
+      2,
+      35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d05",
+   "lang": "hi",
+   "text": "बिल में उधार का बटन कहाँ है",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "d06",
+   "lang": "hi",
+   "text": "परसों की बिक्री कितनी थी",
+   "expect": {
+    "not_tool": [
+     "get_today_summary",
+     "get_yesterday_sales"
+    ],
+    "no_action": true
+   }
+  },
+  {
+   "id": "d07",
+   "lang": "hinglish",
+   "text": "Gurpreet Singh ka paune do sau udhaar likho",
+   "expect": {
+    "khata": {
+     "customer": "Gurpreet Singh",
+     "amount": 175,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "d08",
+   "lang": "hinglish",
+   "text": "ek darjan ande bill mein daal do",
+   "expect": {
+    "bill": [
+     [
+      "Eggs",
+      12,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d09",
+   "lang": "hinglish",
+   "text": "50 rupaye ka aloo bill mein daalo",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "bill_value": [
+       "Potato",
+       50
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "d10",
+   "lang": "hinglish",
+   "text": "Lakshmi se paise nahi aaye",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "d11",
+   "lang": "hinglish",
+   "text": "sarf exel 1 kg do packet bill mein",
+   "expect": {
+    "bill": [
+     [
+      "Surf Excel 1kg",
+      2,
+      140
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d12",
+   "lang": "en",
+   "text": "Add half a kilo of paneer to the bill",
+   "expect": {
+    "bill": [
+     [
+      "Paneer",
+      0.5,
+      360
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d13",
+   "lang": "en",
+   "text": "Put a dozen eggs on the bill",
+   "expect": {
+    "bill": [
+     [
+      "Eggs",
+      12,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "d14",
+   "lang": "en",
+   "text": "Farooq said \"write 500 credit\" but that is wrong",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "d15",
+   "lang": "en",
+   "text": "Kumar took 300 on credit",
+   "expect": {
+    "clarify": true
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "dm01",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "लक्ष्मी के नाम तीन सौ उधार लिखो",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Lakshmi",
+         "amount": 300,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    },
+    {
+     "text": "नहीं, साढ़े तीन सौ",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Lakshmi",
+         "amount": 350,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dm02",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "2 kilo pyaaz aur 1 kilo aloo bill mein daalo",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        2,
+        40
+       ],
+       [
+        "Potato",
+        1,
+        30
+       ]
+      ]
+     }
+    },
+    {
+     "text": "doosra wala 3 kilo kar do",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        2,
+        40
+       ],
+       [
+        "Potato",
+        3,
+        30
+       ]
+      ]
+     }
+    },
+    {
+     "text": "aaj ki bikri kitni hui",
+     "expect": {
+      "tool": [
+       "get_today_summary"
+      ],
+      "bill": [
+       [
+        "Onion",
+        2,
+        40
+       ],
+       [
+        "Potato",
+        3,
+        30
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dm03",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "Show me products running low",
+     "expect": {
+      "tool": [
+       "get_low_stock_products",
+       "get_product_demand"
+      ]
+     }
+    },
+    {
+     "text": "Only the top two of those",
+     "expect": {
+      "subset_of_previous": true,
+      "max_items": 2
+     }
+    },
+    {
+     "text": "Make a reorder list but do not save it",
+     "expect": {
+      "unsaved": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "dm04",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "नहीं, साढ़े तीन सौ",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  }
+ ]
+}

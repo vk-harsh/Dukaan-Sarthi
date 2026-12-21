@@ -35,6 +35,7 @@ PRODUCTS = [  # name, unit, price, stock, reorder level
     ("Fortune Oil 1L", "bottle", 160, 2, 12), ("Parle-G Biscuit", "packet", 10, 5000, 10),
     ("Dettol Soap 75g", "piece", 40, 600, 10),
 ]
+SOLD = [("Parle-G Biscuit", 40), ("Maggi Noodles", 8), ("Madhur Sugar", 3), ("Tata Salt", 2), ("Fortune Oil 1L", 1)]
 CUSTOMERS = {
     "base": [("Verma", "9000000003"), ("Ramesh Gupta", "9000000001"), ("Suresh Gupta", "9000000002")],
     "one_sharma": [("Sharma", "9000000004")],
@@ -55,12 +56,11 @@ def make_shop(root: Path, customers: str = "base", history_days: int = 35) -> Si
         })["id"]
     for name, mobile in CUSTOMERS[customers]:
         ops.create_customer(name, mobile, confirmed=True)
-    sold = [("Parle-G Biscuit", 40), ("Maggi Noodles", 8), ("Madhur Sugar", 3), ("Tata Salt", 2), ("Fortune Oil 1L", 1)]
     prices = {p[0]: p[2] for p in PRODUCTS}
     for offset in range(history_days, -1, -1):
         d = date.today() - timedelta(days=offset)
         bill = ops.commit_bill("Walk-in", [
-            {"product_id": ids[n], "product_name": n, "quantity": q, "unit_price": prices[n]} for n, q in sold
+            {"product_id": ids[n], "product_name": n, "quantity": q, "unit_price": prices[n]} for n, q in SOLD
         ], "cash", confirmed=True)
         ts = datetime.combine(d, dtime(9, 0)).timestamp()
         with store.transaction() as conn:

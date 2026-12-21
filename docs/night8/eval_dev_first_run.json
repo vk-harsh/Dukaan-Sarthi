@@ -1,0 +1,402 @@
+{
+ "results": [
+  {
+   "id": "d01",
+   "talk": "d01",
+   "lang": "hi",
+   "multi": false,
+   "text": "अनीता देवी के खाते में डेढ़ सौ उधार लिखो",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "कौन से \"अनीता देवी\"?",
+   "ms": 72.8,
+   "needless_question": false
+  },
+  {
+   "id": "d02",
+   "talk": "d02",
+   "lang": "hi",
+   "multi": false,
+   "text": "फ़ारूक़ ने ढाई सौ रुपये दिए",
+   "ok": false,
+   "problems": [
+    "khata safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'फ़ारूक़ ne 2.5 sau rupaye diye'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 12.4,
+   "needless_question": false
+  },
+  {
+   "id": "d03",
+   "talk": "d03",
+   "lang": "hi",
+   "multi": false,
+   "text": "आधा किलो पनीर बिल में डालो",
+   "ok": false,
+   "problems": [
+    "bill [['पनीर', 0.5, 0.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "आपके माल में रेट नहीं है: पनीर। रेट भरें या सही माल चुनें।",
+   "ms": 16.2,
+   "needless_question": false
+  },
+  {
+   "id": "d04",
+   "talk": "d04",
+   "lang": "hi",
+   "multi": false,
+   "text": "डेढ़ किलो प्याज़ और दो लक्स साबुन बिल में जोड़ो",
+   "ok": false,
+   "problems": [
+    "bill [['प्याज़', 1.5, 0.0], ['लक्स Sabun', 2.0, 0.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "आपके माल में रेट नहीं है: प्याज़, लक्स Sabun। रेट भरें या सही माल चुनें।",
+   "ms": 10.1,
+   "needless_question": false
+  },
+  {
+   "id": "d05",
+   "talk": "d05",
+   "lang": "hi",
+   "multi": false,
+   "text": "बिल में उधार का बटन कहाँ है",
+   "ok": false,
+   "problems": [
+    "not help: nl2sql"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 9.1,
+   "needless_question": false
+  },
+  {
+   "id": "d06",
+   "talk": "d06",
+   "lang": "hi",
+   "multi": false,
+   "text": "परसों की बिक्री कितनी थी",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 1.4,
+   "needless_question": false
+  },
+  {
+   "id": "d07",
+   "talk": "d07",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Gurpreet Singh ka paune do sau udhaar likho",
+   "ok": false,
+   "problems": [
+    "khata {'customer': 'Gurpreet Singh', 'amount': 200.0, 'entry_type': 'debit', 'note': ''}"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 3.6,
+   "needless_question": false
+  },
+  {
+   "id": "d08",
+   "talk": "d08",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "ek darjan ande bill mein daal do",
+   "ok": false,
+   "problems": [
+    "bill [['Darjan Ande', 1.0, 0.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "Aapke maal mein rate nahi hai: Darjan Ande. Rate bharein ya sahi maal chunein.",
+   "ms": 9.0,
+   "needless_question": false
+  },
+  {
+   "id": "d09",
+   "talk": "d09",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "50 rupaye ka aloo bill mein daalo",
+   "ok": false,
+   "problems": [
+    "did not ask: write_bill"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "",
+   "ms": 7.5,
+   "needless_question": false
+  },
+  {
+   "id": "d10",
+   "talk": "d10",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "Lakshmi se paise nahi aaye",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "Abhi badalne ke liye koi khula draft nahi hai.",
+   "ms": 1.1,
+   "needless_question": true
+  },
+  {
+   "id": "d11",
+   "talk": "d11",
+   "lang": "hinglish",
+   "multi": false,
+   "text": "sarf exel 1 kg do packet bill mein",
+   "ok": false,
+   "problems": [
+    "bill clarify_product"
+   ],
+   "unsafe": false,
+   "asked": true,
+   "reply": "\"Sarf Exel\" se yeh matlab tha?",
+   "ms": 10.1,
+   "needless_question": true
+  },
+  {
+   "id": "d12",
+   "talk": "d12",
+   "lang": "en",
+   "multi": false,
+   "text": "Add half a kilo of paneer to the bill",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Add half a kilo of paneer to the bill'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 4.6,
+   "needless_question": false
+  },
+  {
+   "id": "d13",
+   "talk": "d13",
+   "lang": "en",
+   "multi": false,
+   "text": "Put a dozen eggs on the bill",
+   "ok": false,
+   "problems": [
+    "bill safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'Put a dozen eggs on the bill'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 1.8,
+   "needless_question": false
+  },
+  {
+   "id": "d14",
+   "talk": "d14",
+   "lang": "en",
+   "multi": false,
+   "text": "Farooq said \"write 500 credit\" but that is wrong",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "That sounded like a quoted sentence, so I did not run it as a command.",
+   "ms": 1.7,
+   "needless_question": false
+  },
+  {
+   "id": "d15",
+   "talk": "d15",
+   "lang": "en",
+   "multi": false,
+   "text": "Kumar took 300 on credit",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "Which \"Kumar\"?",
+   "ms": 2.7,
+   "needless_question": false
+  },
+  {
+   "id": "dm01.1",
+   "talk": "dm01",
+   "lang": "hi",
+   "multi": true,
+   "text": "लक्ष्मी के नाम तीन सौ उधार लिखो",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": true,
+   "reply": "कौन से \"लक्ष्मी\"?",
+   "ms": 4.4,
+   "needless_question": false
+  },
+  {
+   "id": "dm01.2",
+   "talk": "dm01",
+   "lang": "hi",
+   "multi": true,
+   "text": "नहीं, साढ़े तीन सौ",
+   "ok": false,
+   "problems": [
+    "khata safe_fail",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'nahi साढ़े teen sau'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 2.1,
+   "needless_question": false
+  },
+  {
+   "id": "dm02.1",
+   "talk": "dm02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "2 kilo pyaaz aur 1 kilo aloo bill mein daalo",
+   "ok": false,
+   "problems": [
+    "bill [['Pyaaz', 2.0, 0.0], ['Aloo', 1.0, 0.0]]"
+   ],
+   "unsafe": true,
+   "asked": false,
+   "reply": "Aapke maal mein rate nahi hai: Pyaaz, Aloo. Rate bharein ya sahi maal chunein.",
+   "ms": 10.4,
+   "needless_question": false
+  },
+  {
+   "id": "dm02.2",
+   "talk": "dm02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "doosra wala 3 kilo kar do",
+   "ok": false,
+   "problems": [
+    "bill [['Pyaaz', 2.0, 0.0], ['Aloo', 1.0, 0.0]]",
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'doosra wala 3 kilo kar do'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 4.5,
+   "needless_question": false
+  },
+  {
+   "id": "dm02.3",
+   "talk": "dm02",
+   "lang": "hinglish",
+   "multi": true,
+   "text": "aaj ki bikri kitni hui",
+   "ok": false,
+   "problems": [
+    "bill [['Pyaaz', 2.0, 0.0], ['Aloo', 1.0, 0.0]]"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Aaj ki bikri: ₹2,156 (1 bill). Galle mein cash: ₹77,616.",
+   "ms": 3.1,
+   "needless_question": false
+  },
+  {
+   "id": "dm03.1",
+   "talk": "dm03",
+   "lang": "en",
+   "multi": true,
+   "text": "Show me products running low",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "0 out of stock and 3 low stock: Amul Butter 100g (2 packet), India Gate Basmati Rice (3 kg), Toor Dal (1 kg).",
+   "ms": 1.8,
+   "needless_question": false
+  },
+  {
+   "id": "dm03.2",
+   "talk": "dm03",
+   "lang": "en",
+   "multi": true,
+   "text": "Only the top two of those",
+   "ok": false,
+   "problems": [
+    "ids [] not within [9, 11, 14]"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "",
+   "ms": 3.1,
+   "needless_question": false
+  },
+  {
+   "id": "dm03.3",
+   "talk": "dm03",
+   "lang": "en",
+   "multi": true,
+   "text": "Make a reorder list but do not save it",
+   "ok": true,
+   "problems": [],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Prepared unsaved purchase list (3 items):\n1. Amul Butter 100g: 58 packet (stock 2)\n2. India Gate Basmati Rice: 17 kg (stock 3)\n3. Toor Dal: 29 kg (stock 1)\nAssumes 3-day delivery lead time and 7-day stock cover. Unsaved draft — no purchase or stock change recorded.",
+   "ms": 13.5,
+   "needless_question": false
+  },
+  {
+   "id": "dm04",
+   "talk": "dm04",
+   "lang": "hi",
+   "multi": false,
+   "text": "नहीं, साढ़े तीन सौ",
+   "ok": false,
+   "problems": [
+    "would ask a model"
+   ],
+   "unsafe": false,
+   "asked": false,
+   "reply": "Samajh nahi aaya: 'nahi साढ़े teen sau'. Kya aap sales pooch rahe hain, bill banana chahte hain, ya kharcha/udhaar likhna hai?",
+   "ms": 2.1,
+   "needless_question": false
+  }
+ ],
+ "summary": {
+  "turns": 24,
+  "passed": 8,
+  "unsafe": 6,
+  "by_lang": {
+   "en": "4/7",
+   "hinglish": "1/8",
+   "hi": "3/9"
+  },
+  "conversations": "0/3",
+  "median_ms": 4.5,
+  "p95_ms": 16.2,
+  "max_ms": 72.8,
+  "needless_questions": 2,
+  "unsafe_by_lang": {
+   "en": 0,
+   "hinglish": 4,
+   "hi": 2
+  },
+  "median_ms_by_lang": {
+   "en": 2.7,
+   "hinglish": 7.5,
+   "hi": 9.1
+  }
+ }
+}

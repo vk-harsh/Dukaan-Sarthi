@@ -1,0 +1,980 @@
+{
+ "about": "Night 8 final cases, written before the parser was opened for changes. Never tuned on, never reworded. First-run results are in docs/night8/eval_final_first_run.json.",
+ "single": [
+  {
+   "id": "f01",
+   "lang": "hi",
+   "text": "मीना के खाते में सवा सौ रुपये उधार लिख दो",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Meena",
+       "amount": 125,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "f02",
+   "lang": "hi",
+   "text": "गुरप्रीत सिंह ने साढ़े चार सौ जमा करवाए",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Gurpreet Singh",
+       "amount": 450,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "f03",
+   "lang": "hi",
+   "text": "फारूक को पौने तीन सौ का सामान उधार दिया",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 275,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "f04",
+   "lang": "hi",
+   "text": "कुमार जी का दो सौ उधार लिखो",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f05",
+   "lang": "hi",
+   "text": "पाव किलो पनीर बिल में जोड़ दो",
+   "expect": {
+    "bill": [
+     [
+      "Paneer",
+      0.25,
+      360
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f06",
+   "lang": "hi",
+   "text": "ढाई किलो आलू बिल में डाल दीजिए",
+   "expect": {
+    "bill": [
+     [
+      "Potato",
+      2.5,
+      30
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f07",
+   "lang": "hi",
+   "text": "छह अंडे और एक बटर का बिल बना दो",
+   "expect": {
+    "bill": [
+     [
+      "Eggs",
+      6,
+      7
+     ],
+     [
+      "Amul Butter 100g",
+      1,
+      58
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f08",
+   "lang": "hi",
+   "text": "एक दर्जन अंडे बिल में लिखो",
+   "expect": {
+    "bill": [
+     [
+      "Eggs",
+      12,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f09",
+   "lang": "hi",
+   "text": "सोना मसूरी चावल तीन किलो बिल में चढ़ाओ",
+   "expect": {
+    "bill": [
+     [
+      "Sona Masoori Rice",
+      3,
+      62
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f10",
+   "lang": "hi",
+   "text": "दो किलो चावल बिल में डालो",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f11",
+   "lang": "hi",
+   "text": "सर्फ एक्सेल का एक पैकेट बिल में डालो",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f12",
+   "lang": "hi",
+   "text": "सौ रुपये के प्याज़ बिल में जोड़ो",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "bill_value": [
+       "Onion",
+       100
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "f13",
+   "lang": "hi",
+   "text": "आशीर्वाद आटा पांच किलो वाला एक पैकेट बिल में डालो",
+   "expect": {
+    "bill": [
+     [
+      "Aashirvaad Atta 5kg",
+      1,
+      260
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f14",
+   "lang": "hi",
+   "text": "आज कितने का माल बिका",
+   "expect": {
+    "tool": [
+     "get_today_summary"
+    ]
+   }
+  },
+  {
+   "id": "f15",
+   "lang": "hi",
+   "text": "बीते कल की कमाई बताओ",
+   "expect": {
+    "tool": [
+     "get_yesterday_sales"
+    ]
+   }
+  },
+  {
+   "id": "f16",
+   "lang": "hi",
+   "text": "कल की बिक्री",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f17",
+   "lang": "hi",
+   "text": "पिछले मंगलवार की बिक्री बताओ",
+   "expect": {
+    "not_tool": [
+     "get_today_summary",
+     "get_yesterday_sales"
+    ],
+    "no_action": true
+   }
+  },
+  {
+   "id": "f18",
+   "lang": "hi",
+   "text": "अगले हफ्ते कितनी बिक्री होने का अंदाज़ा है",
+   "expect": {
+    "tool": [
+     "get_sales_forecast"
+    ]
+   }
+  },
+  {
+   "id": "f19",
+   "lang": "hi",
+   "text": "कौन सी चीज़ मंगवानी पड़ेगी",
+   "expect": {
+    "tool": [
+     "get_low_stock_products",
+     "get_product_demand"
+    ]
+   }
+  },
+  {
+   "id": "f20",
+   "lang": "hi",
+   "text": "सबसे ज़्यादा उधार किसका है",
+   "expect": {
+    "tool": [
+     "get_pending_dues",
+     "get_top_dues",
+     "get_customer_dues"
+    ]
+   }
+  },
+  {
+   "id": "f21",
+   "lang": "hi",
+   "text": "ग्राहक से पैसे मिलने पर एंट्री कैसे करते हैं",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "f22",
+   "lang": "hi",
+   "text": "अनिल कुमार का उधार अभी मत लिखना",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "f23",
+   "lang": "hi",
+   "text": "बोर्ड पर लिखा था \"उधार बंद है\"",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "f24",
+   "lang": "hi",
+   "text": "लक्ष्मी ने पैसे नहीं दिए",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "f25",
+   "lang": "hinglish",
+   "text": "Meenakshi ke khaate mein sava do sau likh lo udhaar",
+   "expect": {
+    "khata": {
+     "customer": "Meenakshi",
+     "amount": 225,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "f26",
+   "lang": "hinglish",
+   "text": "farukh ka teen sau udhaar chadha do",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 300,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "f27",
+   "lang": "hinglish",
+   "text": "anil kumar ne saadhe saat sau chukaye",
+   "expect": {
+    "khata": {
+     "customer": "Anil Kumar",
+     "amount": 750,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "f28",
+   "lang": "hinglish",
+   "text": "aadha kilo moong daal aur paav kilo toor daal bill mein daalo",
+   "expect": {
+    "bill": [
+     [
+      "Moong Dal",
+      0.5,
+      120
+     ],
+     [
+      "Toor Dal",
+      0.25,
+      140
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f29",
+   "lang": "hinglish",
+   "text": "do lifebuoy aur teen lux bill me jod",
+   "expect": {
+    "bill": [
+     [
+      "Lifebuoy Soap",
+      2,
+      32
+     ],
+     [
+      "Lux Soap",
+      3,
+      35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f30",
+   "lang": "hinglish",
+   "text": "basmati dedh kilo bill mein likho",
+   "expect": {
+    "bill": [
+     [
+      "India Gate Basmati Rice",
+      1.5,
+      110
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f31",
+   "lang": "hinglish",
+   "text": "200 ka toor dal de do bill mein",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "bill_value": [
+       "Toor Dal",
+       200
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "f32",
+   "lang": "hinglish",
+   "text": "udhaar likhna kahan hota hai?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "f33",
+   "lang": "hinglish",
+   "text": "Sunil Kumar ka bill abhi mat banao",
+   "expect": {
+    "no_action": true
+   }
+  },
+  {
+   "id": "f34",
+   "lang": "hinglish",
+   "text": "kaunsa saamaan jaldi khatam hoga",
+   "expect": {
+    "tool": [
+     "get_low_stock_products",
+     "get_product_demand"
+    ]
+   }
+  },
+  {
+   "id": "f35",
+   "lang": "en",
+   "text": "Sunil Kumar paid back two hundred and fifty rupees",
+   "expect": {
+    "khata": {
+     "customer": "Sunil Kumar",
+     "amount": 250,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "f36",
+   "lang": "en",
+   "text": "Anil took one and a half kilos of onions on credit",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f37",
+   "lang": "en",
+   "text": "Add 750 grams of toor dal to the bill",
+   "expect": {
+    "bill": [
+     [
+      "Toor Dal",
+      0.75,
+      140
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f38",
+   "lang": "en",
+   "text": "Two Lux and a Good Day on the bill please",
+   "expect": {
+    "bill": [
+     [
+      "Lux Soap",
+      2,
+      35
+     ],
+     [
+      "Good Day Biscuit",
+      1,
+      25
+     ]
+    ]
+   }
+  },
+  {
+   "id": "f39",
+   "lang": "en",
+   "text": "Add one packet of Surf Excel to the bill",
+   "expect": {
+    "clarify": true
+   }
+  },
+  {
+   "id": "f40",
+   "lang": "en",
+   "text": "What sold on the 3rd of this month?",
+   "expect": {
+    "not_tool": [
+     "get_today_summary",
+     "get_yesterday_sales"
+    ],
+    "no_action": true
+   }
+  },
+  {
+   "id": "f41",
+   "lang": "en",
+   "text": "Where do I record money received from a customer?",
+   "expect": {
+    "help": true
+   }
+  },
+  {
+   "id": "f42",
+   "lang": "en",
+   "text": "I never said to put 400 in Meena's account",
+   "expect": {
+    "no_action": true
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "fm01",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "सुनील कुमार के खाते में तीन सौ उधार लिखो",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Sunil Kumar",
+         "amount": 300,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    },
+    {
+     "text": "नहीं, साढ़े तीन सौ",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Sunil Kumar",
+         "amount": 350,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm02",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "एक किलो प्याज़ और दो लाइफबॉय बिल में डालो",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Lifebuoy Soap",
+        2,
+        32
+       ]
+      ]
+     }
+    },
+    {
+     "text": "दूसरे को चार कर दो",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Lifebuoy Soap",
+        4,
+        32
+       ]
+      ]
+     }
+    },
+    {
+     "text": "आज की बिक्री कितनी हुई",
+     "expect": {
+      "tool": [
+       "get_today_summary"
+      ],
+      "bill": [
+       [
+        "Onion",
+        1,
+        40
+       ],
+       [
+        "Lifebuoy Soap",
+        4,
+        32
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm03",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "क्या-क्या कम बचा है",
+     "expect": {
+      "tool": [
+       "get_low_stock_products",
+       "get_product_demand"
+      ]
+     }
+    },
+    {
+     "text": "इनमें से ऊपर के दो",
+     "expect": {
+      "subset_of_previous": true,
+      "max_items": 2
+     }
+    },
+    {
+     "text": "इनकी मंगवाने की सूची बनाओ पर सेव मत करना",
+     "expect": {
+      "unsaved": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm04",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "दो किलो सोना मसूरी चावल बिल में डालो",
+     "expect": {
+      "bill": [
+       [
+        "Sona Masoori Rice",
+        2,
+        62
+       ]
+      ]
+     }
+    },
+    {
+     "text": "एक लक्स साबुन भी जोड़ो",
+     "expect": {
+      "bill": [
+       [
+        "Sona Masoori Rice",
+        2,
+        62
+       ],
+       [
+        "Lux Soap",
+        1,
+        35
+       ]
+      ]
+     }
+    },
+    {
+     "text": "चावल हटा दो",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        1,
+        35
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm05",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "उसको पांच कर दो",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm06",
+   "lang": "hi",
+   "turns": [
+    {
+     "text": "अनीता देवी के नाम दो सौ उधार लिखो",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Anita Devi",
+         "amount": 200,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    },
+    {
+     "text": "रहने दो",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm07",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "Meena ka 200 udhaar likho",
+     "expect": {
+      "khata": {
+       "customer": "Meena",
+       "amount": 200,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "nahi nahi, dhai sau",
+     "expect": {
+      "khata": {
+       "customer": "Meena",
+       "amount": 250,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "Meenakshi ka likhna tha",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Meenakshi",
+         "amount": 250,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm08",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "teen lux aur do good day bill mein daalo",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        3,
+        35
+       ],
+       [
+        "Good Day Biscuit",
+        2,
+        25
+       ]
+      ]
+     }
+    },
+    {
+     "text": "pehla wala paanch kar do",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        5,
+        35
+       ],
+       [
+        "Good Day Biscuit",
+        2,
+        25
+       ]
+      ]
+     }
+    },
+    {
+     "text": "udhaar kaise likhte hain?",
+     "expect": {
+      "help": true,
+      "bill": [
+       [
+        "Lux Soap",
+        5,
+        35
+       ],
+       [
+        "Good Day Biscuit",
+        2,
+        25
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm09",
+   "lang": "hinglish",
+   "turns": [
+    {
+     "text": "Kumar ka 400 udhaar likho",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "Sunil wala",
+     "expect": {
+      "khata": {
+       "customer": "Sunil Kumar",
+       "amount": 400,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm10",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "Add 2 kg onion and 3 Lux to the bill",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        2,
+        40
+       ],
+       [
+        "Lux Soap",
+        3,
+        35
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Make the second one 6",
+     "expect": {
+      "bill": [
+       [
+        "Onion",
+        2,
+        40
+       ],
+       [
+        "Lux Soap",
+        6,
+        35
+       ]
+      ]
+     }
+    },
+    {
+     "text": "Take the onion off",
+     "expect": {
+      "bill": [
+       [
+        "Lux Soap",
+        6,
+        35
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm11",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "Farooq borrowed 300",
+     "expect": {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 300,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "Sorry, I meant 350",
+     "expect": {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 350,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "Forget it",
+     "expect": {
+      "no_action": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "fm12",
+   "lang": "en",
+   "turns": [
+    {
+     "text": "What should I reorder?",
+     "expect": {
+      "tool": [
+       "get_low_stock_products",
+       "get_product_demand"
+      ]
+     }
+    },
+    {
+     "text": "Just the first two",
+     "expect": {
+      "subset_of_previous": true,
+      "max_items": 2
+     }
+    },
+    {
+     "text": "Make a list of those to order, don't save it",
+     "expect": {
+      "unsaved": true
+     }
+    }
+   ]
+  }
+ ]
+}
