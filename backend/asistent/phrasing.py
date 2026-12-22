@@ -17,22 +17,40 @@ _NUMBER_WORDS = {
 _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
 
 
+_PAID_BY = r"cash|nakad|upi|gpay|google\s+pay|phonepe|paytm|bank(?:\s+transfer)?|neft|cheque|check"
+
+
+def paid_by(text: str) -> Optional[str]:
+    """How a payment was made, when exactly one way is named."""
+    ways = {
+        way for way, pattern in (
+            ("cash", r"\b(?:cash|nakad)\b|नकद|कैश"),
+            ("upi", r"\b(?:upi|gpay|google\s+pay|phonepe|paytm)\b|यूपीआई"),
+            ("bank", r"\b(?:bank|neft|cheque)\b|बैंक|चेक"),
+        ) if re.search(pattern, text, re.I)
+    }
+    return ways.pop() if len(ways) == 1 else None
+
+
 def english_ledger_entry(text: str, loose: bool = False) -> Optional[Dict[str, Any]]:
     """Narrow explicit instructions only. Keep digits and punctuation intact.
     `loose`: any amount at all, to tell "Put minus 200 on X's credit account" from a question. Never used to fill a form."""
     money = r"(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2})*,\d{3}|\d+)(\.\d{1,2})?(?:\s+rupees?)?"
     if loose:
         money = r"(.+?)()"
-    name = r"([a-z]+(?:[ -][a-z]+){0,3})"
+    name = r"(?P<name>[a-z]+(?:[ -][a-z]+){0,3})"
     patterns = (
         ("credit", rf"(?:record|log|add) (?:a )?payment of {money} from {name}"),
-        ("credit", rf"(?:got|received|collected) {money} from {name}"),
+        ("credit", rf"(?:got|received|collected|took) {money} from {name}"),
         ("debit", rf"(?:put|add) {money} (?:on|to) {name}['’]s credit account"),
+        ("debit", rf"(?:give|gave) {name} {money} (?:on|as|in) credit"),
     )
+    said = re.sub(rf"\s+(?:in|by|via|on|through)\s+(?:{_PAID_BY})\.?$", "", " ".join(text.split()), flags=re.I)
     for direction, pattern in patterns:
-        match = re.fullmatch(pattern + r"\.?", " ".join(text.split()), re.I)
+        match = re.fullmatch(pattern + r"\.?", said, re.I)
         if match:
-            whole, fraction, customer = match.groups()
+            customer = match.group("name")
+            whole, fraction = (g for i, g in enumerate(match.groups(), 1) if i != match.re.groupindex["name"])
             if loose:
                 return dict(customer_hint=customer, amount_hint=None, entry_type_hint=direction)
             amount = float(whole.replace(",", "") + (fraction or ""))

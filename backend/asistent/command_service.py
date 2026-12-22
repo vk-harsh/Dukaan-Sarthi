@@ -75,10 +75,11 @@ _CONTRAST_RE_2 = re.compile(
     flags=re.IGNORECASE,
 )
 
-_STOP_RE = re.compile(
-    r"^\s*(?:stop|stop\s+everything|cancel\s+everything|abort|halt|ruk\s+jao|ruko|rehne\s+do|bas|band\s+karo|sab\s+band\s+karo|cancel\s+that|cancel\s+it|never\s+mind|nevermind|forget\s+(?:it|that)|leave\s+it|chhodo|chodo|chhod\s+do|jaane\s+do|jane\s+do|रुक\s+जाओ|रुको|रहने\s+दो|बंद\s+करो|सब\s+बंद\s+करो|अभी\s+नहीं)\s*[.!?।]*\s*$",
-    flags=re.IGNORECASE,
+_STOP = (
+    r"(?:stop|stop\s+everything|cancel\s+everything|abort|halt|ruk\s+jao|ruko|rehne\s+do|bas|band\s+karo|sab\s+band\s+karo|cancel\s+that|cancel\s+it|never\s+mind|nevermind|forget\s+(?:it|that)|leave\s+it|chhodo|chodo|chhod\s+do|jaane\s+do|jane\s+do|रुक\s+जाओ|रुको|रहने\s+दो|बंद\s+करो|सब\s+बंद\s+करो|अभी\s+नहीं)"
 )
+# Said twice is still one wish to stop: "छोड़ो, रहने दो".
+_STOP_RE = re.compile(rf"^\s*{_STOP}(?:[\s,।]+{_STOP})*\s*[.!?।]*\s*$", flags=re.IGNORECASE)
 
 _PLAIN_YES_RE = re.compile(
     r"^\s*(?:yes|yeah|yep|ok|okay|sure|haan|han|haa|ji|ji\s+haan|theek\s+hai|confirm|confirm\s+it|confirm\s+kar\s+do|pakka|approve|save\s+it|save\s+kar\s+do|हाँ|हां|जी\s*हाँ|ठीक\s*है|कन्फर्म|कंफर्म)\s*[.!?।]*\s*$",
@@ -951,6 +952,8 @@ class AssistantCommandService(DraftingMixin):
             if entry:
                 legacy = self._blank_write("khata")
                 legacy.update(**entry, entry_type_unclear=False)
+        if legacy.get("sub_intent") in ("write_khata", "write_daybook"):
+            legacy["payment_mode_hint"] = phrasing.paid_by(said)
         if legacy.get("sub_intent") == "update_khata_draft":
             active = self.context.get_draft(session_id, safe_role, shop_id=safe_shop)
             if active is None or active.kind != "khata":  # nothing open to change, and a bill has no jama or udhaar entry
@@ -963,9 +966,9 @@ class AssistantCommandService(DraftingMixin):
             # Amounts as digits first, so "do sau assi rupaye Meena se" names Meena and not "Do Sau Assi Rupaye Meena".
             payer = khata_party(normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(said))) or khata_party(said)
             if payer and has_khata(services_ctx.shop_ops, payer):
-                amount = legacy.get("amount")
+                amount, paid_by = legacy.get("amount"), legacy.get("payment_mode_hint")
                 legacy = self._blank_write("khata")
-                legacy.update(customer_hint=payer, amount_hint=amount, entry_type_hint="credit", entry_type_unclear=False)
+                legacy.update(payment_mode_hint=paid_by, customer_hint=payer, amount_hint=amount, entry_type_hint="credit", entry_type_unclear=False)
         if services_ctx is not None and legacy.get("sub_intent") == "write_khata":
             if phrasing.amount_problem(raw_input) or legacy.get("amount_hint", 0) is None and phrasing.english_ledger_entry(raw_input, loose=True):
                 # Zero, below zero or finer than paise: a guess here would be a wrong amount on someone's account.

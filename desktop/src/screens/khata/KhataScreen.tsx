@@ -162,7 +162,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       setTab('khata');
 
       const fresh = e.type === 'sarthi:khata-prefill';
-      if (fresh) setMode('cash');
+      if (fresh) setMode(PAY_MODES.includes(d.payment_mode) ? d.payment_mode : 'cash');
       if (fresh) setAsked(true);
       if (fresh || d.customer) name(d.customer || '');
       if (fresh || d.amount != null) sum(String(d.amount ?? ''));

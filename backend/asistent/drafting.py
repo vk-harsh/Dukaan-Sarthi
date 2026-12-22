@@ -90,10 +90,14 @@ class DraftingMixin:
         # Never hijack plain ordinal/number-prefix choices like "1", "2", "no 2", "no. 2", "option 2", "pehli wali"
         if re.fullmatch(r"(?:option|number|no\.?)\s+\d{1,2}", s_num):
             return None
+        # "मीना नंबर 2", "2 नंबर वाली मीना", "nahi, 2 number wali": the number points at a choice.
+        points = re.search(r"\b(?:option|number|nambar|नंबर|नम्बर)\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:number|nambar|नंबर|नम्बर|wal[aei])(?=\s|$)", s_num)
+        if points and 1 <= int(points.group(1) or points.group(2)) <= len(asked.candidates):
+            return None
         if re.fullmatch(r"\d{1,2}", s_num) and 1 <= int(s_num) <= len(asked.candidates):
             return None
 
-        has_dev_neg = bool(re.search(r"(?:नहीं|नही|ना|गलत)", s_raw))
+        has_dev_neg = bool(re.search(r"(?<![\u0900-\u097f])(?:नहीं|नही|ना|गलत)(?![\u0900-\u097f])", s_raw))  # not the end of मीना
         has_comma_no = bool(re.match(r"^\s*(?:no|nope|nahi|nahin|sorry|actually|oops)\s*[,:]", s_norm, re.I))
         has_currency = bool(re.search(r"(?:₹|\brs\.?\b|\binr\b|\brupees?\b|\brupaye?\b|\brupay\b|रुपये|रुपए|रुपया)", s_raw + " " + s_num, re.I))
         has_verb = bool(re.search(r"\b(?:actually|make\s+it|it\s+was|it\s+is|it'?s|should\s+be|change\s+(?:the\s+)?amount|amount|rakam|likho|likh\s+do|kar\s+do|karo|wrong\s+amount|galat\s+rakam|different\s+amount)\b", s_num))
@@ -107,7 +111,9 @@ class DraftingMixin:
         )
 
         # If it matches candidate name words (e.g. "Meena Gupta", "Sharma"), let normal resolution run.
-        if not (has_dev_neg or has_comma_no or has_currency or has_verb or corr or bare_large_num):
+        # "nahi 350, doosri wali": a number too large to be a choice is the new amount, and the name is asked again.
+        neg_large_num = has_neg_cue and len(nums) == 1 and float(nums[0]) > len(asked.candidates)
+        if not (has_dev_neg or has_comma_no or has_currency or has_verb or corr or bare_large_num or neg_large_num):
             return None
         # Avoid catching e.g. "no, Meena Sharma" or "nahi, dusri wali" as a bad amount
         if not nums and not phrasing.amount_problem(s_raw) and not re.search(
@@ -136,7 +142,7 @@ class DraftingMixin:
         # Ambiguous small integer like "no, 2" (comma + no currency/verb + <= len(candidates))
         if (
             has_comma_no and len(nums) == 1 and "." not in nums[0] and not has_currency and not has_verb
-            and not has_dev_neg and 1 <= int(float(nums[0])) <= len(asked.candidates)
+            and 1 <= int(float(nums[0])) <= len(asked.candidates)
         ):
             n_val = int(float(nums[0]))
             prompt = msg(
@@ -276,6 +282,8 @@ class DraftingMixin:
         entry = str(legacy.get("entry_type_hint") or "debit")
         step = legacy["ui_plan"][-1]
         step["payload"].update(customer=name, amount=amount or None, entry_type=entry)
+        if entry == "credit" and legacy.get("payment_mode_hint"):
+            step["payload"]["payment_mode"] = legacy["payment_mode_hint"]  # money by UPI is not in the drawer
         rs = f"₹{amount:g}" if amount else "₹ __"
         step["label"] = f"{name or 'Customer'}: {rs} {'received' if entry == 'credit' else 'on credit'}"
         step["hinglish_label"] = f"{name or 'Customer'} ka {rs} {'jama' if entry == 'credit' else 'udhaar'}"

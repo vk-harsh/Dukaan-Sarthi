@@ -533,7 +533,9 @@ def route_utterance(
 
     # WRITE 3: Daybook cash in/out ("500 rupaye chai ke kharche mein gaye", "200 chai pani kharcha likho", "bijli ka bill 1500 kharcha daalo")
     is_daybook_out = any(k in ql_num for k in ("kharcha", "expense", "chai", "bijli", "rent", "salary", "bhada", "gaye")) and bool(re.search(r"\d+", ql_num))
-    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+|\d+.*\b(?:se|from)\b", ql_num))  # "Meena se 280 aaye" or "280 Meena se aaye" and any(k in ql_num for k in ("mile", "mil gaye", "mil gaya", "mila", "aaye", "received", "jama hue"))
+    # "Meena se 280 aaye" or "280 Meena se aaye". Without a word for receiving, "delhi se 3 dabbe" would be cash.
+    is_daybook_in = bool(re.search(r"\b(?:se|from)\b.*\d+|\d+.*\b(?:se|from)\b", ql_num)) and bool(re.search(
+        r"\b(?:mil[aei]|mil\s+ga\w+|aa?y[aei]|aa\s+ga\w+|received|got|took|collected|jama|vasool\w*|vasuli)\b", ql_num))
     if (is_daybook_out or is_daybook_in) and not (names_khata and khata_party(q)) and not any(k in ql_num for k in ("udhaar likh", "vasooli", "kilo", "kg", "packet", "chini")):
         amt_m = re.search(r"(\d+(?:\.\d+)?)", ql_num)
         amt = float(amt_m.group(1)) if amt_m else 0.0

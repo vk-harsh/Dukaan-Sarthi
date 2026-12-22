@@ -51,8 +51,10 @@ _ORDINAL_MAP = {
     "last": -1, "aakhri": -1, "akhiri": -1, "aakhiri": -1, "आखिरी": -1, "अंतिम": -1,
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5,
 }
+_TURNS_DOWN = frozenset("nahi nahin na nope arre are".split())
 # Words that may come with a choice without making it a new request.
 _ANSWER_FILLERS = frozenset(
+    "nambar नंबर नम्बर "
     "wala wali wale vala vali the that this one option number no ko ka ki ke se hi please ji haan han yes woh wo yeh ye mera "
     "select choose pick for of karo kar chahiye kiya kiye kiye liya liye diya diye".split()
 )
@@ -67,6 +69,11 @@ def pick_candidate(candidates: List[ClarificationCandidate], reply: str, origina
     tokens = re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", text)
     if not tokens or len(tokens) > 8:
         return None, False
+    # "नहीं, दूसरी वाली" turns down the question, not the choice. "मीना नंबर 2" repeats the name it was asked about.
+    after_no = tokens[next((i for i, t in enumerate(tokens) if t not in _TURNS_DOWN), len(tokens)):]
+    asked_about = set(re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", normalize_devanagari_text(original_text).lower())) - set(_ORDINAL_MAP)
+    if any(t in _ORDINAL_MAP for t in after_no) and all(t in _ORDINAL_MAP or t in _ANSWER_FILLERS or t in asked_about for t in after_no):
+        tokens = [t for t in after_no if t not in asked_about]
     if all(t in _ORDINAL_MAP or t in _ANSWER_FILLERS for t in tokens):
         said = {_ORDINAL_MAP[t] for t in tokens if t in _ORDINAL_MAP and t != "one"} or {1 for t in tokens if t == "one"}
         if not said and len(candidates) == 1 and {"haan", "han", "yes", "ji"} & set(tokens) and "no" not in tokens:

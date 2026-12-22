@@ -107,7 +107,8 @@ def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, An
     sounds = [_sound(t) for t in tokens]
     near = [
         p for p in people
-        if difflib.SequenceMatcher(None, key, p["name"].lower()).ratio() >= 0.8
+        if set(p["name"].lower().split()) < set(tokens)  # "Lakshmi aunty" may be Lakshmi
+        or difflib.SequenceMatcher(None, key, p["name"].lower()).ratio() >= 0.8
         or _sounds_close(tokens, p["name"].lower().split())
         or (all(len(x) > 1 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
             and bool(re.search(r"[\u0900-\u097f]", key)) != bool(re.search(r"[\u0900-\u097f]", p["name"])))
