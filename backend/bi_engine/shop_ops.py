@@ -914,6 +914,7 @@ class ShopOperationsService:
             "payment_said": parsed["payment_mode"] is not None,
             "ambiguous_items": [f"{u['said']}: {', '.join(u['names'])}" for u in parsed["unclear"]],
             "unclear": parsed["unclear"],
+            "skipped": parsed["skipped"],
             "missing_prices": [i["product_name"] for i in items_out if i["unit_price"] <= 0],
             "requires_confirmation": True,
         }

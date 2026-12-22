@@ -105,7 +105,8 @@ def _msg(lang: LangCode, en: str, hi: str, hinglish: str) -> str:
 
 def _normalize_text(text: str, assistant_name: str) -> Tuple[str, str, bool]:
     stripped, prefix_stripped = strip_assistant_prefix(text, assistant_name)
-    raw = join_digit_groups(re.sub(r"\s+", " ", stripped).strip())
+    # A new line starts a new item: "2 maggi / 3 kilo maida" must not become "2 maggi 3 kilo maida".
+    raw = join_digit_groups(re.sub(r"\s+", " ", re.sub(r"[,\s]*[\r\n]+\s*", " , ", stripped.strip())).strip())
     hi = normalize_devanagari_text(raw)
     clean = strip_conversational_fillers(hi)
     phon = normalize_phonetic_tokens(clean)
@@ -514,6 +515,8 @@ class AssistantCommandService(DraftingMixin):
                 return amt_corr
         if services_ctx is not None:
             fixed = self._try_person_or_mode(base, who, asked, raw_input, services_ctx)
+            if fixed is None:
+                fixed = self._try_none_of_these(base, who, asked, raw_input, services_ctx)
             if fixed is not None:
                 return fixed
         chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
@@ -1010,7 +1013,7 @@ class AssistantCommandService(DraftingMixin):
             if draft["items"] or built["unclear"]:
                 return self._draft_bill(base, who, legacy, {
                     "items": draft["items"], "unclear": built["unclear"], "customer": draft["customer_name"],
-                    "payment_mode": draft["payment_mode"] if built["payment_said"] else None,
+                    "payment_mode": draft["payment_mode"] if built["payment_said"] else None, "skipped": built["skipped"],
                 }, services_ctx)
         return self._wrap_legacy(req_id, op_id, src, lk, safe_role, session_id, safe_shop, ctx_ver, legacy)
 

@@ -22,7 +22,7 @@ from asistent.contracts import (
     localized_error,
 )
 from asistent.entity_resolution import customer_candidates, has_khata, product_candidates, resolve_party
-from bi_engine.bill_draft import fill_line, match_products
+from bi_engine.bill_draft import fill_line, make_line, match_products
 from bi_engine.hinglish_lexicon import normalize_devanagari_text
 from bi_engine.intent_router import khata_party, normalize_indian_numbers_and_units, route_utterance
 from bi_engine.spoken import sounds_same
@@ -33,6 +33,9 @@ Who = Tuple[str, str, str]  # session, role, shop
 
 def msg(lang: LangCode, en: str, hi: str, hinglish: str) -> str:
     return en if lang == "en" else hi if lang == "hi" else hinglish
+
+
+_PLAIN_NO_RE = re.compile(r"^\s*(?:(?:nahi+n?|no|nope|none)(?:\s+(?:nahi+n?|ji|of\s+(?:these|them)))*|(?:inmein|in\s*mein)\s+se\s+(?:koi\s+)?nahi+n?|koi\s+nahi+n?)[\s.!]*$")
 
 
 class DraftingMixin:
@@ -313,6 +316,18 @@ class DraftingMixin:
         cmd.error_code = {"customer": ErrorCode.CUSTOMER_AMBIGUOUS, "product": ErrorCode.PRODUCT_NOT_FOUND}.get(kind)
         return cmd
 
+    def _try_none_of_these(self, base: Base, who: Who, asked: Any, raw: str, ctx: Any) -> Optional[AssistantCommand]:
+        """ "Did you mean Dettol?" "Nahi." The rest of the order goes on; this line stays in the person's own words."""
+        if not asked or asked.kind != "product_ambiguity" or (asked.resume or {}).get("kind") != "bill":
+            return None
+        state = asked.resume["state"]
+        if not (state["items"] or state["unclear"]) or not _PLAIN_NO_RE.match(normalize_devanagari_text(raw).lower()):
+            return None
+        session, role, shop = who
+        self.context.resolve_clarification(session, role, raw, shop_id=shop)
+        none = ClarificationCandidate(index=0, stable_id="prod_none", kind="product", label=asked.original_text, payload={"not_listed": asked.original_text})
+        return self._carry_on(base, who, asked.resume, none, ctx)
+
     def _ask_customer(
         self, base: Base, who: Who, said: str, people: List[Dict[str, Any]], or_new: bool, resume: Dict[str, Any],
     ) -> AssistantCommand:
@@ -408,10 +423,10 @@ class DraftingMixin:
     def _draft_bill(self, base: Base, who: Who, legacy: Dict[str, Any], state: Dict[str, Any], ctx: Any) -> AssistantCommand:
         """Everything the bill needs is known, or the first unclear item becomes one question."""
         lk, ops = base["language"], ctx.shop_ops
-        if state["unclear"]:
-            ask, rest = state["unclear"][0], state["unclear"][1:]
-            if ask["why"] == "quantity":
-                return self._ask_quantity(base, ask["names"][0], ops)
+        catalog = ops._load_product_catalog_map()
+        which = next((n for n, u in enumerate(state["unclear"]) if u["why"] == "product"), None)
+        if which is not None:
+            ask, rest = state["unclear"][which], state["unclear"][:which] + state["unclear"][which + 1:]
             by_name = {p["product_name"]: p for p in ops.inventory.list_products(include_cost=False)}
             products = [by_name[n] for n in ask["names"] if n in by_name]
             if products:
@@ -420,8 +435,22 @@ class DraftingMixin:
                     msg(lk, f'Did you mean this for "{said}"?', f'"{said}" से यह मतलब था?', f'"{said}" se yeh matlab tha?') if len(products) == 1
                     else msg(lk, f'Which "{said}"?', f'कौन सा "{said}"?', f'Kaun sa "{said}"?')
                 )
-                resume = {"kind": "bill", "legacy": legacy, "state": {**state, "unclear": rest}, "want": ask["want"], "at": ask["at"]}
+                resume = {"kind": "bill", "legacy": legacy, "state": {**state, "unclear": rest}, "want": ask["want"], "at": ask["at"], "after": which}
+                if state["items"] or rest:  # a wrong suggestion must not cost the rest of the order
+                    prompt += msg(lk, ' If not, say "no".', ' नहीं हो तो "नहीं" बोलें।', ' Nahi ho to "nahi" bolein.')
                 return self._ask_which(base, who, "product", prompt, product_candidates(products), resume, said)
+            return self._draft_bill(base, who, legacy, {**state, "unclear": rest}, ctx)
+
+        # What is known is kept. Nothing opens while part of the order is still open: one question settles all of it.
+        open_lines = [(u["at"], u["names"][0]) for u in state["unclear"] if u["names"][0] in catalog]
+        no_price = [i["product_name"] for i in state["items"] if not self._is_sold(i, catalog)]
+        known = [i for i in state["items"] if self._is_sold(i, catalog)]
+        if not known and open_lines:
+            return self._ask_quantity(base, open_lines[0][1], ops)
+        if known and (open_lines or no_price) and not state.get("settled"):
+            return self._ask_rest(base, who, legacy, state, known, no_price, [name for _at, name in open_lines])
+        for at, name in reversed(open_lines):  # chosen to be filled in on the bill, which cannot be saved without a quantity
+            state["items"].insert(at, make_line(name, catalog[name], 0.0))
 
         payload = legacy["ui_plan"][-1]["payload"]
         payload["items"] = state["items"]
@@ -437,7 +466,7 @@ class DraftingMixin:
                     lk, f'More than one khata could be "{customer}". Choose the name on the bill.',
                     f'"{customer}" एक से ज़्यादा हो सकते हैं। बिल में नाम चुनें।', f'"{customer}" ek se zyada ho sakte hain. Bill mein naam chunein.'))
         unpriced = ", ".join(i["product_name"] for i in state["items"] if not i["unit_price"])
-        if unpriced and len(state["items"]) > 1:
+        if unpriced and len(state["items"]) > 1 and not state.get("settled"):
             return self._ask_what(base, msg(
                 lk, f"Missing price for {unpriced}. Check the product and price, then repeat the bill. Nothing added.",
                 f"{unpriced} का दाम नहीं मिला। नाम और दाम जाँचकर बिल फिर बताइए। अभी कुछ नहीं जोड़ा।",
@@ -448,11 +477,44 @@ class DraftingMixin:
                 lk, f"No price in your product list: {unpriced}. Enter it or pick the right item.",
                 f"आपके माल में रेट नहीं है: {unpriced}। रेट भरें या सही माल चुनें।",
                 f"Aapke maal mein rate nahi hai: {unpriced}. Rate bharein ya sahi maal chunein."))
+        no_count = ", ".join(name for _at, name in open_lines)
+        if no_count:
+            notes.append(msg(lk, f"Enter the quantity: {no_count}.", f"मात्रा भरें: {no_count}।", f"Matra bharein: {no_count}."))
+        left_out = ", ".join(f'"{s}"' for s in [*state.get("left_out", []), *state.get("skipped", [])[:3]])
+        if left_out:
+            notes.append(msg(lk, f"Not on the bill: {left_out}.", f"बिल में नहीं जोड़ा: {left_out}।", f"Bill mein nahi joda: {left_out}."))
         if notes:
             legacy["message"] = " ".join(notes)
         shown = ", ".join(f"{i['quantity']:g} x {i['product_name']}" for i in state["items"][:3]) + ("…" if len(state["items"]) > 3 else "")
         legacy["ui_plan"][-1].update(label=f"Bill: {shown}", hinglish_label=f"Bill: {shown}")
         return self._wrap(base, who, legacy)
+
+    @staticmethod
+    def _is_sold(line: Dict[str, Any], catalog: Dict[str, Any]) -> bool:
+        """A product of this shop with a price. "10 ka Surf" has a price, but Surf may not be one."""
+        return line["product_name"] in catalog and bool(line["unit_price"])
+
+    def _ask_rest(
+        self, base: Base, who: Who, legacy: Dict[str, Any], state: Dict[str, Any], known: List[Dict[str, Any]], no_price: List[str], no_count: List[str],
+    ) -> AssistantCommand:
+        """Part of the order is clear. Leave the rest out, or put it on the bill to be filled in by hand."""
+        lk = base["language"]
+        have = ", ".join(f"{i['quantity']:g} x {i['product_name']}" for i in known)
+        parts = [msg(lk, f"Understood: {have}.", f"समझ आया: {have}।", f"Samajh aaya: {have}.")]
+        if no_price:
+            these = ", ".join(no_price)
+            parts.append(msg(lk, f"No such product or price: {these}.", f"माल या रेट नहीं मिला: {these}।", f"Maal ya rate nahi mila: {these}."))
+        if no_count:
+            these = ", ".join(no_count)
+            parts.append(msg(lk, f"Quantity not clear: {these}.", f"मात्रा साफ़ नहीं: {these}।", f"Matra saaf nahi: {these}."))
+        cands = [
+            ClarificationCandidate(index=1, stable_id="bill_without", kind="bill_rest", payload={"rest": False}, label=msg(
+                lk, "Make the bill without them", "इनके बिना बिल बनाएँ", "Inke bina bill banayein")),
+            ClarificationCandidate(index=2, stable_id="bill_with", kind="bill_rest", payload={"rest": True}, label=msg(
+                lk, "Add them too, I will fill in what is missing", "इन्हें भी रखें, बाकी मैं भरूँगा", "Inhein bhi rakhein, baaki main bharunga")),
+        ]
+        resume = {"kind": "bill_rest", "legacy": legacy, "state": state}
+        return self._ask_which(base, who, "bill_rest", " ".join(parts), cands, resume, "")
 
     def _first_of_previous(self, base: Base, who: Who, keep: int, mem: Any, said: str, ctx: Any) -> AssistantCommand:
         """The first few of the products just shown, in the order they were shown."""
@@ -498,14 +560,28 @@ class DraftingMixin:
             out = self._draft_khata(base, who, legacy, ctx, customer_known=True)
         elif resume["kind"] == "bill":
             state = copy.deepcopy(resume["state"])
-            meta = ops._load_product_catalog_map().get(picked["product_name"])
-            line = fill_line(picked["product_name"], meta, resume["want"]) if meta else None
+            if "not_listed" in picked:
+                count = 1.0 if resume["want"].get("rupees") else float(resume["want"].get("quantity") or 0)
+                line: Optional[Dict[str, Any]] = make_line(picked["not_listed"], {}, count)
+            else:
+                meta = ops._load_product_catalog_map().get(picked["product_name"])
+                line = fill_line(picked["product_name"], meta, resume["want"]) if meta else None
+            after = int(resume.get("after") or 0)
             if line is None:
-                return self._ask_quantity(base, picked["product_name"], ops)
-            state["items"].insert(resume["at"], line)
-            for later in state["unclear"]:
-                later["at"] += 1
+                state["unclear"].insert(after, {
+                    "said": picked["product_name"], "want": resume["want"], "at": resume["at"], "names": [picked["product_name"]], "why": "quantity"})
+            else:
+                state["items"].insert(resume["at"], line)
+                for later in state["unclear"][after:]:
+                    later["at"] += 1
             out = self._draft_bill(base, who, copy.deepcopy(resume["legacy"]), state, ctx)
+        elif resume["kind"] == "bill_rest":
+            state = copy.deepcopy(resume["state"])
+            if not picked.get("rest"):
+                catalog = ops._load_product_catalog_map()
+                state["left_out"] = [i["product_name"] for i in state["items"] if not self._is_sold(i, catalog)] + [u["names"][0] for u in state["unclear"]]
+                state.update(items=[i for i in state["items"] if self._is_sold(i, catalog)], unclear=[])
+            out = self._draft_bill(base, who, copy.deepcopy(resume["legacy"]), {**state, "settled": True}, ctx)
         elif resume["kind"] == "khata_patch":
             return self._patched(base, who, "khata", {"customer": picked["customer_name"]})
         if out is not None:

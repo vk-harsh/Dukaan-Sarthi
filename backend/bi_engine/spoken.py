@@ -9,6 +9,7 @@ A number word on its own is left alone, because "do" is also "give" and "saath" 
 
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from functools import lru_cache
@@ -196,7 +197,7 @@ def _sound_latin(word: str) -> Sound:
 
 
 def is_hindi(word: str) -> bool:
-    return bool(re.search(r"[\u0900-\u097f]", word))
+    return not word.isascii() and bool(re.search(r"[\u0900-\u097f]", word))
 
 
 def sounds_same(a: str, b: str) -> bool:
@@ -210,43 +211,49 @@ def sounds_same(a: str, b: str) -> bool:
 
 # ── Everyday words for goods ──────────────────────────────────────────
 GOODS: Tuple[FrozenSet[str], ...] = tuple(frozenset(line.split()) for line in """
-onion onions pyaaz pyaz pyaj kanda
-potato potatoes aloo alu aaloo batata
-tomato tomatoes tamatar
+onion onions pyaaz pyaz pyaj piyaz kanda
+potato potatoes aloo alu aaloo aalu batata batate
+tomato tomatoes tamatar tamater tamaatar
 egg eggs anda ande andey
-rice chawal chaawal
+rice chawal chaawal chaval
 sugar chini cheeni shakkar
 salt namak
 flour aata atta aataa
 tea chai
 milk doodh dudh
 oil tel
-soap sabun saabun
+soap soaps sabun saabun
 butter makkhan makhan
 curd dahi yogurt
 paneer panir
 jaggery gud gur
 turmeric haldi
-chilli chili mirch mirchi
+chilli chili chillies chilies mirch mirchi
+green hari hara hare
 coriander dhaniya dhania
-cumin jeera zeera
+cumin jeera zeera jira
 ginger adrak
-garlic lahsun lehsun
-lemon nimbu
+garlic lahsun lehsun lahsan lasun
+lemon lemons nimbu limbu
 banana bananas kela kele
 apple apples seb
 dal daal daal lentil lentils
+toor tur tuvar toovar arhar
+moong mung moog
+masoor masur malka
 chickpea chickpeas chana chane
 kidney rajma
 peanut peanuts moongfali mungfali
+mustard sarson sarso sarsu
+sunflower surajmukhi
 biscuit biscuits
 bread pav double-roti
 water pani paani
-matchbox maachis machis
+matchbox matchboxes maachis machis
 candle candles mombatti
 broom jhaadu jhadu
 notebook copy kaapi
-semolina sooji suji rava
+semolina sooji suji rava rawa
 gram besan
 vermicelli sevai seviyan
 raisin raisins kishmish
@@ -263,3 +270,41 @@ def same_goods(word: str) -> FrozenSet[str]:
         if word in group or (is_hindi(word) and any(sounds_same(word, w) for w in group)):
             out |= group
     return frozenset(out)
+
+
+# Two or three words that name one kind of goods. The right side is in the words above, so it still has to match a product.
+_PHRASES: Tuple[Tuple[str, str], ...] = tuple((rf"\b(?:{a})\b", b) for a, b in (
+    (r"(?:chai|tea)\s*(?:patti|pati|leaf|leaves|powder)|chaipatti", "tea"),
+    (r"(?:gehu|gehun|wheat|chakki)\s+(?:ka\s+)?(?:atta|aata|aataa|flour)", "atta"),
+    (r"(?:gram|chickpea|chana)\s+flour|chan[ae]\s+ka\s+a+t+a+", "besan"),
+    (r"double\s*roti", "bread"),
+    (r"(?:refined|all purpose)\s+(?:wheat\s+)?flour", "maida"),
+    (r"flattened\s+rice|pohe|pohaa", "poha"),
+    (r"(?:desi|shuddh|pure)\s+ghee", "ghee"),
+    (r"(?:lal\s+mirchi?|red\s+chill?i(?:es)?|mirchi|chill?i)\s+(?:ka\s+)?powder|pisi\s+(?:lal\s+)?mirch", "mirch powder"),
+    (r"(haldi|turmeric|jeera|cumin|dhaniya|coriander)\s+powder", r"\1"),
+    (r"(?:sada|plain|normal)\s+(chawal|rice|namak|salt)", r"\1"),
+    (r"(?:dhaniya|coriander)\s+(?:patta|patti|leaves)", "dhaniya"),
+    (r"(?:washing|kapde\s+(?:dhone\s+)?(?:ka|wala))\s+powder", "detergent powder"),
+    (r"bartan\s+(?:dhone\s+)?(?:(?:ka|wala|wali)\s+)?(?:sabun|soap|bar)|dish\s*wash(?:ing)?\s+(?:sabun|soap|bar)", "dishwash bar"),
+    (r"naha?ne\s+(?:ka|wala)\s+(?:sabun|soap)|bathing\s+(?:soap|bar)", "bath soap"),
+    (r"tooth\s+paste", "toothpaste"),
+    (r"match\s*(?:sticks?|box(?:es)?)", "matchbox"),
+    (r"parle\s*ji", "parle g"),
+))
+
+
+def goods_phrase(text: str) -> str:
+    """'chai patti' as 'tea', 'gehu ka atta' as 'atta'. The text itself when it holds no such phrase."""
+    for pattern, name in _PHRASES:
+        text = re.sub(pattern, name, text)
+    return text
+
+
+@lru_cache(maxsize=4096)
+def misspelt_goods(word: str) -> str:
+    """The everyday word this is probably a slip for. Only good enough to ask about."""
+    known = {w for group in GOODS for w in group}
+    if len(word) < 4 or word in known or is_hindi(word):
+        return ""
+    return next(iter(difflib.get_close_matches(word, sorted(known), n=1, cutoff=0.8)), "")
