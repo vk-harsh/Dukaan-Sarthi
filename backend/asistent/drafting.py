@@ -78,6 +78,33 @@ class DraftingMixin:
         s_norm = re.sub(r"(?<=\d),(?=\d{2,3}(?!\d))", "", s_norm)
         s_num = normalize_indian_numbers_and_units(s_norm).lower().replace("’", "'").strip()
 
+        # The cashier can correct the direction before choosing a customer.
+        # Keep the identity unresolved and invalidate previous approvals.
+        direction = re.fullmatch(r"(udhaar|udhar|jama)\s+nahi[n]?\s*[,।]?\s*(udhaar|udhar|jama)[.।]?", s_num)
+        if (asked.kind == "customer_ambiguity" and direction
+                and (direction[1] == "jama") != (direction[2] == "jama")):
+            resume = copy.deepcopy(asked.resume)
+            paid = direction[2] == "jama"
+            resume["legacy"].update(entry_type_hint="credit" if paid else "debit", entry_type_unclear=False)
+            payload = resume["legacy"]["ui_plan"][-1]["payload"]
+            if not paid:
+                payload.pop("payment_mode", None)
+                resume["legacy"].pop("payment_mode_hint", None)
+                if payload.get("note") == "Vasooli / Jama":
+                    payload["note"] = ""
+            amount = float(resume["legacy"].get("amount_hint") or 0)
+            rs = f"₹{amount:g} " if amount else ""
+            prompt = msg(base["language"],
+                         f"{rs}{'received' if paid else 'on credit'}. Which customer?",
+                         f"{rs}{'जमा' if paid else 'उधार'}। किस ग्राहक के लिए?",
+                         f"{rs}{'jama' if paid else 'udhaar'}. Kaun se grahak?")
+            session, role, shop = who
+            self.context.update_clarification(session, role, prompt=prompt, resume=resume, shop_id=shop)
+            cmd = self._ask_what(base, prompt, "clarify_customer")
+            cmd.clarification_options = list(asked.candidates)
+            cmd.error_code = ErrorCode.CUSTOMER_AMBIGUOUS
+            return cmd
+
         # Never swallow cancellations, navigation, questions, or new business queries
         if re.search(
             r"\b(?:open|show|go\s+to|billing|inventory|maal|reports|hisaab|settings|dashboard|home|"
@@ -234,6 +261,10 @@ class DraftingMixin:
         rs = f"₹{amount:g} " if amount else ""  # the amount stays in the entry while the name is asked
         prompt = msg(lk, f'{rs}for which "{said}"?' if rs else f'Which "{said}"?', f'{rs}किस "{said}" के लिए?' if rs else f'कौन से "{said}"?',
                      f'{rs}kis "{said}" ke liye?' if rs else f'Kaun se "{said}"?')
+        if or_new and len(people) == 1 and len(cands) == 2:
+            prompt = msg(lk, f'{rs}Existing account "{people[0]["name"]}" or new account "{said}"?',
+                         f'{rs}पुराना खाता "{people[0]["name"]}" या नया खाता "{said}"?',
+                         f'{rs}Purana khata "{people[0]["name"]}" ya naya khata "{said}"?')
         return self._ask_which(base, who, "customer", prompt, cands, resume, said)
 
     def _ask_quantity(self, base: Base, name: str, ops: Any) -> AssistantCommand:

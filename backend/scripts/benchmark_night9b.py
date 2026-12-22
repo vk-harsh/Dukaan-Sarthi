@@ -49,12 +49,7 @@ def _metrics(fe: Any, actual: List[float], pred: List[float]) -> Dict[str, Any]:
 
 
 def _interval(fe: Any, residuals: List[float]):
-    """The live forecast's range: residual quantiles from the selection backtest, used only with 10 or more."""
-    import numpy as np
-    if len(residuals) < 10:
-        return None
-    lo, hi = np.quantile(np.array(residuals, dtype=float), [fe.TAIL, 1.0 - fe.TAIL])
-    return min(float(lo), 0.0), max(float(hi), 0.0)
+    return fe.residual_band(residuals)
 
 
 def scenario_block(fe: Any, gen: Any, seed_base: int = 100) -> List[Dict[str, Any]]:

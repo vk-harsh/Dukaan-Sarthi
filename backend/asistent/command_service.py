@@ -295,6 +295,11 @@ def _match_business_tool(ql: str, raw: str) -> Optional[Tuple[str, Dict[str, Any
     if re.search(r"\b(?:low[\s-]*(?:in\s+)?stock|out\s+of\s+stock|kaunsa\s+maal\s+khatam|kam\s+stock)\b", ql):
         return "get_low_stock_products", {}
 
+    if re.fullmatch(r"aaj(?: ka)? hisa{1,2}b(?: batao| dikhao)?", ql):
+        return "get_today_summary", {"metric": "all"}
+    if re.search(r"\b(?:today|aaj)\b", ql) and re.search(r"\b(?:profit|munafa|kamai)\b", ql) and not re.search(r"\b(?:kal|yesterday|week|month|last|compare|vs)\b", ql):
+        return "get_owner_profit", {"days": 1}
+
     # Owner-only profit
     if re.search(r"\b(?:profit|munafa|margin|gross\s+profit|kamai)\b", ql) and re.search(r"\b(?:month|mahine|this|last|my|kitna|what|show|batao|dikhao)\b", ql):
         days = 7 if "week" in ql or "haft" in ql else 30
@@ -326,6 +331,8 @@ def _is_ambiguous_kal(ql: str, raw: str) -> bool:
     has_kal = bool(re.search(r"\bkal\b", ql)) or ("कल" in raw)
     if not has_kal:
         return False
+    if re.fullmatch(r"kal(?: ka)? hisa{1,2}b(?: batao| dikhao)?", ql):
+        return True
     has_sales = bool(re.search(r"\b(?:bikri|sale|sales|galla|business|dhandha)\b", ql)) or ("बिक्री" in raw)
     if not has_sales:
         return False
@@ -947,6 +954,10 @@ class AssistantCommandService(DraftingMixin):
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
         if services_ctx is not None and legacy.get("sub_intent") in ("nl2sql", "write_khata", "write_daybook", "safe_fail", None):
             entry = phrasing.english_ledger_entry(raw_input)
+            if not entry and any(word in raw_input for word in ("देकर", "भेज")):
+                receipt = phrasing.hindi_receipt(normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(ql)))
+                if receipt and has_khata(services_ctx.shop_ops, receipt["customer_hint"]):
+                    entry = receipt
             if entry is None and phrasing.english_ledger_entry(raw_input, loose=True) and phrasing.amount_problem(raw_input):
                 entry = phrasing.english_ledger_entry(raw_input, loose=True)  # an entry with an amount that needs asking, below
             if entry:

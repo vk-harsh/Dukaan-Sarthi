@@ -353,7 +353,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Dukaan Sarthi + Assistant API",
     description="Local BI Engine + Windows Assistant for Small Business",
-    version="1.0.2",
+    version="1.0.3",
     lifespan=lifespan,
 )
 
@@ -1134,7 +1134,7 @@ def export_support_report():
         "python": sys.version,
         "platform": sys.platform,
         "migration_version": mig_ver,
-        "app_version": "1.0.2",
+        "app_version": "1.0.3",
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -1734,6 +1734,14 @@ async def customers_delete(customer_id: int, http_req: Request, reason: str = "o
 
 @app.post("/api/daybook/entry")
 async def daybook_add(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    import math
+    try:
+        raw_amount = payload.get("amount")
+        amount = float(raw_amount)
+        if isinstance(raw_amount, bool) or not math.isfinite(amount) or amount <= 0:
+            raise ValueError
+    except (ValueError, TypeError, OverflowError):
+        raise HTTPException(status_code=400, detail="Enter a positive daybook amount.")
     asst_idem = _authorize_assistant_commit(
         http_req,
         payload.get("assistant_approval"),
@@ -1744,7 +1752,7 @@ async def daybook_add(http_req: Request, payload: Dict[str, Any] = Body(...)):
             "success": True,
             **shop_ops.add_daybook_entry(
                 direction=payload.get("direction", "out"),
-                amount=float(payload.get("amount", 0.0)),
+                amount=amount,
                 mode=payload.get("mode", "cash"),
                 category=payload.get("category", "other"),
                 party_name=payload.get("party_name", ""),
@@ -1830,6 +1838,9 @@ async def bills_draft(payload: Dict[str, Any] = Body(...)):
 
 @app.post("/api/bills/commit")
 async def bills_commit(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    lines = payload.get("items")
+    if not isinstance(lines, list) or any(not isinstance(line, dict) or line.get("quantity", line.get("qty")) in (None, "") for line in lines):
+        raise HTTPException(status_code=400, detail="Quantity required for each bill item.")
     asst_idem = _authorize_assistant_commit(
         http_req,
         payload.get("assistant_approval"),
@@ -1866,7 +1877,7 @@ async def bills_cancel(invoice_no: str, http_req: Request, payload: Dict[str, An
 @app.get("/api/saves/lookup")
 async def lookup_saved_transaction(
     http_req: Request,
-    kind: str = Query(..., pattern="^(bill|khata|payment)$"),
+    kind: str = Query(..., pattern="^(bill|khata|payment|purchase|supplier_payment|refund)$"),
     key: str = Query(..., min_length=4, max_length=120),
     role: str = Query(..., pattern="^(owner|staff)$"),
     scope: str = Query(..., max_length=64),
@@ -1881,6 +1892,28 @@ async def lookup_saved_transaction(
     if scope != _scope:
         raise HTTPException(status_code=409, detail="SHOP_CHANGED: The shop data was restored after this save was tried.")
     clean_key = key.strip()
+    if kind in ("purchase", "supplier_payment", "refund"):
+        _require_owner(http_req)
+        with op_store._lock:
+            if kind == "purchase":
+                row = op_store.conn.execute(
+                    "SELECT p.id, s.name, p.total_paise, p.is_cancelled FROM purchases p "
+                    "JOIN suppliers s ON p.supplier_id=s.id WHERE p.idempotency_key=?", (clean_key,)
+                ).fetchone()
+            elif kind == "supplier_payment":
+                row = op_store.conn.execute(
+                    "SELECT l.id, s.name, -l.amount_paise, 0 FROM supplier_ledger l "
+                    "JOIN suppliers s ON l.supplier_id=s.id WHERE l.kind='payment' AND l.source_ref=?",
+                    ("payment:" + clean_key,)
+                ).fetchone()
+            else:
+                row = op_store.conn.execute(
+                    "SELECT return_no, invoice_no, total_paise, 0 FROM bill_returns WHERE idempotency_key=?", (clean_key,)
+                ).fetchone()
+        if row is None:
+            return {"success": True, "found": False}
+        return {"success": True, "found": True, "kind": kind, "reference": str(row[0]),
+                "customer": row[1], "amount": row[2] / 100, "cancelled": bool(row[3])}
     with op_store._lock:
         if kind == "bill":
             row = op_store.conn.execute(
@@ -2430,12 +2463,12 @@ async def download_export(filename: str):
 @app.get("/health")
 async def health_check():
     if _closed_reason:
-        return {"status": "closed", "version": "1.0.2", "submission_mode": is_submission_mode(), "local_mode": True, "detail": _closed_reason}
+        return {"status": "closed", "version": "1.0.3", "submission_mode": is_submission_mode(), "local_mode": True, "detail": _closed_reason}
     return {
         "status": "healthy",
         "shop_scope": _scope,
         "restore_outcome": _restore_outcome,
-        "version": "1.0.2",
+        "version": "1.0.3",
         "submission_mode": is_submission_mode(),
         "local_mode": privacy_router.is_local_mode() if privacy_router else True,
         "skills_count": len(get_all_skill_definitions()),

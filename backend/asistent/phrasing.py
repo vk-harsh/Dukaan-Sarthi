@@ -20,6 +20,20 @@ _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True
 _PAID_BY = r"cash|nakad|upi|gpay|google\s+pay|phonepe|paytm|bank(?:\s+transfer)?|neft|cheque|check"
 
 
+def hindi_receipt(text: str) -> Optional[Dict[str, Any]]:
+    """A completed payment, with an explicit amount. No bare transfer or future promise."""
+    m = re.fullmatch(
+        r"(?:aaj\s+)?(?P<name>[\u0900-\u0963a-z]+(?:\s+[\u0900-\u0963a-z]+){0,2}?)"
+        r"(?:\s+(?:भाई|ji|bhai))?(?:\s+aaj)?(?:\s+ne)?(?:\s+(?:upi|cash|bank|gpay|paytm)\s+se)?"
+        r"\s+₹?\s*(?P<amount>\d{1,9}(?:\.\d{1,2})?)(?:\s+(?:rupaye|rs|rupees))?\s+"
+        r"(?:देकर\s+(?:गई|गया|गए|गयी)|भेजे|भेज\s+diye)[।.]?", text.strip())
+    if not m or not re.search(r"[\u0900-\u0963]", m["name"]) or float(m["amount"]) <= 0:
+        return None
+    if any(t in m["name"].split() for t in ("kal", "maine", "humne", "मैंने", "हमने", "ko", "se", "ne", "supplier")):
+        return None
+    return dict(customer_hint=m["name"], amount_hint=float(m["amount"]), entry_type_hint="credit")
+
+
 def paid_by(text: str) -> Optional[str]:
     """How a payment was made, when exactly one way is named."""
     ways = {

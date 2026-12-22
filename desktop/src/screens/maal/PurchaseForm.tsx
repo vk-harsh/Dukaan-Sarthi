@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, Purchase, Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError } from '../../hooks/usePendingSaves';
+import { isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Combo } from './Combo';
@@ -117,6 +117,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
     }
     setSaving(true);
     setError('');
+    const finish = trackOwnerSave('purchase', draft.key, draft.supplier.trim(), total);
     try {
       const { purchase } = await request<{ purchase: Purchase & { idempotent_replay: boolean } }>('post', '/api/purchases', {
         supplier_name: draft.supplier.trim(),
@@ -128,6 +129,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
         confirmed: true,
         idempotency_key: draft.key,
       });
+      finish(false);
       const due = rupees(Math.round((purchase.total - purchase.paid) * 100) / 100);
       setMessage(
         purchase.idempotent_replay
@@ -145,6 +147,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
       startOver();
       onSaved();
     } catch (e) {
+      finish(isUncertainSaveError(e));
       if (isSaveConflict(e)) {
         setDraft((d) => ({ ...d, key: newKey('purchase') }));
         onSaved(); // the earlier version belongs in the lists on this screen

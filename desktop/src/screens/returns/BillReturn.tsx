@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BillDetail, BillReturn as SavedReturn, ReturnAmounts } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { saveErrorText } from '../../hooks/usePendingSaves';
+import { saveErrorText, isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, sanitizeUiError, saveConflictText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Dialog } from '../bill/Dialog';
@@ -76,6 +76,7 @@ export function BillReturn({
     }
     setSaving(true);
     setError(null);
+    const finish = trackOwnerSave('refund', key.current, invoiceNo, (amounts?.money_back ?? 0) + (amounts?.khata_reduced ?? 0));
     try {
       const r = await request<{ bill_return: SavedReturn }>('post', `${url}/returns`, {
         items: items(),
@@ -84,8 +85,10 @@ export function BillReturn({
         confirmed: true,
         idempotency_key: key.current,
       });
+      finish(false);
       onSaved(r.bill_return);
     } catch (e) {
+      finish(isUncertainSaveError(e));
       if (isSaveConflict(e)) {
         // An earlier version of this return went through. Show the bill as it is now and start again.
         key.current = `return-${crypto.randomUUID()}`;

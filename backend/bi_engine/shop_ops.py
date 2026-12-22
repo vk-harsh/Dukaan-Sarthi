@@ -387,7 +387,8 @@ class ShopOperationsService:
         return d.isoformat()
 
     def post_daybook(
-        self, direction: str, amount_paise: int, mode: str, category: str, party_name: str, note: str, source_type: str, source_ref: str
+        self, direction: str, amount_paise: int, mode: str, category: str, party_name: str, note: str, source_type: str, source_ref: str,
+        *, business_date: Optional[str] = None,
     ) -> int:
         """Automatic daybook line for a bill or purchase. Call inside op_store.transaction()."""
         cur = self.op_store.conn.execute(
@@ -395,7 +396,7 @@ class ShopOperationsService:
             INSERT INTO daybook_entries (business_date, direction, amount_paise, mode, category, party_name, note, created_at, source_type, source_ref)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (self.next_open_date(), direction, amount_paise, mode, category, party_name, note, time.time(), source_type, source_ref),
+            (business_date or self.next_open_date(), direction, amount_paise, mode, category, party_name, note, time.time(), source_type, source_ref),
         )
         return int(cur.lastrowid)
 
@@ -663,6 +664,21 @@ class ShopOperationsService:
             last = conn.execute(
                 "SELECT * FROM daybook_closures WHERE business_date < ? AND is_closed = 1 ORDER BY business_date DESC LIMIT 1", (bdate,)
             ).fetchone()
+            # Count only cash between the latest explicit opening/count and this
+            # day. A saved zero is a reset, not a missing opening.
+            if day is None:
+                anchor = conn.execute(
+                    "SELECT * FROM daybook_closures WHERE business_date < ? ORDER BY business_date DESC LIMIT 1",
+                    (bdate,),
+                ).fetchone()
+                anchor_date = anchor["business_date"] if anchor else ""
+                closed_anchor = bool(anchor and anchor["is_closed"])
+                moved = conn.execute(
+                    "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_paise ELSE -amount_paise END),0) "
+                    "FROM daybook_entries WHERE mode='cash' AND business_date < ? "
+                    "AND (business_date > ? OR (business_date = ? AND ?))",
+                    (bdate, anchor_date, anchor_date, not closed_anchor),
+                ).fetchone()[0]
             unclosed = conn.execute(
                 """
                 SELECT DISTINCT business_date FROM daybook_entries
@@ -675,15 +691,19 @@ class ShopOperationsService:
         closed = bool(day and int(day["is_closed"]) == 1)
         if day:
             opening, opening_from = int(day["opening_paise"]), bdate
-        elif last:
-            opening, opening_from = int(last["counted_cash_paise"]), str(last["business_date"])
         else:
-            opening, opening_from = 0, None
+            opening = int(last["counted_cash_paise"]) if last else 0
+            opening_from = last["business_date"] if last else None
+        # Uncounted money is an estimate; never silently turn it into an opening count.
+        estimated = opening if day else int(moved) + (
+            int(anchor["counted_cash_paise" if closed_anchor else "opening_paise"]) if anchor else 0
+        )
         return {
             "business_date": bdate,
             "is_closed": closed,
             "opening": paise_to_rupees(opening),
             "opening_from": opening_from,
+            "estimated_opening": paise_to_rupees(estimated) if estimated != opening else None,
             "counted_cash": paise_to_rupees(int(day["counted_cash_paise"])) if closed else None,
             "difference": paise_to_rupees(int(day["diff_paise"])) if closed else None,
             "unclosed_days": [str(r["business_date"]) for r in unclosed],
@@ -711,8 +731,9 @@ class ShopOperationsService:
 
     def daybook_summary(self, business_date: Optional[str] = None, opening_balance: Optional[float] = None) -> Dict[str, Any]:
         bdate = self._today_str(business_date)
-        if opening_balance is None:
-            opening_p = to_paise(self.daybook_status(bdate)["opening"])
+        status = self.daybook_status(bdate) if opening_balance is None else None
+        if status is not None:
+            opening_p = to_paise(status["opening"])
         else:
             opening_p = to_paise(opening_balance)
         with self.op_store._lock:
@@ -735,6 +756,7 @@ class ShopOperationsService:
             "total_out": paise_to_rupees(out_p),
             "closing": paise_to_rupees(closing_p),
             "expected_cash": paise_to_rupees(expected_cash_p),
+            "estimated_opening": status["estimated_opening"] if status else None,
             "closing_formatted": format_inr(paise_to_rupees(closing_p)),
             "is_closed": bool(closure and int(closure["is_closed"]) == 1),
             "entries": [
@@ -996,7 +1018,6 @@ class ShopOperationsService:
         shop = self.get_shop_profile()
         has_gst = bool(shop.get("gstin")) or gst_p > 0
         doc_type = "Tax Invoice" if has_gst else "Bill of Supply"
-        fy = self.current_fy_label()
         now = time.time()
 
         customer = " ".join(str(customer_name or "").split()) or "Walk-in"
@@ -1019,6 +1040,8 @@ class ShopOperationsService:
                             or json.loads(existing["items_json"]) != computed_items):
                         raise ValueError("SAVE_CONFLICT: This key already belongs to another bill.")
                     return self._bill_result(existing, replay=True)
+            bill_date = self.next_open_date()
+            fy = self.current_fy_label(datetime.fromisoformat(bill_date))
             seq_row = conn.execute("SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (fy,)).fetchone()
             seq_num = int(seq_row["next_seq"]) if seq_row else 1
             conn.execute("INSERT OR REPLACE INTO bill_sequences (fy_label, next_seq) VALUES (?, ?)", (fy, seq_num + 1))
@@ -1033,7 +1056,7 @@ class ShopOperationsService:
                 """,
                 (
                     inv_no, fy, customer, pm, doc_type, taxable_p, gst_p, total_p, json.dumps(computed_items), json.dumps(shop),
-                    str(idempotency_key) if idempotency_key else None, now, self.next_open_date(), paid_p,
+                    str(idempotency_key) if idempotency_key else None, now, bill_date, paid_p,
                 ),
             )
             bid = int(cur.lastrowid)
@@ -1053,7 +1076,7 @@ class ShopOperationsService:
                         )
             self._insert_bill_items(inv_no, computed_items, costs)
             if paid_p:
-                self.post_daybook("in", paid_p, "cash" if pm == "udhaar" else pm, "sale", customer, f"Bill {inv_no}", "bill", inv_no)
+                self.post_daybook("in", paid_p, "cash" if pm == "udhaar" else pm, "sale", customer, f"Bill {inv_no}", "bill", inv_no, business_date=bill_date)
             if due_p:
                 self._post_khata(customer, f"Bill {inv_no}", "udhaar_debit", due_p, "bill", inv_no)
             self.op_store.audit("BILL_SAVE", {"invoice_no": inv_no, "total_paise": total_p, "due_paise": due_p}, bid)

@@ -11,6 +11,7 @@ interface Daybook {
   business_date: string;
   opening: number;
   expected_cash: number;
+  estimated_opening?: number | null;
   is_closed: boolean;
 }
 
@@ -30,6 +31,10 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setBook(null);
+    setCounted('');
+    setSaved(false);
+    setError(null);
     if (!lastDay) return;
     let current = true;
     request<Daybook>('get', `/api/daybook/summary?business_date=${lastDay}`)
@@ -73,6 +78,13 @@ export function CloseDay({ days, uiLang, date, onSaved }: { date?:string; onSave
 
   return (
     <Card data-sarthi-id="hisaab.close_day" title={t(`${day} ka hisaab band karna baaki hai`, `${day} का हिसाब बंद करना बाकी है`, `Close day pending for ${day}`)}>
+      {book.estimated_opening != null && (
+        <Notice kind="info">{t(
+          `Pichhla hisaab khula hai. Andaza ${rupees(book.estimated_opening)}. Subah ka cash jaanchein.`,
+          `पिछला हिसाब खुला है। अनुमानित शुरुआती नकद ${rupees(book.estimated_opening)}। सुबह की रकम जाँचें।`,
+          `Earlier records are unclosed. Estimated opening cash ${rupees(book.estimated_opening)}. Verify the opening amount.`
+        )}</Notice>
+      )}
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => void close(e)}>
         <Input
           label={t('Subah galle mein tha (₹)', 'सुबह गल्ले में था (₹)', 'Opening cash in drawer (₹)')}

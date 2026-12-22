@@ -7,6 +7,7 @@ Supplier ledger sign: positive = shop owes the supplier, negative = paid or retu
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -122,6 +123,12 @@ class PurchaseService:
         return {"paid": True, "supplier_id": int(sup["id"]), "balance_due": paise_to_rupees(bal)}
 
     # ------------------------------------------------------------------ purchases
+    @staticmethod
+    def _requested_prices(items: List[Dict[str, Any]]) -> List[List[Optional[int]]]:
+        # Current catalog prices can change independently after the purchase.
+        return [[to_paise(item[k]) if item.get(k) is not None else None for k in ("unit_price", "mrp")]
+                for item in items]
+
     def commit_purchase(
         self,
         items: List[Dict[str, Any]],
@@ -216,7 +223,8 @@ class PurchaseService:
                     self.shop_ops.post_daybook(
                         "out", paid_p, payment_mode, "supplier_payment", str(sup["name"]), f"Purchase {bill_no or pid}", "purchase", str(pid)
                     )
-                self.op_store.audit("PURCHASE_SAVE", {"purchase_id": pid, "total_paise": total}, pid)
+                self.op_store.audit("PURCHASE_SAVE", {"purchase_id": pid, "total_paise": total,
+                                                     "requested_prices": self._requested_prices(items)}, pid)
         except sqlite3.IntegrityError as exc:
             if "purchases" in str(exc):
                 raise ValueError(f"Bill {bill_no} from this supplier is already saved.") from exc
@@ -238,6 +246,15 @@ class PurchaseService:
             "SELECT p.supplier_id, s.name, p.bill_no, p.paid_paise FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?",
             (purchase_id,),
         ).fetchone()
+        audit = conn.execute(
+            "SELECT details FROM khata_audit_log WHERE op='PURCHASE_SAVE' AND entry_id=? ORDER BY id DESC LIMIT 1",
+            (purchase_id,),
+        ).fetchone()
+        prices = json.loads(audit["details"]).get("requested_prices") if audit else None
+        requested = self._requested_prices(items)
+        if prices is None:
+            # Legacy purchases did not record explicit price changes. Do not attest to them.
+            prices = [[None, None] for _ in items]
         same_supplier = (
             int(supplier_id) == saved["supplier_id"] if supplier_id is not None
             else " ".join(str(supplier_name or "").split()).lower() == str(saved["name"]).lower()
@@ -263,7 +280,7 @@ class PurchaseService:
                     and rate == float(row["gst_rate"]) and line["total_paise"] == row["total_paise"])
 
         if not (
-            same_supplier and bill_no == saved["bill_no"] and paid_p == saved["paid_paise"]
+            prices == requested and same_supplier and bill_no == saved["bill_no"] and paid_p == saved["paid_paise"]
             and (paid_by is None or paid_by["mode"] == payment_mode)
             and len(items) == len(rows) and all(same_line(i, r) for i, r in zip(items, rows))
         ):

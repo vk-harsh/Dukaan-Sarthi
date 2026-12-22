@@ -28,7 +28,8 @@ for seed_base in (100, 500):   # 100 = the published series; 500 = series nobody
                     for b in base: err[b].append(abs(a-base[b][k]))
                 res=sorted(float(r) for r in (sel.get("_residuals") or []))
                 if len(res)>=10:
-                    lo,hi=min(0,float(np.quantile(res,fe.TAIL))),max(0,float(np.quantile(res,1-fe.TAIL)))
+                    radius=sorted(map(abs,res))[min(len(res), int(np.ceil((len(res)+1)*(1-2*fe.TAIL))))-1]
+                    lo,hi=-radius,radius
                     for a,p in zip(truth,pred): tot+=1; hit+= max(0,p+lo)<=a<=p+hi
             mae={k:sum(v)/len(v) for k,v in err.items()}; best=min(("same_day_last_week","last_day","avg7"),key=mae.get)
             rows.append(dict(seeds=seed_base,scenario=name,h=h,n=len(err["system"]),mae=round(mae["system"],1),avg7=round(mae["avg7"],1),best=best,best_mae=round(mae[best],1),

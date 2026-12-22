@@ -54,7 +54,7 @@ _ORDINAL_MAP = {
 _TURNS_DOWN = frozenset("nahi nahin na nope arre are".split())
 # Words that may come with a choice without making it a new request.
 _ANSWER_FILLERS = frozenset(
-    "nambar नंबर नम्बर "
+    "nambar नंबर नम्बर विकल्प क्रमांक "
     "wala wali wale vala vali the that this one option number no ko ka ki ke se hi please ji haan han yes woh wo yeh ye mera "
     "select choose pick for of karo kar chahiye kiya kiye kiye liya liye diya diye".split()
 )
@@ -84,6 +84,15 @@ def pick_candidate(candidates: List[ClarificationCandidate], reply: str, origina
         if idx == -1:
             return candidates[-1], False
         return (candidates[idx - 1], False) if idx <= len(candidates) else (None, True)
+
+    # An existing account and a new spelling are distinct choices, even if
+    # they sound alike. "Old" is only specific with one existing candidate.
+    if any(c.stable_id == "cust_new" for c in candidates):
+        if re.fullmatch(r"(?:पुराना|purana|existing|old)(?: khata| account)?", text.strip()):
+            known = [c for c in candidates if c.stable_id != "cust_new"]
+            return (known[0], False) if len(known) == 1 else (None, True)
+        if re.fullmatch(r"(?:नया|naya|new)(?: khata| account)?", text.strip()):
+            return next(c for c in candidates if c.stable_id == "cust_new"), False
 
     same = [c for c in candidates if text.strip() == c.label.lower()]
     if len(same) == 1:

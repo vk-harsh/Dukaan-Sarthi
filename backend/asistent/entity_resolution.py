@@ -113,6 +113,7 @@ def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, An
         or (all(len(x) > 1 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
             and bool(re.search(r"[\u0900-\u097f]", key)) != bool(re.search(r"[\u0900-\u097f]", p["name"])))
     ]
+    near.sort(key=lambda p: (p["name"].lower(), p["id"] or 0))
     return (None, near[:4], True) if near else (said, [], False)
 
 

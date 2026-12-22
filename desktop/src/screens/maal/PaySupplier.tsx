@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError } from '../../hooks/usePendingSaves';
+import { isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { errorText, isPositive, newKey, parseNumber } from './format';
@@ -34,6 +34,7 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
     if (!isPositive(value)) return setError(t('Kitna diya, likhiye.', 'कितना दिया, लिखिए।', 'Enter the amount paid.'));
     setSaving(true);
     setError('');
+    const finish = trackOwnerSave('supplier_payment', key, supplier.name, value);
     try {
       await request('post', `/api/suppliers/${supplier.id}/payments`, {
         amount: value,
@@ -42,8 +43,10 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
         confirmed: true,
         idempotency_key: key,
       });
+      finish(false);
       onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`, `Recorded ${rupees(value)} paid to ${supplier.name}.`));
     } catch (err) {
+      finish(isUncertainSaveError(err));
       const conflict = isSaveConflict(err);
       const unknown = isUncertainSaveError(err);
       if (conflict) setKey(newKey('pay'));

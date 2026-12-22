@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { sanitizeUiError, saveUnknownText, type UILanguage } from '../i18n/strings';
 import { shopScope } from './shopDrafts';
 
-export type SaveKind = 'bill' | 'khata' | 'payment';
+type OwnerSave = 'purchase' | 'supplier_payment' | 'refund';
+export type SaveKind = 'bill' | 'khata' | 'payment' | OwnerSave;
 export type SaveStatus = 'saving' | 'saved' | 'failed' | 'uncertain' | 'not_found';
 
 export interface PendingSaveRecord {
@@ -42,7 +43,7 @@ function loadSaved(): PendingSaveRecord[] {
         (r): r is PendingSaveRecord =>
           Boolean(r) &&
           typeof r.key === 'string' &&
-          ['bill', 'khata', 'payment'].includes(r.kind) &&
+          ['bill', 'khata', 'payment', 'purchase', 'supplier_payment', 'refund'].includes(r.kind) &&
           ['owner', 'staff'].includes(r.role) &&
           ['saving', 'saved', 'failed', 'uncertain', 'not_found'].includes(r.status),
       )
@@ -113,6 +114,15 @@ export function resolvePendingSave(
 
 export function dismissPendingSave(id: string) {
   change(records.filter((r) => saveId(r) !== id));
+}
+
+/** Only unresolved owner writes need a banner. The forms show confirmed results. */
+export function trackOwnerSave(kind: OwnerSave, key: string, customer: string, amount: number) {
+  const id = startPendingSave({ kind, key, customer, amount, role: 'owner', revision: key });
+  return (uncertain: boolean) => {
+    if (uncertain) resolvePendingSave(id, 'uncertain');
+    else dismissPendingSave(id);
+  };
 }
 
 export const clearPendingSaves = () => change([]);

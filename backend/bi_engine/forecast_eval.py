@@ -24,9 +24,7 @@ from bi_engine.op_store import OperationalStore
 from bi_engine.sales_forecast import drop_shutdowns, predict as existing_level_weekday
 
 WEEK = 7
-# Residual quantiles of the chosen model's own backtest are too small: it was chosen because they were small.
-# 0.09/0.91 held only 68-73% of later days on development seeds (Night 9B); 0.05/0.95 held 77-82%, so the range
-# is meant as "about 8 days in 10". Measured coverage is reported, never assumed.
+# Target central coverage is 90%. Report measured coverage separately.
 TAIL = 0.05
 MIN_SALE_DAYS = 7
 LOW_CONFIDENCE_DAYS = 14
@@ -45,6 +43,8 @@ ALL_MODEL_NAMES = (
     "ses",
     "holt_damped",
     "ridge_lags",
+    "robust_weekly",
+    "median_28",
 )
 
 MODEL_DISPLAY_NAMES = {
@@ -56,6 +56,8 @@ MODEL_DISPLAY_NAMES = {
     "wma_7": "Weighted 7-day average",
     "ses": "Simple exponential smoothing",
     "holt_damped": "Holt damped trend smoothing",
+    "median_28": "Four-week median",
+    "robust_weekly": "Robust weekly level and trend",
     "ridge_lags": "Ridge lag regression",
 }
 
@@ -91,6 +93,48 @@ def model_seasonal_naive_7(sales: np.ndarray, horizon: int) -> np.ndarray:
         return model_historical_mean(sales, horizon)
     last_week = sales[-WEEK:]
     return _clip_nonneg(np.resize(last_week, horizon))
+
+
+def model_median_28(sales: np.ndarray, horizon: int) -> np.ndarray:
+    """Robust level for sparse demand or isolated sale and refund spikes."""
+    level = max(0., float(np.median(sales[-28:]))) if len(sales) else 0.
+    return np.full(horizon, level)
+
+
+def model_robust_weekly(sales: np.ndarray, horizon: int) -> np.ndarray:
+    """Pool matching weekdays, shrinking weak seasonality toward a robust local level."""
+    weeks = min(8, len(sales) // WEEK)
+    if weeks < 2:
+        return model_ma_7(sales, horizon)
+    grid = sales[-weeks * WEEK:].reshape(weeks, WEEK)
+    # Trim one high and low day per week to limit isolated spikes and closures.
+    levels = np.sort(grid, axis=1)[:, 1:-1].mean(axis=1)
+    x = np.arange(weeks)
+    center = float(np.median(levels))
+    i, j = np.triu_indices(weeks, 1)
+    slope = float(np.median((levels[j] - levels[i]) / (j - i))) if weeks >= 4 else 0.
+    scatter = float(np.median(np.abs(levels - center)))
+    if abs(slope) * (weeks - 1) < 2 * scatter:
+        slope = 0.
+    slope = float(np.clip(slope, -abs(center) / weeks, abs(center) / weeks))
+    level = float(np.median(levels + slope * (weeks - x)))
+    differences = grid - levels[:, None]
+    profile = np.median(differences, axis=0)
+    noise = float(np.median(np.abs(differences - profile)))
+    strength = float(np.sqrt(np.mean(profile ** 2)))
+    weight = strength ** 2 / (strength ** 2 + noise ** 2 + 1e-9)
+    future = np.arange(horizon)
+    return _clip_nonneg(level + weight * profile[future % WEEK] + slope * np.minimum(future // WEEK, 2))
+
+
+def residual_band(residuals: List[float]) -> Optional[Tuple[float, float]]:
+    """Finite-sample absolute error rank. Empirical only, with no IID guarantee."""
+    n = len(residuals)
+    if n < 10:
+        return None
+    rank = min(n, math.ceil((n + 1) * (1 - 2 * TAIL)))
+    radius = float(np.partition(np.abs(residuals), rank - 1)[rank - 1])
+    return -radius, radius
 
 
 def model_existing(sales: np.ndarray, horizon: int) -> np.ndarray:
@@ -233,6 +277,8 @@ MODELS: Dict[str, ModelFn] = {
     "wma_7": model_wma_7,
     "ses": model_ses,
     "holt_damped": model_holt_damped,
+    "median_28": model_median_28,
+    "robust_weekly": model_robust_weekly,
     "ridge_lags": model_ridge_lags,
 }
 
@@ -434,13 +480,18 @@ def evaluate_and_select(
             f"did not beat baseline MAE by >={int(CHALLENGER_MIN_GAIN * 100)}%)."
         )
 
+    # Preserve a responsive next-day selector, but calibrate with a longer error history.
+    calibration = bt_map[chosen["model"]]
+    if eval_h == 1 and calibration.n_windows == 12:
+        calibration = backtest_model(chosen["model"], sel_sales, horizon=1, step=1, max_origins=35)
+
     # Final unbiased held-out evaluation (ONLY evaluated on the untouched tail!)
     holdout_metrics: Optional[Dict[str, Any]] = None
     interval_coverage_pct: Optional[float] = None
     if holdout_days > 0 and n > holdout_days:
         train_tail = sales[:n - holdout_days]
         actual_tail = sales[n - holdout_days:]
-        sel_bt = bt_map[chosen["model"]]
+        sel_bt = calibration
         pred_tail = MODELS[chosen["model"]](train_tail, len(actual_tail))
         naive_scale = float(np.mean(np.abs(train_tail[WEEK:] - train_tail[:-WEEK]))) if len(train_tail) > WEEK else None
         hm = compute_metrics(actual_tail, pred_tail, naive_scale=naive_scale)
@@ -457,9 +508,9 @@ def evaluate_and_select(
             "mase": hm["mase"],
         }
         # Measure empirical coverage of our residual interval on the held-out tail
-        if len(sel_bt.residuals) >= 7:
-            res_arr = np.array(sel_bt.residuals)
-            lo_q, hi_q = np.quantile(res_arr, [TAIL, 1.0 - TAIL])
+        band = residual_band(sel_bt.residuals)
+        if band is not None:
+            lo_q, hi_q = band
             covered = sum(
                 1 for a_val, p_val in zip(actual_tail, pred_tail)
                 if (p_val + lo_q) <= a_val <= (p_val + hi_q)
@@ -494,7 +545,7 @@ def evaluate_and_select(
         },
         "interval_coverage_pct": interval_coverage_pct,
         "candidates": candidates,
-        "_residuals": bt_map[chosen["model"]].residuals,
+        "_residuals": calibration.residuals,
     }
 
 
@@ -579,11 +630,9 @@ def forecast_with_selection(
     all_preds = fn(sales_arr, steps_needed)
 
     residuals = sel.pop("_residuals", [])
-    if len(residuals) >= 10:
-        res_arr = np.array(residuals, dtype=float)
-        lo_q, hi_q = float(np.quantile(res_arr, TAIL)), float(np.quantile(res_arr, 1.0 - TAIL))
-        lo_offset = min(lo_q, 0.0)
-        hi_offset = max(hi_q, 0.0)
+    band = residual_band(residuals)
+    if band is not None:
+        lo_offset, hi_offset = band
         interval_method = "empirical_residuals"
     else:
         lo_offset, hi_offset = None, None
