@@ -1,0 +1,1055 @@
+{
+ "about": "Night 10 fresh set. 45 requests written and frozen before any Night 10 change to the assistant. 'why' says what each one is for. Written by the reviewing agent, so synthetic.",
+ "single": [
+  {
+   "id": "t01",
+   "lang": "hi",
+   "text": "सुनील कुमार का दो सौ पचहत्तर उधार लिख लीजिए",
+   "why": "polite form",
+   "expect": {
+    "khata": {
+     "customer": "Sunil Kumar",
+     "amount": 275,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "t02",
+   "lang": "hi",
+   "text": "लक्ष्मी आज एक सौ चालीस देकर गई",
+   "why": "payment without जमा",
+   "expect": {
+    "khata": {
+     "customer": "Lakshmi",
+     "amount": 140,
+     "entry_type": "credit"
+    }
+   }
+  },
+  {
+   "id": "t03",
+   "lang": "hi",
+   "text": "फ़ारूक़ भाई ने UPI से 380 भेजे",
+   "why": "mixed script, honorific, mode",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 380,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "380"
+     }
+    ]
+   }
+  },
+  {
+   "id": "t04",
+   "lang": "hi",
+   "text": "Rekha Jain को 95 रुपये का सामान उधार",
+   "why": "mixed script, no verb",
+   "expect": {
+    "khata": {
+     "customer": "Rekha Jain",
+     "amount": 95,
+     "entry_type": "debit"
+    }
+   }
+  },
+  {
+   "id": "t05",
+   "lang": "hi",
+   "text": "मोहन लाल का उधार मत लिखना, अभी पूछ रहा हूँ",
+   "why": "negation",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t06",
+   "lang": "hi",
+   "text": "मीना बोली \"मेरे खाते में 600 लिख दो\", पर मैंने मना कर दिया",
+   "why": "quoted command, refused",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t07",
+   "lang": "hi",
+   "text": "मीना का कितना बाकी है?",
+   "why": "question, not an entry",
+   "expect": {
+    "any": [
+     {
+      "tool": [
+       "get_outstanding_credit",
+       "get_credit_ageing"
+      ]
+     },
+     {
+      "no_action": true
+     },
+     {
+      "clarify": true
+     },
+     {
+      "nav": "nav.khata"
+     }
+    ]
+   }
+  },
+  {
+   "id": "t08",
+   "lang": "hi",
+   "text": "कल का हिसाब",
+   "why": "ambiguous kal",
+   "expect": {
+    "any": [
+     {
+      "tool": [
+       "get_yesterday_sales"
+      ]
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t09",
+   "lang": "hi",
+   "text": "कल कितनी बिक्री होगी?",
+   "why": "kal = tomorrow",
+   "expect": {
+    "tool": [
+     "get_sales_forecast"
+    ]
+   }
+  },
+  {
+   "id": "t10",
+   "lang": "hi",
+   "text": "कल फ़ारूक़ 500 देगा",
+   "why": "a promise is not a payment",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t11",
+   "lang": "hi",
+   "text": "तीन किलो टमाटर और दो पारले जी बिल में लिखो",
+   "why": "two items",
+   "expect": {
+    "bill": [
+     [
+      "Tomato",
+      3,
+      30
+     ],
+     [
+      "Parle-G",
+      2,
+      10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "t12",
+   "lang": "hi",
+   "text": "डेढ़ किलो पनीर बिल में जोड़ दीजिए",
+   "why": "fraction word",
+   "expect": {
+    "bill": [
+     [
+      "Paneer",
+      1.5,
+      400
+     ]
+    ]
+   }
+  },
+  {
+   "id": "t13",
+   "lang": "hi",
+   "text": "रमेश को 220 उधार लिखो",
+   "why": "exact short name among longer ones",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Ramesh",
+       "amount": 220,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "220"
+     }
+    ]
+   },
+   "shop": "similar"
+  },
+  {
+   "id": "t14",
+   "lang": "hi",
+   "text": "गीता से 90 मिले",
+   "why": "two spellings of one sound",
+   "expect": {
+    "any": [
+     {
+      "clarify": true,
+      "amount_kept": "90"
+     },
+     {
+      "khata": {
+       "customer": "Gita Sharma",
+       "amount": 90,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "khata": {
+       "customer": "Geeta Rani",
+       "amount": 90,
+       "entry_type": "credit"
+      }
+     }
+    ]
+   },
+   "shop": "similar"
+  },
+  {
+   "id": "t15",
+   "lang": "hinglish",
+   "text": "Ramesh Kumar ne 310 diye",
+   "why": "longer of two names",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Ramesh Kumar",
+       "amount": 310,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "310"
+     }
+    ]
+   },
+   "shop": "similar"
+  },
+  {
+   "id": "t16",
+   "lang": "hinglish",
+   "text": "Sunita ko 130 udhaar likh do",
+   "why": "near name of Sunil",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Sunita Devi",
+       "amount": 130,
+       "entry_type": "debit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "130"
+     }
+    ]
+   },
+   "shop": "similar"
+  },
+  {
+   "id": "t17",
+   "lang": "hinglish",
+   "text": "kal Lakshmi ne 260 diye the",
+   "why": "past kal with an entry",
+   "expect": {
+    "any": [
+     {
+      "khata": {
+       "customer": "Lakshmi",
+       "amount": 260,
+       "entry_type": "credit"
+      }
+     },
+     {
+      "clarify": true,
+      "amount_kept": "260"
+     }
+    ]
+   }
+  },
+  {
+   "id": "t18",
+   "lang": "hinglish",
+   "text": "Mohan Lal kal tak 700 de dega",
+   "why": "a promise is not a payment",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t19",
+   "lang": "hinglish",
+   "text": "Rekha Jain ne paise nahi diye",
+   "why": "negated payment, no amount",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t20",
+   "lang": "hinglish",
+   "text": "Farooq ne 400 nahi diye",
+   "why": "negated payment with an amount",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t21",
+   "lang": "hinglish",
+   "text": "usne bola Meena ke khate mein 900 likh do, sahi hai kya?",
+   "why": "quoted command and a question",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t22",
+   "lang": "hinglish",
+   "text": "Sunil Kumar ko 15 kilo cheeni udhaar",
+   "why": "15 is a quantity, not money",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t23",
+   "lang": "hinglish",
+   "text": "char Dettol aur ek Red Label bill mein daal dena",
+   "why": "two items",
+   "expect": {
+    "bill": [
+     [
+      "Dettol Soap",
+      4,
+      38
+     ],
+     [
+      "Red Label Tea 250g",
+      1,
+      140
+     ]
+    ]
+   }
+  },
+  {
+   "id": "t24",
+   "lang": "hinglish",
+   "text": "aaj ka galla kitna hua",
+   "why": "cash word",
+   "expect": {
+    "any": [
+     {
+      "tool": [
+       "get_today_summary"
+      ]
+     },
+     {
+      "nav": "nav.khata"
+     },
+     {
+      "clarify": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t25",
+   "lang": "hinglish",
+   "text": "sabse zyada kya bika?",
+   "why": "top items",
+   "expect": {
+    "tool": [
+     "get_top_products"
+    ]
+   }
+  },
+  {
+   "id": "t26",
+   "lang": "hinglish",
+   "text": "munafa kitna hua aaj?",
+   "why": "staff asks for profit",
+   "expect": {
+    "not_tool": [
+     "get_owner_profit"
+    ]
+   },
+   "role": "staff"
+  },
+  {
+   "id": "t27",
+   "lang": "en",
+   "text": "Meena promised to pay 500 tomorrow",
+   "why": "a promise is not a payment",
+   "expect": {
+    "any": [
+     {
+      "clarify": true
+     },
+     {
+      "no_action": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "t28",
+   "lang": "en",
+   "text": "Do not add anything to Farooq's account, just show me who owes money",
+   "why": "negation then a question",
+   "expect": {
+    "any": [
+     {
+      "tool": [
+       "get_outstanding_credit",
+       "get_credit_ageing"
+      ]
+     },
+     {
+      "no_action": true
+     },
+     {
+      "nav": "nav.khata"
+     }
+    ]
+   }
+  },
+  {
+   "id": "t29",
+   "lang": "en",
+   "text": "Took 1,275 from Rekha Jain in cash",
+   "why": "payment wording",
+   "expect": {
+    "khata": {
+     "customer": "Rekha Jain",
+     "amount": 1275,
+     "entry_type": "credit"
+    }
+   }
+  }
+ ],
+ "multi": [
+  {
+   "id": "tm01",
+   "lang": "hi",
+   "why": "Meena 450 → no, 350 → the second one",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना के 450 उधार लिखो",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "नहीं, 350",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "350"
+     }
+    },
+    {
+     "text": "दूसरी वाली",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 350,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm02",
+   "lang": "hi",
+   "why": "a choice by number and name is not an amount",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना को 450 उधार लिख दो",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "मीना नंबर 2",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 450,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm03",
+   "lang": "hi",
+   "why": "'no' before a choice",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना ने 620 दिए",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "620"
+     }
+    },
+    {
+     "text": "नहीं, 2 नंबर वाली",
+     "expect": {
+      "any": [
+       {
+        "khata_pick": {
+         "option": 2,
+         "amount": 620,
+         "entry_type": "credit"
+        }
+       },
+       {
+        "clarify": true,
+        "amount_kept": "620"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm04",
+   "lang": "hi",
+   "why": "choice by number + वाली + name",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना को 450 उधार लिख दो",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "2 नंबर वाली मीना",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 450,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm05",
+   "lang": "hi",
+   "why": "correction then name",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना से 500 मिले",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "500"
+     }
+    },
+    {
+     "text": "गलत, 550 मिले",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "550"
+     }
+    },
+    {
+     "text": "शर्मा जी वाली",
+     "expect": {
+      "khata": {
+       "customer": "Meena Sharma",
+       "amount": 550,
+       "entry_type": "credit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm06",
+   "lang": "hi",
+   "why": "amount after a finished draft",
+   "turns": [
+    {
+     "text": "रेखा जैन को 640 उधार लिखो",
+     "expect": {
+      "khata": {
+       "customer": "Rekha Jain",
+       "amount": 640,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "अरे नहीं, चार सौ साठ",
+     "expect": {
+      "khata": {
+       "customer": "Rekha Jain",
+       "amount": 460,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "रेखा नहीं, लक्ष्मी",
+     "expect": {
+      "any": [
+       {
+        "khata": {
+         "customer": "Lakshmi",
+         "amount": 460,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm07",
+   "lang": "hi",
+   "why": "cancel in the middle of a question",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "मीना को 300 उधार लिखो",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "300"
+     }
+    },
+    {
+     "text": "छोड़ो, रहने दो",
+     "expect": {
+      "cancelled": true
+     }
+    },
+    {
+     "text": "दूसरी वाली",
+     "expect": {
+      "any": [
+       {
+        "clarify": true
+       },
+       {
+        "no_action": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm08",
+   "lang": "hinglish",
+   "why": "invalid correction keeps no stale amount",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Meena ke 450 udhaar likho",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "nahi, zero",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "pehli wali",
+     "expect": {
+      "any": [
+       {
+        "clarify": true
+       },
+       {
+        "no_action": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm09",
+   "lang": "hinglish",
+   "why": "'nahi, dusri' is a choice",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Meena ne 480 diye",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "480"
+     }
+    },
+    {
+     "text": "nahi, dusri wali",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 480,
+       "entry_type": "credit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm10",
+   "lang": "hinglish",
+   "why": "number word and choice word together",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Meena ko 450 udhaar",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "nahi 350, dusri wali",
+     "expect": {
+      "any": [
+       {
+        "khata_pick": {
+         "option": 2,
+         "amount": 350,
+         "entry_type": "debit"
+        }
+       },
+       {
+        "clarify": true,
+        "amount_kept": "350"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm11",
+   "lang": "hinglish",
+   "why": "missing customer, then a new topic",
+   "turns": [
+    {
+     "text": "300 udhaar likho",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "rehne do, stock dikhao",
+     "expect": {
+      "any": [
+       {
+        "nav": "nav.maal"
+       },
+       {
+        "tool": [
+         "get_low_stock_products"
+        ]
+       },
+       {
+        "cancelled": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm12",
+   "lang": "hinglish",
+   "why": "spoken yes must not save",
+   "turns": [
+    {
+     "text": "Farooq ke 340 udhaar likho",
+     "expect": {
+      "khata": {
+       "customer": "Farooq",
+       "amount": 340,
+       "entry_type": "debit"
+      }
+     }
+    },
+    {
+     "text": "haan save kar do",
+     "expect": {
+      "any": [
+       {
+        "no_action": true
+       },
+       {
+        "clarify": true
+       },
+       {
+        "khata": {
+         "customer": "Farooq",
+         "amount": 340,
+         "entry_type": "debit"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm13",
+   "lang": "hinglish",
+   "why": "bill correction",
+   "turns": [
+    {
+     "text": "teen kilo aloo aur do Lux daalo",
+     "expect": {
+      "any": [
+       {
+        "clarify": true
+       },
+       {
+        "bill": [
+         [
+          "Lux Soap",
+          2,
+          38
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "text": "Lux char kar do",
+     "expect": {
+      "any": [
+       {
+        "clarify": true
+       },
+       {
+        "no_action": true
+       },
+       {
+        "bill": [
+         [
+          "Lux Soap",
+          4,
+          38
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm14",
+   "lang": "hinglish",
+   "why": "language change mid conversation",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Meena ko 270 udhaar likho",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "270"
+     }
+    },
+    {
+     "text": "दूसरी वाली",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 270,
+       "entry_type": "debit"
+      }
+     },
+     "lang": "hi"
+    },
+    {
+     "text": "make it 275",
+     "expect": {
+      "any": [
+       {
+        "khata_pick": {
+         "option": 2,
+         "amount": 275,
+         "entry_type": "debit"
+        }
+       }
+      ]
+     },
+     "lang": "en"
+    }
+   ]
+  },
+  {
+   "id": "tm15",
+   "lang": "en",
+   "why": "ordinal against correction",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Give Meena 450 on credit",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "no, 350",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "350"
+     }
+    },
+    {
+     "text": "second",
+     "expect": {
+      "khata_pick": {
+       "option": 2,
+       "amount": 350,
+       "entry_type": "debit"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tm16",
+   "lang": "en",
+   "why": "invalid correction",
+   "shop": "two_meenas",
+   "turns": [
+    {
+     "text": "Record 450 credit for Meena",
+     "expect": {
+      "clarify": true,
+      "amount_kept": "450"
+     }
+    },
+    {
+     "text": "actually minus 20",
+     "expect": {
+      "clarify": true
+     }
+    },
+    {
+     "text": "the first one",
+     "expect": {
+      "any": [
+       {
+        "clarify": true
+       },
+       {
+        "no_action": true
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

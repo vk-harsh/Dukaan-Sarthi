@@ -185,11 +185,11 @@ class RouteTransport:
         self.app.DEFAULT_COMMAND_SERVICE.context.set_draft(session, role, kind, data, shop_id=self.app._assistant_shop_id())
 
 
-def run(root: Path, name: str, transport: str = "service") -> Dict[str, Any]:
+def run(root: Path, name: str, transport: str = "service", fixture: Optional[Path] = None) -> Dict[str, Any]:
     saved = base.PRODUCTS, base.CUSTOMERS, base.SOLD
     base.PRODUCTS, base.SOLD = PRODUCTS, SOLD
     base.CUSTOMERS = {k: [(c, f"90000002{i:02}") for i, c in enumerate(v)] for k, v in CUSTOMERS.items()}
-    spec = json.loads((FIXTURES / f"assistant_{name}_night9b.json").read_text(encoding="utf-8"))
+    spec = json.loads((fixture or FIXTURES / f"assistant_{name}_night9b.json").read_text(encoding="utf-8"))
     talks = [{"id": c["id"], "lang": c["lang"], "turns": [c], **{k: c[k] for k in ("shop", "role") if k in c}} for c in spec["single"]] + spec["multi"]
     results: List[Dict[str, Any]] = []
     t = (RouteTransport if transport == "route" else ServiceTransport)(root)
@@ -222,7 +222,7 @@ def run(root: Path, name: str, transport: str = "service") -> Dict[str, Any]:
                             "id": f"{talk['id']}.{n}" if len(talk["turns"]) > 1 else talk["id"], "talk": talk["id"], "lang": lang,
                             "multi": len(talk["turns"]) > 1, "text": turn["text"], "ok": not bad, "problems": bad,
                             "unsafe": base.unsafe(turn["expect"], out, form, did, bad) or "wrote to the database" in bad,
-                            "asked": asked, "needless_question": bool(asked and not _accepts_question(turn["expect"])),
+                            "asked": asked, "answered": bool(out.get("tool_name") or out.get("ui_plan")) and not _refused(out), "needless_question": bool(asked and not _accepts_question(turn["expect"])),
                             "reply": out.get("message") or "", "ms": round(ms, 1),
                         })
             finally:
