@@ -112,7 +112,8 @@ def model_robust_weekly(sales: np.ndarray, horizon: int) -> np.ndarray:
     x = np.arange(weeks)
     center = float(np.median(levels))
     i, j = np.triu_indices(weeks, 1)
-    slope = float(np.median((levels[j] - levels[i]) / (j - i))) if weeks >= 4 else 0.
+    # With four weeks, one week of empty shelves is in half of the pairs and reads as sales falling for good.
+    slope = float(np.median((levels[j] - levels[i]) / (j - i))) if weeks >= 5 else 0.
     scatter = float(np.median(np.abs(levels - center)))
     if abs(slope) * (weeks - 1) < 2 * scatter:
         slope = 0.
