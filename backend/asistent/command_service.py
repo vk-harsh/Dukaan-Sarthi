@@ -512,6 +512,10 @@ class AssistantCommandService(DraftingMixin):
             amt_corr = self._try_clarification_amount_correction(base, who, asked, raw_input)
             if amt_corr is not None:
                 return amt_corr
+        if services_ctx is not None:
+            fixed = self._try_person_or_mode(base, who, asked, raw_input, services_ctx)
+            if fixed is not None:
+                return fixed
         chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
         if chosen_clar is not None:
             resolved_tool = chosen_clar.payload.get("tool_name")
@@ -954,7 +958,7 @@ class AssistantCommandService(DraftingMixin):
         legacy = route_utterance(raw_input, assistant_name=assistant_name, voice_confirm_max_rupees=voice_confirm_max_rupees)
         if services_ctx is not None and legacy.get("sub_intent") in ("nl2sql", "write_khata", "write_daybook", "safe_fail", None):
             entry = phrasing.english_ledger_entry(raw_input)
-            if not entry and any(word in raw_input for word in ("देकर", "भेज")):
+            if not entry and re.search(r"देकर|भेज|दे\s+ग|\bde(?:kar)?\s+ga[iy]", raw_input, re.I):
                 receipt = phrasing.hindi_receipt(normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(ql)))
                 if receipt and has_khata(services_ctx.shop_ops, receipt["customer_hint"]):
                     entry = receipt

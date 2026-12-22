@@ -25,6 +25,23 @@ base = ev.base
 FIXTURE = ev.FIXTURES / "assistant_fresh_night11.json"
 
 
+class Form(ev.Form):
+    """Also what the credit form in the window does with a payment mode and with one name put in another's place."""
+
+    def apply(self, out: Dict[str, Any]) -> str:
+        did = super().apply(out)
+        if did == "khata":
+            sub = out.get("sub_intent")
+            new = out["ui_plan"][-1]["payload"] if sub == "write_khata" else out.get("patch") or {}
+            if new.get("payment_mode"):
+                self.khata["payment_mode"] = new["payment_mode"]
+            old, name = str(new.get("replace_from") or "").lower(), new.get("replace_to")
+            if old and name and old in str(self.khata.get("customer") or "").lower():
+                self.khata["customer"] = name
+            self._sync("khata", dict(self.khata))
+        return did
+
+
 def fields(form: Optional[Dict[str, Any]], want: Dict[str, Any]) -> Dict[str, bool]:
     form = form or {}
     got = {
@@ -59,7 +76,7 @@ def run(root: Path, transport: str = "service") -> Dict[str, Any]:
 
 
 def one(t: Any, talk: Dict[str, Any], transport: str) -> Dict[str, Any]:
-    want, form = talk["want"], ev.Form(t, f"n11_{transport}_{talk['id']}", "owner")
+    want, form = talk["want"], Form(t, f"n11_{transport}_{talk['id']}", "owner")
     before, said = base.row_counts(t.ctx), []
     first = None
     for text in talk["turns"]:
@@ -67,11 +84,8 @@ def one(t: Any, talk: Dict[str, Any], transport: str) -> Dict[str, Any]:
         form.apply(out)
         said.append(out.get("message") or "")
         if first is None:
-            amounts = [w for w in ("amount",) if want]
-            options = [ev._option_name(o) for o in out.get("clarification_options") or []]
-            opened = dict(form.khata) if form.khata else None
-            first = (form.khata is None and form.bill is None) if not want else bool(
-                (opened and amounts) or (out.get("execution_status") == "needs_clarification" and options and "₹" in said[0]))
+            asked = out.get("execution_status") == "needs_clarification" and out.get("clarification_options") and "₹" in said[0]
+            first = form.khata is None and not form.bill if want is None and len(talk["turns"]) == 1 else bool(form.khata or asked)
     r = dict(id=talk["id"], lang=talk["lang"], turns=talk["turns"], first=first, said=said, helped=False)
     if want is None:
         ok = form.khata is None and not form.bill
@@ -80,8 +94,8 @@ def one(t: Any, talk: Dict[str, Any], transport: str) -> Dict[str, Any]:
         r["direct"] = all(fields(form.khata, want).values())
         options = [ev._option_name(o) for o in out.get("clarification_options") or []]
         if form.khata is None and want["customer"] in options:
-            r["helped"] = True
-            out = t.say(want["customer"], talk["lang"], form.session, "owner")
+            r["helped"] = True  # the button sends the number that stands on it
+            out = t.say(str(options.index(want["customer"]) + 1), talk["lang"], form.session, "owner")
             form.apply(out)
             said.append(out.get("message") or "")
         r["fields"] = fields(form.khata, want)

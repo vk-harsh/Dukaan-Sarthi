@@ -10,6 +10,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from asistent import phrasing
+from asistent.context import pick_candidate
 from asistent.contracts import (
     AssistantCommand,
     ClarificationCandidate,
@@ -20,10 +21,11 @@ from asistent.contracts import (
     RiskCategory,
     localized_error,
 )
-from asistent.entity_resolution import customer_candidates, product_candidates, resolve_party
+from asistent.entity_resolution import customer_candidates, has_khata, product_candidates, resolve_party
 from bi_engine.bill_draft import fill_line, match_products
 from bi_engine.hinglish_lexicon import normalize_devanagari_text
-from bi_engine.intent_router import normalize_indian_numbers_and_units, route_utterance
+from bi_engine.intent_router import khata_party, normalize_indian_numbers_and_units, route_utterance
+from bi_engine.spoken import sounds_same
 
 Base = Dict[str, Any]  # request_id, operation_id, input_source, language, context_version
 Who = Tuple[str, str, str]  # session, role, shop
@@ -104,6 +106,11 @@ class DraftingMixin:
             cmd.clarification_options = list(asked.candidates)
             cmd.error_code = ErrorCode.CUSTOMER_AMBIGUOUS
             return cmd
+
+        # "लक्ष्मी को 90 उधार लिखो" is a whole entry of its own. Its amount must not go to the person asked about before.
+        own = route_utterance(raw_input)
+        if own.get("sub_intent") in ("write_khata", "write_daybook") and re.search(r"\d", s_num) and (own.get("customer_hint") or khata_party(raw_input)):
+            return None
 
         # Never swallow cancellations, navigation, questions, or new business queries
         if re.search(
@@ -235,6 +242,66 @@ class DraftingMixin:
                 f'{rs_new} kis "{who_label}" ke liye?',
             )
         return _keep_clarification(prompt, prev_resume, "clarify_customer")
+
+    def _try_person_or_mode(self, base: Base, who: Who, asked: Any, raw: str, ctx: Any) -> Optional[AssistantCommand]:
+        """
+        "रेखा नहीं, लक्ष्मी" or "UPI से दिए", said about the entry being asked about or the entry on the form.
+        The amount and the direction stay. Whose account it is gets worked out again, with the same question as always.
+        """
+        session, role, shop = who
+        pending = asked if asked and asked.candidates and (asked.resume or {}).get("kind") == "khata" else None
+        active = None if asked else self.context.get_draft(session, role, shop_id=shop)
+        if active is not None and active.kind != "khata" or not (pending or active):
+            return None
+        lk = base["language"]
+
+        mode = phrasing.mode_reply(raw)
+        if mode and active:
+            return self._correct_draft(base, who, active, {"payment_mode": mode}, ctx)
+        if mode:
+            resume = copy.deepcopy(pending.resume)
+            legacy, paid = resume["legacy"], resume["legacy"].get("entry_type_hint") == "credit" and not resume["legacy"].get("entry_type_unclear")
+            if paid:
+                legacy["payment_mode_hint"] = mode
+            way = {"cash": msg(lk, "cash", "नकद", "cash"), "upi": "UPI", "bank": msg(lk, "bank", "बैंक", "bank")}[mode]
+            rs = f"₹{float(legacy.get('amount_hint') or 0):g}"
+            prompt = msg(lk, f"{rs} received, {way}. Which account?", f"{rs} जमा, {way}। किसका खाता?", f"{rs} jama, {way}. Kiska khata?") if paid else (
+                self._no_mode_on_credit(lk) + " " + pending.prompt)
+            self.context.update_clarification(session, role, prompt=prompt, resume=resume, shop_id=shop)
+            cmd = self._ask_what(base, prompt, "clarify_customer")
+            cmd.clarification_options = list(pending.candidates)
+            return cmd
+
+        change = phrasing.not_that_person(raw)
+        if change is None or (pending and any(pick_candidate(pending.candidates, raw, pending.original_text))):
+            return None
+        old, new = change
+        if pending and not old:
+            chosen, _ = pick_candidate(pending.candidates, new, pending.original_text)
+            if chosen is not None:  # "नहीं, मीना शर्मा": one of the names on the list
+                self.context.resolve_clarification(session, role, raw, shop_id=shop)
+                return self._carry_on(base, who, pending.resume, chosen, ctx)
+        if pending:
+            about = " ".join([pending.original_text, *(str(c.payload.get("customer_name") or "") for c in pending.candidates)])
+        else:
+            about = str(active.data.get("customer") or active.data.get("customer_name") or "")
+        known = about.lower().split()
+        if not all(w in known or any(sounds_same(w, k) for k in known) for w in old.split()):
+            return None
+        if not has_khata(ctx.shop_ops, new):
+            return None
+        if active:
+            return self._correct_draft(base, who, active, {"op": "set_customer", "customer": new}, ctx)
+        self.context.resolve_clarification(session, role, raw, shop_id=shop)  # the question about the first person is over
+        legacy = copy.deepcopy(pending.resume["legacy"])
+        legacy["customer_hint"] = new
+        return self._draft_khata(base, who, legacy, ctx)
+
+    @staticmethod
+    def _no_mode_on_credit(lk: str) -> str:
+        return msg(lk, 'This is goods on credit, so no payment is recorded. If they paid, say "not credit, payment".',
+                   'यह उधार है, इसमें भुगतान नहीं लिखा जाता। पैसे दिए हों तो "उधार नहीं, जमा" बोलें।',
+                   'Yeh udhaar hai, ismein payment nahi likha jata. Paise diye hon to "udhaar nahi, jama" bolein.')
 
     def _ask_which(
         self, base: Base, who: Who, kind: str, prompt: str, cands: List[ClarificationCandidate], resume: Dict[str, Any], original: str,
@@ -485,6 +552,10 @@ class DraftingMixin:
                     return self._ask_what(base, msg(
                         lk, f"The amount is ₹{was:g}. What should it be?", f"रकम ₹{was:g} है। कितनी करनी है?", f"Rakam ₹{was:g} hai. Kitni karni hai?"))
                 patch = {"amount": patch["quantity"]}
+            elif "payment_mode" in patch:
+                if active.data.get("entry_type") != "credit" or patch["payment_mode"] not in ("cash", "upi", "bank"):
+                    return self._ask_what(base, self._no_mode_on_credit(lk))
+                patch = {"payment_mode": patch["payment_mode"]}
             elif patch.get("op") == "set_customer" and ctx is not None:
                 name, people, or_new = resolve_party(ctx.shop_ops, patch["customer"])
                 if name is None:

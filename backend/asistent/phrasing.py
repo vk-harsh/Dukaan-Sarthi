@@ -7,6 +7,7 @@ English share one set of rules. Nothing here acts; it only reads.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -26,24 +27,61 @@ def hindi_receipt(text: str) -> Optional[Dict[str, Any]]:
         r"(?:aaj\s+)?(?P<name>[\u0900-\u0963a-z]+(?:\s+[\u0900-\u0963a-z]+){0,2}?)"
         r"(?:\s+(?:भाई|ji|bhai))?(?:\s+aaj)?(?:\s+ne)?(?:\s+(?:upi|cash|bank|gpay|paytm)\s+se)?"
         r"\s+₹?\s*(?P<amount>\d{1,9}(?:\.\d{1,2})?)(?:\s+(?:rupaye|rs|rupees))?\s+"
-        r"(?:देकर\s+(?:गई|गया|गए|गयी)|भेजे|भेज\s+diye)[।.]?", text.strip())
-    if not m or not re.search(r"[\u0900-\u0963]", m["name"]) or float(m["amount"]) <= 0:
+        r"(?:(?:देकर|दे|dekar|de)\s+(?:गई|गया|गए|गयी|गये|gaya|gayi|gaye|gai)|भेजे|भेज\s+diye)[।.]?", text.strip())
+    if not m or float(m["amount"]) <= 0:
         return None
     if any(t in m["name"].split() for t in ("kal", "maine", "humne", "मैंने", "हमने", "ko", "se", "ne", "supplier")):
         return None
     return dict(customer_hint=m["name"], amount_hint=float(m["amount"]), entry_type_hint="credit")
 
 
+# Without the dot under letters, which people and keyboards write or leave out. "Phone pe" alone is "on the phone".
+_WAYS = (
+    ("cash", r"\b(?:cash|nakad|naqad)\b|नकद|कैश"),
+    ("upi", r"\b(?:upi|gpay|google\s*pay|phonepe|phone\s+pe(?=\s+se\b)|paytm)\b|यूपीआई|फोनपे|फोन\s+पे(?=\s+से)|पेटीएम|गूगल\s*पे|जीपे"),
+    ("bank", r"\b(?:bank|neft|cheque)\b|बैंक|चेक"),
+)
+
+
+def _undotted(text: str) -> str:
+    return unicodedata.normalize("NFD", text).replace("\u093c", "").lower()
+
+
 def paid_by(text: str) -> Optional[str]:
-    """How a payment was made, when exactly one way is named."""
-    ways = {
-        way for way, pattern in (
-            ("cash", r"\b(?:cash|nakad)\b|नकद|कैश"),
-            ("upi", r"\b(?:upi|gpay|google\s+pay|phonepe|paytm)\b|यूपीआई"),
-            ("bank", r"\b(?:bank|neft|cheque)\b|बैंक|चेक"),
-        ) if re.search(pattern, text, re.I)
-    }
+    """How a payment was made, when exactly one way is named. In "cash nahi, UPI" that is UPI."""
+    turned_down = r"(?!\s*(?:se|mein|से|में)?\s*,?\s*(?:nahi|nahin|nhi|नही))"
+    ways = {way for way, pattern in _WAYS if re.search(rf"(?<!\bnot )(?:{pattern}){turned_down}", _undotted(text))}
     return ways.pop() if len(ways) == 1 else None
+
+
+_MODE_REPLY = frozenset(
+    "nahi nahin nhi no not arre are haan ji it was by in from se mein me paid diye diya di mila mile aaya aaye kiya kiye tha the thi hai hain "
+    "payment sirf नही नहीं अरे हाँ हां जी से में दिए दिया दिये मिला मिले आया आए आये किया किए किये था थे थी है हैं पेमेंट सिर्फ".split()
+)
+
+
+def mode_reply(text: str) -> Optional[str]:
+    """'UPI se diye', 'cash nahi, UPI': an answer that only says how the money came."""
+    way, rest = paid_by(text), _undotted(text)
+    for _way, pattern in _WAYS:
+        rest = re.sub(pattern, " ", rest)
+    return way if way and all(_undotted(w) in _MODE_REPLY for w in re.sub(r"[,.!।]", " ", rest).split()) else None
+
+
+_NO_WORD = r"(?:nahi|nahin|nhi|नहीं|नही)"
+_NAME = r"((?:[^\W\d_]|[\u0900-\u0963])+(?:\s(?:[^\W\d_]|[\u0900-\u0963])+){0,2}?)"
+
+
+def not_that_person(text: str) -> Optional[Tuple[str, str]]:
+    """'Rekha nahi, Lakshmi' -> ('rekha', 'lakshmi'); 'नहीं, लक्ष्मी को' -> ('', 'लक्ष्मी'). Whether they are people is for the caller."""
+    s = re.sub(r"\s+", " ", re.sub(r"[,.!?।]+", " ", text.lower())).strip()
+    s = re.sub(rf"^(?:(?:arre|are|अरे)\s+)+", "", s)
+    end = r"(?:\s(?:ji|जी))?(?:\s(?:ko|ka|ke|ki|ne|को|का|के|की|ने))?(?:\s(?:likho|likhna|लिखो|लिखना))?"
+    m = re.fullmatch(rf"(?:{_NO_WORD}\s)*{_NAME}\s{_NO_WORD}\s{_NAME}{end}", s)
+    if m:
+        return m.group(1), m.group(2)
+    m = re.fullmatch(rf"(?:(?:{_NO_WORD}|no|not)\s)+{_NAME}{end}", s)
+    return ("", m.group(1)) if m else None
 
 
 def english_ledger_entry(text: str, loose: bool = False) -> Optional[Dict[str, Any]]:

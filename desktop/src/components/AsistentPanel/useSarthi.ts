@@ -523,6 +523,7 @@ export function useSarthi({
         if (p.customer) parts.push(p.customer);
         if (p.amount) parts.push(`₹${p.amount}`);
         if (p.entry_type) parts.push(p.entry_type === 'credit' ? t('Jama (lena)', 'जमा (लेना)', 'Payment received') : t('Udhaar (dena)', 'उधार (देना)', 'Credit sale'));
+        if (p.payment_mode) parts.push({ cash: t('Cash', 'नकद', 'Cash'), upi: 'UPI', bank: t('Bank', 'बैंक', 'Bank') }[p.payment_mode] ?? p.payment_mode);
         if (p.note) parts.push(p.note);
         if (p.replace_from && p.replace_to) parts.push(`${p.replace_from} → ${p.replace_to}`);
         reply(
