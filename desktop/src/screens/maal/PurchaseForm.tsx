@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, Purchase, Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isSaveConflict, type UILanguage } from '../../i18n/strings';
+import { isUncertainSaveError } from '../../hooks/usePendingSaves';
+import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Combo } from './Combo';
 import { errorText, isBarcode, nameKey, newKey, parseNumber } from './format';
@@ -148,7 +149,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
         setDraft((d) => ({ ...d, key: newKey('purchase') }));
         onSaved(); // the earlier version belongs in the lists on this screen
       }
-      setError(errorText(e, uiLang));
+      setError(isUncertainSaveError(e) ? saveUnknownText(uiLang) : errorText(e, uiLang));
     } finally {
       setSaving(false);
     }

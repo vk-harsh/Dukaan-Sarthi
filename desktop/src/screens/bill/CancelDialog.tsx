@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import type { Bill } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
+import { saveErrorText } from '../../hooks/usePendingSaves';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees } from '../../ui/kit';
 import { Dialog } from './Dialog';
@@ -32,7 +33,11 @@ export function CancelDialog({ bill, uiLang, onClose, onCancelled }: Props) {
       await request('post', `/api/bills/${encodeURIComponent(bill.invoice_no)}/cancel`, { reason: reason.trim() });
       onCancelled();
     } catch (err) {
-      setError((err as Error).message);
+      setError(
+        /already cancelled/i.test((err as Error).message)
+          ? pick(uiLang, 'Yeh bill pehle hi cancel ho chuka hai.', 'यह बिल पहले ही कैंसिल हो चुका है।', 'This bill is already cancelled.')
+          : saveErrorText(err, uiLang)
+      );
       setBusy(false);
     }
   };

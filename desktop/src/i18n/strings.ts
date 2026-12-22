@@ -92,6 +92,15 @@ export const saveConflictText = (lang: UILanguage): string =>
     'An earlier version of this was already saved. What is on screen is not saved. Check the recent records before saving again.',
   );
 
+/** The answer to a save never came. Only for forms where the same save twice is written once. */
+export const saveUnknownText = (lang: UILanguage): string =>
+  pick(
+    lang,
+    'Save hua ya nahi, pata nahi chala. Bina kuch badle phir se save karein. Yeh do baar nahi likha jayega.',
+    'सेव हुआ या नहीं, पता नहीं चला। बिना कुछ बदले फिर से सेव करें। यह दो बार नहीं लिखा जाएगा।',
+    'It is not known whether this was saved. Save again without changing anything. It will not be recorded twice.',
+  );
+
 export function sanitizeUiError(raw: unknown, lang: UILanguage = 'hinglish'): string {
   const safeLang = isUiLanguage(lang) ? lang : 'hinglish';
   const msg = raw instanceof Error ? raw.message : String(raw || '');

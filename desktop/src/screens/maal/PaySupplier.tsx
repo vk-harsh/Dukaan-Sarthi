@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
 import { isUncertainSaveError } from '../../hooks/usePendingSaves';
-import { isSaveConflict, type UILanguage } from '../../i18n/strings';
+import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { errorText, isPositive, newKey, parseNumber } from './format';
 
@@ -45,10 +45,11 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
       onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`, `Recorded ${rupees(value)} paid to ${supplier.name}.`));
     } catch (err) {
       const conflict = isSaveConflict(err);
+      const unknown = isUncertainSaveError(err);
       if (conflict) setKey(newKey('pay'));
       // The payment may be in the books although its answer was lost; the amount due must not stay old.
-      if (conflict || isUncertainSaveError(err)) onStale();
-      setError(errorText(err, uiLang));
+      if (conflict || unknown) onStale();
+      setError(unknown ? saveUnknownText(uiLang) : errorText(err, uiLang));
       setSaving(false);
     }
   };

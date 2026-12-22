@@ -3,6 +3,8 @@
 //   2. Supplier payment lost → the amount is changed → the app must not say the new amount is recorded.
 //   3. Bill lost → its notice is dismissed → the bill is changed: refused in the shopkeeper's language, not in code words.
 //   4. Purchase lost → changed: the form stays, and says that the earlier version was saved.
+//   5. Refund lost → saved again: the money goes back once.
+//   6. "Check records" while the records cannot be read: still not known, never "not saved".
 import { chromium } from '@playwright/test';
 
 const url = new URL(process.env.E2E_UI_URL);
@@ -25,9 +27,12 @@ const supplier = (await api('POST', '/api/purchases', {
   supplier_name: 'N10 Traders', items: [{ product_id: tea.id, quantity: 10, unit_cost: 100 }], confirmed: true, idempotency_key: 'n10-seed',
 })).purchase.supplier_id;
 
+// An unanswered step ends the run in good time, with the checks so far on screen.
+setTimeout(() => { console.log('FAIL  the run did not finish in 75 s'); process.exit(1); }, 75000).unref();
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+  page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const at = (id) => page.locator(`[data-sarthi-id="${id}"]`);
@@ -43,7 +48,7 @@ try {
     };
     await page.route(pattern, handler);
     await act();
-    await answered;
+    await Promise.race([answered, new Promise((_, no) => setTimeout(() => no(new Error(`no request to ${pattern}`)), 8000))]);
     await page.unroute(pattern, handler);
   };
   const answer = (path) => page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(path));
@@ -116,6 +121,73 @@ try {
   check('After looking, the changed bill can be saved as its own bill', keptBill.total === 100 && !keptBill.idempotent_replay, keptBill);
   const stock = (await api('GET', '/api/products')).products.find((p) => p.id === tea.id).stock;
   check('Stock matches both bills (30 - 1 - 2)', stock === 27, stock);
+
+  // 4. The purchase was saved, nobody heard, and the quantity is then changed
+  await at('nav.maal').click();
+  await at('maal.tab.purchase').click();
+  await at('maal.purchase.supplier').fill('N10 Traders');
+  await at('maal.purchase.line.name').first().fill('N10 Tea');
+  await page.keyboard.press('Enter');
+  await at('maal.purchase.line.quantity').first().fill('5');
+  await at('maal.purchase.line.cost').first().fill('100');
+  const stockNow = async () => (await api('GET', '/api/products')).products.find((p) => p.id === tea.id).stock;
+  await loseAnswer('**/api/purchases', () => at('maal.purchase.save').click());
+  await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="maal.purchase.save"]').disabled);
+  check('The purchase is in the books once', (await stockNow()) === 32, await stockNow());
+  await at('maal.purchase.line.quantity').first().fill('6');
+  const changedBuy = answer('/api/purchases');
+  await at('maal.purchase.save').click();
+  check('The changed purchase is refused', (await changedBuy).status() === 409);
+  await page.waitForTimeout(300);
+  const buyText = await at('maal.screen').innerText();
+  check('It says an earlier purchase was saved and keeps the form', buyText.includes('पहले वाला रूप सेव हो चुका है')
+    && (await at('maal.purchase.line.quantity').first().inputValue()) === '6' && (await stockNow()) === 32, buyText.slice(0, 300));
+
+  // 5. A refund whose answer was lost: the bill opened again must show it, and the rest only can be returned
+  await at('nav.billing').click();
+  const invoice = keptBill.invoice_no;
+  const row = page.locator('[data-sarthi-id="billing.recent"] li, [data-sarthi-id="billing.recent"] tr').filter({ hasText: invoice }).first();
+  const openReturn = () => (async () => {
+    if (await row.count()) await row.locator('[data-sarthi-id="billing.return"]').click();
+    else await at('billing.return').first().click();
+    await at('bill.return.quantity').first().waitFor();
+  })();
+  await openReturn();
+  await at('bill.return.quantity').first().fill('1');
+  await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="bill.return.save"]').disabled);
+  await at('bill.return.reason').fill('टूटा पैकेट');
+  await loseAnswer(/\/returns$/, () => at('bill.return.save').click());
+  await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="bill.return.save"]').disabled);
+  const dialog = await page.getByRole('dialog').innerText();
+  check('A lost refund is explained in Hindi', dialog.includes('पता नहीं चला') && !/Failed to fetch|Network/i.test(dialog), dialog.slice(-400));
+  const madeReturn = () => page.waitForResponse((r) => /\/returns$/.test(r.url()) && r.request().method() === 'POST');
+  await at('bill.return.reason').fill('खराब');
+  let retried = madeReturn();
+  await at('bill.return.save').click();
+  check('A changed refund under the same key is refused', (await retried).status() === 409);
+  await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="bill.return.save"]').disabled);
+  const told = await page.getByRole('dialog').innerText();
+  check('The dialog says so and shows the bill as it is now', told.includes('पहले वाला रूप सेव हो चुका है') && (await stockNow()) === 33, told);
+  retried = madeReturn();
+  await at('bill.return.save').click();
+  check('The second piece can then be returned on purpose', (await retried).status() === 200);
+  check('Both pieces are back, once each', (await stockNow()) === 34, await stockNow());
+
+  // 6. The records cannot be read when the shopkeeper asks: still "not known", never "not saved"
+  await at('nav.khata').click();
+  await page.getByTestId('khata-customer-input').fill('Gita');
+  await page.getByTestId('khata-amount-input').fill('70');
+  await loseAnswer('**/api/khata/commit', () => page.getByTestId('khata-submit-btn').click());
+  await page.route('**/api/saves/lookup?**', (route) => route.fulfill({ status: 500, body: '{"detail":"x"}' }));
+  const notice = page.getByTestId('pending-saves-banner');
+  await page.getByTestId('pending-save-check-btn').first().click();
+  await page.waitForTimeout(400);
+  check('An unreadable record is still "not known"', /पता नहीं चला \(उधार · Gita/.test(await notice.innerText()), await notice.innerText());
+  await page.unroute('**/api/saves/lookup?**');
+  await page.getByTestId('pending-save-check-btn').first().click();
+  await page.waitForFunction(() => /सेव हो गया \(KH-\d+\): उधार · Gita/.test(document.querySelector('[data-testid="pending-saves-banner"]')?.innerText ?? ''));
+  check('Asked again, it is found', true);
+  check('Gita owes 70 once', (await api('GET', '/api/khata/account?customer=Gita')).balance === 70);
 
   check('No page errors', errors.length === 0, errors);
   console.log(`\nNIGHT10_SAVES_E2E: ${passed} passed, ${failed} failed`);

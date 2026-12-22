@@ -122,7 +122,7 @@ try {
   await type('Gupta Traders', 'G-102');
   await type('parle', '10', '4');
   await at('maal.purchase.save').click();
-  await page.waitForSelector('text=engine jawab nahi de raha');
+  await page.waitForSelector('text=Yeh do baar nahi likha jayega');
   await page.unroute('**/api/purchases');
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('[data-agent-id="nav-maal"]').click();

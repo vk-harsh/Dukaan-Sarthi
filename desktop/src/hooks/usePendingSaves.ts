@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { sanitizeUiError, saveUnknownText, type UILanguage } from '../i18n/strings';
 import { shopScope } from './shopDrafts';
 
 export type SaveKind = 'bill' | 'khata' | 'payment';
@@ -87,6 +88,10 @@ export function isUncertainSaveError(err: unknown): boolean {
   if (typeof status !== 'number') return true; // network drop, abort, timeout, lost response
   return status >= 500 || status === 408 || status === 0;
 }
+
+/** For a form that keeps its key: without an answer, sending the same form again is safe and settles it. */
+export const saveErrorText = (err: unknown, lang: UILanguage): string =>
+  isUncertainSaveError(err) ? saveUnknownText(lang) : sanitizeUiError(err, lang);
 
 /** Finished ones make room for the new save. Unanswered ones stay until somebody has dealt with them. */
 export function startPendingSave(item: Omit<PendingSaveRecord, 'status' | 'startedAt' | 'scope'>): string {

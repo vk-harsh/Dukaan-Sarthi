@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BillDetail, BillReturn as SavedReturn, ReturnAmounts } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isSaveConflict, saveConflictText, type UILanguage } from '../../i18n/strings';
+import { saveErrorText } from '../../hooks/usePendingSaves';
+import { isSaveConflict, sanitizeUiError, saveConflictText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Dialog } from '../bill/Dialog';
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** "Maal wapas": choose items of one saved bill, see exactly what will be paid back, then confirm. */
 export function BillReturn({
@@ -29,6 +28,7 @@ export function BillReturn({
   const [amounts, setAmounts] = useState<ReturnAmounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Goes up when an earlier version of this return turns out to be saved: the bill and the amounts are read again.
   const [version, reload] = useState(0);
 
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
@@ -38,10 +38,10 @@ export function BillReturn({
     request<{ bill: BillDetail }>('get', url)
       .then((r) => {
         setBill(r.bill);
-        if (r.bill.payment_mode === 'upi' || r.bill.payment_mode === 'bank') setMode(r.bill.payment_mode);
+        if (version === 0 && (r.bill.payment_mode === 'upi' || r.bill.payment_mode === 'bank')) setMode(r.bill.payment_mode);
       })
-      .catch((e) => setError(message(e)));
-  }, [request, url, version]);
+      .catch((e) => setError(sanitizeUiError(e, uiLang)));
+  }, [request, url, version, uiLang]);
 
   const items = useCallback(
     () =>
@@ -61,13 +61,13 @@ export function BillReturn({
     const timer = window.setTimeout(() => {
       request<ReturnAmounts>('post', `${url}/returns/preview`, { items: chosen, refund_mode: mode })
         .then((a) => current && setAmounts(a))
-        .catch((e) => current && setError(message(e)));
+        .catch((e) => current && setError(sanitizeUiError(e, uiLang)));
     }, 250);
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [items, mode, request, url]);
+  }, [items, mode, request, url, version, uiLang]);
 
   const save = async () => {
     if (!reason.trim()) {
@@ -90,8 +90,7 @@ export function BillReturn({
         // An earlier version of this return went through. Show the bill as it is now and start again.
         key.current = `return-${crypto.randomUUID()}`;
         reload((v) => v + 1);
-      }
-      setError(isSaveConflict(e) ? saveConflictText(uiLang) : message(e));
+      } else setError(saveErrorText(e, uiLang));
       setSaving(false);
     }
   };
@@ -177,6 +176,7 @@ export function BillReturn({
           </div>
         )}
 
+        {version > 0 && <Notice kind="error">{saveConflictText(uiLang)}</Notice>}
         {error && <Notice kind="error">{error}</Notice>}
         {amounts && (
           <Notice kind="info">

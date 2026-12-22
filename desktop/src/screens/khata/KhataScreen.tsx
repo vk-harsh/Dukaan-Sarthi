@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
-import { isSaveConflict, localeFor, saveConflictText, type UILanguage } from '../../i18n/strings';
+import { isSaveConflict, localeFor, saveConflictText, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
 import { hasChangedPending, isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
@@ -285,7 +285,8 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         otherKey.current = crypto.randomUUID();
         refresh((v) => v + 1);
       }
-      showError(e);
+      if (tab === 'daybook' && isUncertainSaveError(e)) fail(saveUnknownText(uiLang));
+      else showError(e);
       if (approval) throw e;
     } finally {
       setBusy(false);

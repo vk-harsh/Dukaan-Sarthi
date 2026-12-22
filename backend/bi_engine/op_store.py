@@ -326,11 +326,13 @@ class OperationalStore:
         bdir = self.db_path.parent / "migration_backups"
         bdir.mkdir(parents=True, exist_ok=True)
         dest = bdir / f"{self.db_path.stem}_{tag}_{int(time.time() * 1000)}.sqlite"
+        # Not a file copy: rows can still be in the write-ahead log, and a copy without them may not even open.
+        copy = sqlite3.connect(str(dest))
         try:
-            self.conn.execute("PRAGMA wal_checkpoint(FULL);")
-        except Exception:
-            pass
-        shutil.copy2(self.db_path, dest)
+            self.conn.backup(copy)
+            copy.execute("PRAGMA journal_mode=DELETE")
+        finally:
+            copy.close()
         return dest
 
     def migrate_to(self, target_version: Optional[int] = None) -> Dict[str, Any]:
