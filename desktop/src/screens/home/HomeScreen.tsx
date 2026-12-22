@@ -586,7 +586,7 @@ function DetailedHomeBody({
 
         <Card
           className="min-w-0"
-          title={pick(uiLang, 'Payment kaise aaya', 'भुगतान कैसे आया', 'Payment mix')}
+          title={pick(uiLang, 'Mool payment mix', 'मूल भुगतान का बँटवारा', 'Payment mix at sale')}
           subtitle={pick(uiLang, `Pichhle ${proPeriod} din`, `पिछले ${proPeriod} दिन`, `Last ${proPeriod} days`)}
         >
           {hisaab ? (

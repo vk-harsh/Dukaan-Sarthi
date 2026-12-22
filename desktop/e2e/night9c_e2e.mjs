@@ -162,9 +162,12 @@ try {
   await ask("Put 450 on Meena's credit account");
   const bad = await ask('No, 0');
   check('Invalid "No, 0" keeps all choices and clears stale ₹450', bad.clarification_options?.length === meenaCount && bad.message.includes('450'), bad.message);
-  await ask('2');
-  await holds('Picking Meena #2 after invalid amount opens #2', customer, pick2Name);
-  await holds('Picking after invalid amount leaves amount blank (never ₹450)', amount, '');
+  const corrected = await ask('2');
+  check('A choice cannot activate an invalid draft', corrected.execution_status === 'needs_clarification'
+    && corrected.message.includes(pick2Name) && !corrected.message.includes('450')
+    && !corrected.ui_plan?.length, corrected.message);
+  await holds('Prior validated customer is unchanged', customer, q1.clarification_options?.[0]?.payload?.customer_name);
+  await holds('Prior validated amount is unchanged (never ₹450)', amount, '350');
 
   // Cancel test during open clarification
   await ask("Put 450 on Meena's credit account");

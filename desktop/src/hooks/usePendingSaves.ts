@@ -116,6 +116,11 @@ export function dismissPendingSave(id: string) {
   change(records.filter((r) => saveId(r) !== id));
 }
 
+export function hasOtherOwnerSave(kind: OwnerSave, key: string, customer: string): boolean {
+  return records.some(r => r.role === 'owner' && r.scope === shopScope() && r.kind === kind &&
+    r.key !== key && sameName(r.customer, customer) && isOpen(r));
+}
+
 /** Only unresolved owner writes need a banner. The forms show confirmed results. */
 export function trackOwnerSave(kind: OwnerSave, key: string, customer: string, amount: number) {
   const id = startPendingSave({ kind, key, customer, amount, role: 'owner', revision: key });

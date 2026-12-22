@@ -1838,9 +1838,18 @@ async def bills_draft(payload: Dict[str, Any] = Body(...)):
 
 @app.post("/api/bills/commit")
 async def bills_commit(http_req: Request, payload: Dict[str, Any] = Body(...)):
+    import math
     lines = payload.get("items")
-    if not isinstance(lines, list) or any(not isinstance(line, dict) or line.get("quantity", line.get("qty")) in (None, "") for line in lines):
-        raise HTTPException(status_code=400, detail="Quantity required for each bill item.")
+    if not isinstance(lines, list) or not lines:
+        raise HTTPException(status_code=400, detail="Bill items required.")
+    for line in lines:
+        try:
+            raw = line.get("quantity", line.get("qty")) if isinstance(line, dict) else None
+            qty = float(raw)
+            if isinstance(raw, bool) or not math.isfinite(qty) or qty <= 0:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            raise HTTPException(status_code=400, detail="Positive quantity required for each bill item.")
     asst_idem = _authorize_assistant_commit(
         http_req,
         payload.get("assistant_approval"),

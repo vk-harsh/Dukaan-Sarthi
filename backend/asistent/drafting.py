@@ -288,6 +288,23 @@ class DraftingMixin:
     def _draft_khata(self, base: Base, who: Who, legacy: Dict[str, Any], ctx: Any, customer_known: bool = False) -> AssistantCommand:
         lk = base["language"]
         said = str(legacy.get("customer_hint") or "")
+        if customer_known and said and not legacy.get("amount_hint"):
+            # A choice is not a replacement amount. Keep the prior form untouched.
+            return self._ask_what(base, msg(
+                lk, f"How much for {said}? Repeat the name and amount. The form is unchanged.",
+                f"{said} के लिए कितने रुपये? नाम और रकम फिर बताइए। फ़ॉर्म नहीं बदला है।",
+                f"{said} ke liye kitne rupaye? Naam aur rakam phir batayein. Form nahi badla."
+            ), "clarify_amount")
+        if not legacy.get("amount_hint"):
+            return self._ask_what(base, msg(
+                lk, "What amount in rupees? Repeat the name and amount together.",
+                "रकम कितने रुपये है? नाम और रकम साथ में बताइए।",
+                "Kitne rupaye? Naam aur rakam saath mein batayein."), "clarify_amount")
+        if not said:
+            return self._ask_what(base, msg(
+                lk, "Whose account? Repeat the name and amount together.",
+                "किसका खाता? नाम और रकम साथ में बताइए।",
+                "Kiska khata? Naam aur rakam saath mein batayein."), "clarify_customer")
         if said and not customer_known:
             name, people, or_new = resolve_party(ctx.shop_ops, said)
             if name is None:
@@ -319,10 +336,6 @@ class DraftingMixin:
         step["label"] = f"{name or 'Customer'}: {rs} {'received' if entry == 'credit' else 'on credit'}"
         step["hinglish_label"] = f"{name or 'Customer'} ka {rs} {'jama' if entry == 'credit' else 'udhaar'}"
         legacy["amount_hint"] = amount or None
-        if not amount:
-            legacy["message"] = msg(lk, "Enter the amount and check the name.", "रकम लिखें और नाम जाँचें।", "Rakam likhein aur naam check karein.")
-        elif not name:
-            legacy["message"] = msg(lk, "Enter the customer's name.", "ग्राहक का नाम लिखें।", "Grahak ka naam likhein.")
         return self._wrap(base, who, legacy)
 
     def _draft_bill(self, base: Base, who: Who, legacy: Dict[str, Any], state: Dict[str, Any], ctx: Any) -> AssistantCommand:
@@ -357,6 +370,12 @@ class DraftingMixin:
                     lk, f'More than one khata could be "{customer}". Choose the name on the bill.',
                     f'"{customer}" एक से ज़्यादा हो सकते हैं। बिल में नाम चुनें।', f'"{customer}" ek se zyada ho sakte hain. Bill mein naam chunein.'))
         unpriced = ", ".join(i["product_name"] for i in state["items"] if not i["unit_price"])
+        if unpriced and len(state["items"]) > 1:
+            return self._ask_what(base, msg(
+                lk, f"Missing price for {unpriced}. Check the product and price, then repeat the bill. Nothing added.",
+                f"{unpriced} का दाम नहीं मिला। नाम और दाम जाँचकर बिल फिर बताइए। अभी कुछ नहीं जोड़ा।",
+                f"{unpriced} ka daam nahi mila. Naam aur daam check karke bill phir batayein. Abhi kuch nahi joda."
+            ), "clarify_price")
         if unpriced:
             notes.append(msg(
                 lk, f"No price in your product list: {unpriced}. Enter it or pick the right item.",

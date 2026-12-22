@@ -589,7 +589,7 @@ function PaymentMix({
     <Card
       data-sarthi-id="hisaab.payments"
       title={paymentTitle(uiLang, data.by_payment, data.total)}
-      subtitle={pick(uiLang, 'Payment tareeke ke hisaab se', 'भुगतान के तरीके के हिसाब से', 'Exact amounts and shares by payment method')}
+      subtitle={pick(uiLang, 'Net bikri mool payment ke hisaab se. Refund ka tareeka daybook mein dekhein.', 'शुद्ध बिक्री मूल भुगतान के अनुसार। वापसी का तरीका बही में देखें।', 'Net sales by original payment method. See the daybook for actual refund methods.')}
       action={action}
     >
       <PaymentBreakdown rows={data.by_payment} total={data.total} uiLang={uiLang} dark={dark} />

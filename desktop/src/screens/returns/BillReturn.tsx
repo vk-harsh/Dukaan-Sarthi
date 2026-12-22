@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BillDetail, BillReturn as SavedReturn, ReturnAmounts } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { saveErrorText, isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
+import { saveErrorText, isUncertainSaveError, hasOtherOwnerSave, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, sanitizeUiError, saveConflictText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Dialog } from '../bill/Dialog';
@@ -72,6 +72,10 @@ export function BillReturn({
   const save = async () => {
     if (!reason.trim()) {
       setError(t('Kyun wapas aaya, likhein.', 'क्यों वापस आया, लिखें।', 'Enter a reason for the return.'));
+      return;
+    }
+    if (hasOtherOwnerSave('refund', key.current, invoiceNo)) {
+      setError(t('Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.'));
       return;
     }
     setSaving(true);

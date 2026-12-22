@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
+import { isUncertainSaveError, hasOtherOwnerSave, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { errorText, isPositive, newKey, parseNumber } from './format';
@@ -32,6 +32,10 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!isPositive(value)) return setError(t('Kitna diya, likhiye.', 'कितना दिया, लिखिए।', 'Enter the amount paid.'));
+    if (hasOtherOwnerSave('supplier_payment', key, supplier.name)) {
+      setError(t('Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.'));
+      return;
+    }
     setSaving(true);
     setError('');
     const finish = trackOwnerSave('supplier_payment', key, supplier.name, value);

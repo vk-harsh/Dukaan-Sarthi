@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, Purchase, Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError, trackOwnerSave } from '../../hooks/usePendingSaves';
+import { isUncertainSaveError, hasOtherOwnerSave, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Combo } from './Combo';
@@ -114,6 +114,10 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
     if (bad?.wrong) return stop(`${bad.line.name.trim() || t('Khali line', 'खाली लाइन', 'Empty line')}: ${t(...WRONG[bad.wrong])}`, `${bad.line.id}.${bad.wrong}`);
     if (draft.pay === 'part' && !(part !== null && part >= 0 && part <= total)) {
       return stop(t(`Diya hua paisa 0 se ${rupees(total)} ke beech likhiye.`, `दिया हुआ पैसा 0 से ${rupees(total)} के बीच लिखिए।`, `Enter an amount paid between 0 and ${rupees(total)}.`), 'paid');
+    }
+    if (hasOtherOwnerSave('purchase', draft.key, draft.supplier)) {
+      setError(t('Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.'));
+      return;
     }
     setSaving(true);
     setError('');

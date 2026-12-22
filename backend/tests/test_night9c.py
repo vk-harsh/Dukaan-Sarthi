@@ -264,9 +264,10 @@ def test_invalid_correction_clears_old_amount_and_never_silently_applies_450(env
 
     # If the user now picks a customer without supplying a valid amount, 450 MUST NOT appear!
     r3 = svc.process("1", role="owner", lang="en", session_id="s3", services_ctx=ctx)
-    payload = r3.legacy_payload["ui_plan"][-1]["payload"]
-    assert payload["customer"] == "Meena Gupta"
-    assert payload["amount"] is None
+    assert r3.status.value == "needs_clarification"
+    assert "Meena Gupta" in r3.message and "450" not in r3.message
+    assert not r3.legacy_payload.get("ui_plan")
+    assert r3.legacy_payload["intent_type"] == "READ"
     assert _count_writes(store) == 0
 
 

@@ -80,6 +80,9 @@ def test_owner_lookup_and_price_replay(shop):
         shop.app.post("/api/purchases", dict(buy, items=[changed]), status=409)
     shop.app.post(f"/api/suppliers/{purchase['supplier_id']}/payments",
                   dict(amount=40, confirmed=True, idempotency_key="paid-test"))
+    other = shop.app.post("/api/suppliers", {"name": "Other Shop"})["supplier"]
+    shop.app.post(f"/api/suppliers/{other['id']}/payments",
+                  dict(amount=40, confirmed=True, idempotency_key="paid-test"), status=409)
     inv, _ = shop.sell([(product, 1000, 5000)])
     shop.give_back(inv, [(0, 1000)], key="refund-test")
     shop.app.restart()
@@ -90,6 +93,15 @@ def test_owner_lookup_and_price_replay(shop):
         assert result["found"] and result["amount"] == amount and result["reference"]
         assert not shop.app.get("/api/saves/lookup", **dict(args, key="other-key"))["found"]
         assert shop.app.http.get("/api/saves/lookup", params=dict(args, scope="old")).status_code == 409
+
+
+@pytest.mark.parametrize("text", ["300 udhaar likho", "Sunil Kumar ko 15 kilo cheeni udhaar",
+                                  "teen kilo aloo aur do Lux daalo"])
+def test_incomplete_requests_do_not_overwrite_a_form(shops, text):
+    form, result = talk(shops, "base", text)
+    assert not form.khata and not form.bill
+    assert result["execution_status"] == "needs_clarification"
+    assert not result.get("ui_plan")
 
 
 def test_calibration_excludes_future_and_uses_both_tails():

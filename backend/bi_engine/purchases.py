@@ -108,12 +108,12 @@ class PurchaseService:
         with self.op_store.transaction() as conn:
             sup = self._resolve_supplier(supplier_id, "")
             replay = ref and conn.execute(
-                "SELECT l.amount_paise, l.note, d.mode FROM supplier_ledger l LEFT JOIN daybook_entries d "
+                "SELECT l.supplier_id, l.amount_paise, l.note, d.mode FROM supplier_ledger l LEFT JOIN daybook_entries d "
                 "ON d.source_type = 'supplier_payment' AND d.source_ref = CAST(l.id AS TEXT) "
-                "WHERE l.supplier_id = ? AND l.source_ref = ?", (int(sup["id"]), ref)
+                "WHERE l.kind = 'payment' AND l.source_ref = ?", (ref,)
             ).fetchone()
             if replay:
-                if tuple(replay) != (-amt, note, mode):
+                if tuple(replay) != (int(sup["id"]), -amt, note, mode):
                     raise ValueError("SAVE_CONFLICT: This key already belongs to another supplier payment.")
             else:
                 lid = self._post_ledger(int(sup["id"]), "payment", -amt, ref, note)
