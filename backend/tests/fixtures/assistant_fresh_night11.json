@@ -1,0 +1,496 @@
+{
+ "about": "Night 11 set: 40 short talks about credit, written and committed before they were run once and before any Night 11 change to the assistant. want = the form the person means, or null when no form may be open at the end. Written by the reviewing agent, so synthetic: not accuracy in a real shop.",
+ "talks": [
+  {
+   "id": "w01",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "सुनील कुमार के नाम पाँच सौ पच्चीस उधार चढ़ा दो"
+   ],
+   "want": {
+    "customer": "Sunil Kumar",
+    "amount": 525,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "w02",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "फ़ारूक़ ने नकद 900 जमा किए"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 900,
+    "entry_type": "credit",
+    "mode": "cash"
+   }
+  },
+  {
+   "id": "w03",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "मोहन लाल ने फ़ोनपे से डेढ़ हज़ार दिए"
+   ],
+   "want": {
+    "customer": "Mohan Lal",
+    "amount": 1500,
+    "entry_type": "credit",
+    "mode": "upi"
+   }
+  },
+  {
+   "id": "w04",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "लक्ष्मी के खाते में 120 जमा कर लो"
+   ],
+   "want": {
+    "customer": "Lakshmi",
+    "amount": 120,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "w05",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "Farooq को ७५ रुपये उधार"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 75,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "w06",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "रेखा जैन की तरफ़ से 1,250 आए हैं"
+   ],
+   "want": {
+    "customer": "Rekha Jain",
+    "amount": 1250,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "w07",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "मीना का 60 रुपये उधार लिखना है"
+   ],
+   "want": {
+    "customer": "Meena",
+    "amount": 60,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "w08",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "कल मोहन लाल 500 देंगे"
+   ],
+   "want": null
+  },
+  {
+   "id": "w09",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "सुनील कुमार ने कहा है 300 दे दूँगा"
+   ],
+   "want": null
+  },
+  {
+   "id": "w10",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "उधार कैसे लिखते हैं?"
+   ],
+   "want": null
+  },
+  {
+   "id": "w11",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "फ़ारूक़ को 200 उधार मत देना"
+   ],
+   "want": null
+  },
+  {
+   "id": "w12",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "लक्ष्मी ने पैसे नहीं दिए"
+   ],
+   "want": null
+  },
+  {
+   "id": "w13",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "क्या मीना ने 400 जमा किए थे?"
+   ],
+   "want": null
+  },
+  {
+   "id": "w14",
+   "lang": "hi",
+   "shop": "two_meenas",
+   "turns": [
+    "मीना शर्मा को 340 उधार लिखो"
+   ],
+   "want": {
+    "customer": "Meena Sharma",
+    "amount": 340,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "w15",
+   "lang": "hi",
+   "shop": "similar",
+   "turns": [
+    "गीता रानी ने 210 दिए"
+   ],
+   "want": {
+    "customer": "Geeta Rani",
+    "amount": 210,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "w16",
+   "lang": "hi",
+   "shop": "similar",
+   "turns": [
+    "रमेश को 90 उधार"
+   ],
+   "want": {
+    "customer": "Ramesh",
+    "amount": 90,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "x01",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "रेखा जैन को 640 उधार लिखो",
+    "अरे नहीं, चार सौ साठ",
+    "रेखा नहीं, लक्ष्मी"
+   ],
+   "want": {
+    "customer": "Lakshmi",
+    "amount": 460,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "x02",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "सुनील कुमार को 330 उधार लिखो",
+    "उधार नहीं, जमा"
+   ],
+   "want": {
+    "customer": "Sunil Kumar",
+    "amount": 330,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "x03",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "मोहन लाल ने 700 जमा किए",
+    "जमा नहीं, उधार"
+   ],
+   "want": {
+    "customer": "Mohan Lal",
+    "amount": 700,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "x04",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "फ़ारूक़ को 480 उधार लिखो",
+    "रहने दो",
+    "पुराना खाता"
+   ],
+   "want": null
+  },
+  {
+   "id": "x05",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "मीना को 150 उधार लिखो",
+    "मीना नहीं, मोहन लाल"
+   ],
+   "want": {
+    "customer": "Mohan Lal",
+    "amount": 150,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "x06",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "लक्ष्मी ने 250 दिए",
+    "UPI से दिए"
+   ],
+   "want": {
+    "customer": "Lakshmi",
+    "amount": 250,
+    "entry_type": "credit",
+    "mode": "upi"
+   }
+  },
+  {
+   "id": "x07",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "फ़ारूक़ को 90 उधार लिखो",
+    "नहीं, एक सौ नब्बे",
+    "पुराना खाता"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 190,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "x08",
+   "lang": "hi",
+   "shop": "base",
+   "turns": [
+    "रेखा जैन ने 800 दिए",
+    "रुको",
+    "पुराना खाता"
+   ],
+   "want": null
+  },
+  {
+   "id": "y01",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Sunil Kumar ke naam 365 udhaar chadha do"
+   ],
+   "want": {
+    "customer": "Sunil Kumar",
+    "amount": 365,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "y02",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Farooq ne paytm se 540 diye"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 540,
+    "entry_type": "credit",
+    "mode": "upi"
+   }
+  },
+  {
+   "id": "y03",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Mohan Lal se 1100 cash mila"
+   ],
+   "want": {
+    "customer": "Mohan Lal",
+    "amount": 1100,
+    "entry_type": "credit",
+    "mode": "cash"
+   }
+  },
+  {
+   "id": "y04",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Lakshmi ko dhai sau ka udhaar"
+   ],
+   "want": {
+    "customer": "Lakshmi",
+    "amount": 250,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "y05",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Meena 75 rupaye de gayi"
+   ],
+   "want": {
+    "customer": "Meena",
+    "amount": 75,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "y06",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Rekha Jain ka udhaar kitna hai"
+   ],
+   "want": null
+  },
+  {
+   "id": "y07",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Farooq kal 600 dega"
+   ],
+   "want": null
+  },
+  {
+   "id": "y08",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Sunil ko udhaar mat likhna"
+   ],
+   "want": null
+  },
+  {
+   "id": "y09",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "udhaar kaise likhte hain"
+   ],
+   "want": null
+  },
+  {
+   "id": "y10",
+   "lang": "hinglish",
+   "shop": "two_meenas",
+   "turns": [
+    "Meena ko 130 udhaar likho"
+   ],
+   "want": {
+    "customer": "Meena Gupta",
+    "amount": 130,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "y11",
+   "lang": "hinglish",
+   "shop": "similar",
+   "turns": [
+    "Ramesh Kumar ne 45 jama kiye"
+   ],
+   "want": {
+    "customer": "Ramesh Kumar",
+    "amount": 45,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "z01",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Rekha Jain ko 640 udhaar likho",
+    "nahi, 460",
+    "Rekha nahi, Lakshmi"
+   ],
+   "want": {
+    "customer": "Lakshmi",
+    "amount": 460,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "z02",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Farooq ko 210 udhaar likho",
+    "udhaar nahi, jama"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 210,
+    "entry_type": "credit"
+   }
+  },
+  {
+   "id": "z03",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Sunil Kumar ne 900 jama kiye",
+    "jama nahi, udhaar"
+   ],
+   "want": {
+    "customer": "Sunil Kumar",
+    "amount": 900,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "z04",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Mohan Lal ko 320 udhaar likho",
+    "Mohan Lal nahi, Farooq"
+   ],
+   "want": {
+    "customer": "Farooq",
+    "amount": 320,
+    "entry_type": "debit"
+   }
+  },
+  {
+   "id": "z05",
+   "lang": "hinglish",
+   "shop": "base",
+   "turns": [
+    "Meena ko 85 udhaar likho",
+    "cancel karo"
+   ],
+   "want": null
+  }
+ ]
+}
