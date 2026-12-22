@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { sanitizeUiError, saveUnknownText, type UILanguage } from '../i18n/strings';
+import { isSaveConflict, sanitizeUiError, saveUnknownText, type UILanguage } from '../i18n/strings';
+import { pick } from '../ui/kit';
 import { shopScope } from './shopDrafts';
 
 type OwnerSave = 'purchase' | 'supplier_payment' | 'refund';
@@ -20,7 +21,12 @@ export interface PendingSaveRecord {
   error?: string;
   startedAt: number;
   checkedAt?: number;
+  /** The form was changed between unanswered tries under this key, so any one of them may be what was saved. */
+  mixed?: boolean;
+  /** The try before this one, while nobody knows what became of it. */
+  before?: Attempt;
 }
+type Attempt = Pick<PendingSaveRecord, 'customer' | 'amount' | 'revision' | 'mixed'>;
 
 const STORAGE_KEY = 'dukaan.pending_saves.v1';
 const PREFIX = 'dukaan.unresolved.v2.';
@@ -98,8 +104,21 @@ export const saveErrorText = (err: unknown, lang: UILanguage): string =>
 export function startPendingSave(item: Omit<PendingSaveRecord, 'status' | 'startedAt' | 'scope'>): string {
   const id = saveId(item);
   const kept = records.filter((r) => isOpen(r) && saveId(r) !== id);
-  change([{ ...item, scope: shopScope(), status: 'saving', startedAt: Date.now() }, ...kept]);
+  const last = records.find((r) => saveId(r) === id && r.scope === shopScope() && (r.status === 'uncertain' || r.status === 'saving'));
+  const before = last && { customer: last.customer, amount: last.amount, revision: last.revision, mixed: last.mixed };
+  const mixed = Boolean(last && (last.mixed || last.revision !== item.revision));
+  change([{ ...item, mixed, before, scope: shopScope(), status: 'saving', startedAt: Date.now() }, ...kept]);
   return id;
+}
+
+/**
+ * The server refused this try. That settles this try only: if an earlier one under the same key was never answered, it
+ * may still be in the books, so it stays on the list. A conflict is an answer about the key itself.
+ */
+export function refusePendingSave(id: string, err: unknown, error: string) {
+  const before = isSaveConflict(err) ? undefined : records.find((r) => saveId(r) === id)?.before;
+  if (before) change(records.map((r) => (saveId(r) === id ? { ...r, ...before, before: undefined, status: 'uncertain', error: undefined } : r)));
+  else resolvePendingSave(id, 'failed', { error });
 }
 
 export function resolvePendingSave(
@@ -116,17 +135,27 @@ export function dismissPendingSave(id: string) {
   change(records.filter((r) => saveId(r) !== id));
 }
 
-export function hasOtherOwnerSave(kind: OwnerSave, key: string, customer: string): boolean {
-  return records.some(r => r.role === 'owner' && r.scope === shopScope() && r.kind === kind &&
+/** Another save of this kind for this name is not settled yet: what to do about it, or null when the way is clear. */
+export function ownerSaveBlock(kind: OwnerSave, key: string, customer: string, lang: UILanguage): string | null {
+  const other = records.find(r => r.role === 'owner' && r.scope === shopScope() && r.kind === kind &&
     r.key !== key && sameName(r.customer, customer) && isOpen(r));
+  if (!other) return null;
+  return other.status === 'not_found'
+    ? pick(lang,
+        'Pichhla save record mein nahi mila. Haal ke record dekhein, upar "Theek hai" dabayein, phir save karein.',
+        'पिछला सेव रिकॉर्ड में नहीं मिला। हाल के रिकॉर्ड देखें, ऊपर "ठीक है" दबाएँ, फिर सेव करें।',
+        'The previous save was not found. Look at the recent records, press Dismiss above, then save.')
+    : pick(lang, 'Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.');
 }
 
 /** Only unresolved owner writes need a banner. The forms show confirmed results. */
-export function trackOwnerSave(kind: OwnerSave, key: string, customer: string, amount: number) {
-  const id = startPendingSave({ kind, key, customer, amount, role: 'owner', revision: key });
-  return (uncertain: boolean) => {
-    if (uncertain) resolvePendingSave(id, 'uncertain');
-    else dismissPendingSave(id);
+export function trackOwnerSave(kind: OwnerSave, key: string, customer: string, amount: number, revision: string) {
+  const id = startPendingSave({ kind, key, customer, amount, role: 'owner', revision });
+  return (err?: unknown) => {
+    if (err === undefined) return dismissPendingSave(id);
+    if (isUncertainSaveError(err)) return resolvePendingSave(id, 'uncertain');
+    refusePendingSave(id, err, '');
+    if (records.some((r) => saveId(r) === id && r.status === 'failed')) dismissPendingSave(id);
   };
 }
 

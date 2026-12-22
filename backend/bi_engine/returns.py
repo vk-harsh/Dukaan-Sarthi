@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from bi_engine.money import milli_to_qty, paise_to_rupees, to_milli
@@ -165,8 +166,11 @@ class ReturnService:
             if idempotency_key:
                 done = conn.execute("SELECT * FROM bill_returns WHERE idempotency_key = ?", (str(idempotency_key),)).fetchone()
                 if done:
-                    asked = sorted((int(i.get("line_no", -1)), float(i.get("quantity", 0))) for i in items)
-                    saved_lines = sorted((int(i["line_no"]), float(i["quantity"])) for i in json.loads(done["items_json"]))
+                    def what(lines: List[Dict[str, Any]]) -> list:
+                        # Damaged goods stay out of stock, so that box is part of what was saved.
+                        return sorted((int(i.get("line_no", -1)), to_milli(i.get("quantity")), bool(i.get("restock", True))) for i in lines)
+
+                    asked, saved_lines = what(items), what(json.loads(done["items_json"]))
                     if (done["invoice_no"] != invoice_no or str(done["refund_mode"]) != str(refund_mode)
                             or str(done["reason"]) != str(reason).strip()[:200] or asked != saved_lines):
                         raise ValueError("SAVE_CONFLICT: This key already belongs to another return.")
@@ -175,7 +179,9 @@ class ReturnService:
             plan = self._plan(bill, items, refund_mode)
             customer, money = str(bill["customer_name"]), plan["total"] - plan["khata"]
 
-            series = f"CN-{self.shop_ops.current_fy_label()}"
+            # After the day is closed this belongs to the next one, and on 31 March to the next year's numbers.
+            day = self.shop_ops.next_open_date()
+            series = f"CN-{self.shop_ops.current_fy_label(datetime.fromisoformat(day))}"
             seq_row = conn.execute("SELECT next_seq FROM bill_sequences WHERE fy_label = ?", (series,)).fetchone()
             seq = int(seq_row["next_seq"]) if seq_row else 1
             conn.execute("INSERT OR REPLACE INTO bill_sequences (fy_label, next_seq) VALUES (?, ?)", (series, seq + 1))
@@ -195,7 +201,8 @@ class ReturnService:
             conn.execute("UPDATE bills SET returned_paise = returned_paise + ? WHERE invoice_no = ?", (plan["total"], invoice_no))
             if money:
                 self.shop_ops.post_daybook(
-                    "out", money, refund_mode, "sale_refund", customer, f"Maal wapas {invoice_no}", "bill_return", return_no
+                    "out", money, refund_mode, "sale_refund", customer, f"Maal wapas {invoice_no}", "bill_return", return_no,
+                    business_date=day,
                 )
             if plan["khata"]:
                 self.shop_ops._post_khata(
@@ -217,7 +224,7 @@ class ReturnService:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    return_no, invoice_no, self.shop_ops.next_open_date(), plan["total"], plan["khata"], refund_mode,
+                    return_no, invoice_no, day, plan["total"], plan["khata"], refund_mode,
                     str(reason).strip()[:200], json.dumps(saved_items, ensure_ascii=False),
                     str(idempotency_key) if idempotency_key else None, time.time(),
                 ),

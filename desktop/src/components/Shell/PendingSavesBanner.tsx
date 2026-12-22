@@ -63,9 +63,8 @@ export function PendingSavesBanner({
       }
       // The key was kept while the form was being changed, so what was saved can be an earlier version of it.
       const same = sameName(res.customer ?? '', r.customer) && Math.round((res.amount ?? 0) * 100) === Math.round(r.amount * 100);
-      if (r.kind === 'bill' || r.kind === 'khata' || r.kind === 'payment') {
-        settleSave({ kind: r.kind, key: r.key, revision: r.revision, same: same && !res.cancelled });
-      }
+      // Between tries the form was changed but name and total stayed the same: which one was saved cannot be told from here.
+      if (!(same && r.mixed)) settleSave({ kind: r.kind, key: r.key, revision: r.revision, same: same && !res.cancelled });
       const saved = `${res.reference}, ${res.customer}, ${rupees(res.amount ?? 0)}`;
       if (res.cancelled) {
         resolvePendingSave(id, 'failed', { checkedAt, error: t(
@@ -106,6 +105,12 @@ export function PendingSavesBanner({
                 `सेव हो रहा है (${labelOf(r)})…`,
                 `Saving (${labelOf(r)})…`,
               )
+            : r.status === 'saved' && r.mixed
+              ? t(
+                  `Ek save mila (${r.reference}): ${labelOf(r)}. Beech mein form badla tha, record khol kar milayein.`,
+                  `एक सेव मिला (${r.reference}): ${labelOf(r)}। बीच में फ़ॉर्म बदला था, रिकॉर्ड खोलकर मिलाएँ।`,
+                  `One save was found (${r.reference}): ${labelOf(r)}. The form changed between tries, so open the record and compare.`,
+                )
             : r.status === 'saved'
               ? t(
                   `Save ho gaya (${r.reference}): ${labelOf(r)}`,

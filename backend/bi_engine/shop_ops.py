@@ -918,7 +918,25 @@ class ShopOperationsService:
             "requires_confirmation": True,
         }
 
-    def commit_bill(
+    def commit_bill(self, *args: Any, idempotency_key: Optional[str] = None, **kwargs: Any) -> Dict[str, Any]:
+        """
+        Save a bill, or answer with the one already saved under this key. See _save_bill.
+        Prices and products can change between a save and its retry. The retry may then be refused, but never as if
+        nothing had been saved: that would invite a second bill for the same goods.
+        """
+        try:
+            return self._save_bill(*args, idempotency_key=idempotency_key, **kwargs)
+        except ValueError as exc:
+            if idempotency_key and not str(exc).startswith("SAVE_CONFLICT:"):
+                with self.op_store._lock:
+                    saved = self.op_store.conn.execute(
+                        "SELECT 1 FROM bills WHERE idempotency_key = ?", (str(idempotency_key),)
+                    ).fetchone()
+                if saved:
+                    raise ValueError("SAVE_CONFLICT: This key already belongs to another bill.") from exc
+            raise
+
+    def _save_bill(
         self,
         customer_name: str,
         items: List[Dict[str, Any]],

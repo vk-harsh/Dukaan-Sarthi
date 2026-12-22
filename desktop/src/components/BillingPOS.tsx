@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FiCheck, FiPrinter } from 'react-icons/fi';
 import type { BillDraft, BillDraftItem, BillSaved, CatalogItem } from '../api/contract';
 import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
-import { hasChangedPending, isUncertainSaveError, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
+import { hasChangedPending, isUncertainSaveError, refusePendingSave, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
 import { BILL_DRAFT, readDraft, SAVE_SETTLED, settleSave, useDraftRevision, type SettledSave, writeDraft } from '../hooks/shopDrafts';
 import { useApi, useBilling } from '../hooks/useApi';
 import { isSaveConflict, saveConflictText, type UILanguage } from '../i18n/strings';
@@ -84,6 +84,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   const prefillSeq = useRef(0);
   const lastSpoken = useRef('');
   const [prefillReady, setPrefillReady] = useState(true);
+  // Scans made before the product list has opened. They are part of this bill although they cannot be shown on it yet.
+  const [early, setEarly] = useState<string[]>([]);
+  const saveHeld = useRef(false);
+  useEffect(() => {
+    if (early.length > 0 || !saveHeld.current) return;
+    saveHeld.current = false;
+    say('warning', pick(uiLang, 'Bill abhi save nahi hua. Maal dekhkar F9 dabayein.', 'बिल अभी सेव नहीं हुआ। माल देखकर F9 दबाएँ।', 'The bill is not saved yet. Check the items, then press F9.'));
+  }, [early.length, uiLang]);
   const revision = useDraftRevision(BILL_DRAFT, lines.length || payment.customer || payment.given
     ? { lines, payment, gstInclusive, key: billKey.current } : null);
   const savingNow = useRef(false);
@@ -111,6 +119,8 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
 
   const clear = () => {
     billKey.current = newBillKey();
+    saveHeld.current = false;
+    setEarly([]);
     changeLines(() => []);
     setPayment(NEW_PAYMENT);
     focusSearch();
@@ -118,6 +128,12 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
 
   /** Why the bill cannot be saved yet, or null. Puts the cursor in the name box when that is what is missing. */
   const findProblem = (focusMissing = false): string | null => {
+    if (early.length > 0) {
+      return pick(uiLang,
+        'Bill save nahi hua. Scan kiya maal list khulte hi judega.',
+        'बिल सेव नहीं हुआ। स्कैन किया माल लिस्ट खुलते ही जुड़ेगा।',
+        'The bill is not saved. Scanned items will be added when the list opens.');
+    }
     if (lines.length === 0) return pick(uiLang, 'Pehle bill mein maal jodein.', 'पहले बिल में माल जोड़ें।', 'Add an item to the bill first.');
     for (const line of lines) {
       const problem = lineProblem(line, lines, gstInclusive, uiLang);
@@ -210,6 +226,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
     if (savingNow.current) return;
     const problem = findProblem(true);
     if (problem) {
+      saveHeld.current = early.length > 0;
       say('error', problem);
       return;
     }
@@ -265,7 +282,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
       } else {
         const msg = isSaveConflict(e) ? saveConflictText(uiLang) : (e as Error).message;
-        resolvePendingSave(saveKey, 'failed', { error: msg });
+        refusePendingSave(saveKey, e, msg);
         say('error', msg);
       }
       if (approval) throw e;
@@ -448,9 +465,9 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
         title={pick(uiLang, 'Naya bill', 'नया बिल', 'New Bill')}
         subtitle={pick(
           uiLang,
-          'Barcode scan karein ya naam khojein. Bill apne aap save hota rehta hai.',
-          'बारकोड स्कैन करें या नाम खोजें। बिल अपने आप ड्राफ़्ट में सेव रहता है।',
-          'Scan a barcode or search items. Unsaved bill drafts are kept safely.'
+          'Barcode scan karein ya naam khojein. Adhoora bill yaad rehta hai, F9 se save hoga.',
+          'बारकोड स्कैन करें या नाम खोजें। अधूरा बिल याद रहता है, F9 से सेव होगा।',
+          'Scan a barcode or search items. An unfinished bill is remembered; F9 saves it.'
         )}
         badge={
           <div className="hidden flex-wrap items-center gap-1.5 sm:flex" aria-hidden="true">
@@ -475,7 +492,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
-        <ProductSearch catalog={catalog} uiLang={uiLang} searchRef={searchRef} onAdd={onAdd} onAddLoose={onAddLoose} />
+        <ProductSearch catalog={catalog} uiLang={uiLang} searchRef={searchRef} early={early} setEarly={setEarly} onAdd={onAdd} onAddLoose={onAddLoose} />
         <Card
           className="space-y-3 self-start"
           title={pick(uiLang, 'Is bill ka maal', 'इस बिल का माल', 'Items on this bill')}

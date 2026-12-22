@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, Purchase, Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError, hasOtherOwnerSave, trackOwnerSave } from '../../hooks/usePendingSaves';
+import { SAVE_SETTLED, type SettledSave } from '../../hooks/shopDrafts';
+import { isUncertainSaveError, ownerSaveBlock, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Card, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Combo } from './Combo';
@@ -102,12 +103,34 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
     go('supplier');
   };
 
+  const filled = lines.filter((l) => !isBlank(l.line));
+  const body = {
+    supplier_name: draft.supplier.trim(),
+    bill_no: draft.billNo.trim(),
+    items: filled.map(purchaseItem),
+    paid_amount: paid,
+    payment_mode: draft.mode,
+    cost_includes_gst: draft.gstIncluded,
+  };
+  const revision = JSON.stringify(body);
+
+  // "Check records" found exactly what this form still shows. Anything else is left for the server to judge by the key.
+  useEffect(() => {
+    const settled = (e: Event) => {
+      const saved = (e as CustomEvent<SettledSave>).detail;
+      if (saved.kind !== 'purchase' || saved.key !== draft.key) return;
+      if (saved.same && saved.revision === revision) startOver();
+      onSaved();
+    };
+    window.addEventListener(SAVE_SETTLED, settled);
+    return () => window.removeEventListener(SAVE_SETTLED, settled);
+  });
+
   const save = async () => {
     const stop = (text: string, cell: string) => {
       setError(text);
       go(cell);
     };
-    const filled = lines.filter((l) => !isBlank(l.line));
     if (!draft.supplier.trim()) return stop(t('Supplier ka naam likhiye.', 'सप्लायर का नाम लिखिए।', 'Enter the supplier name.'), 'supplier');
     if (!filled.length) return stop(t('Kam se kam ek maal likhiye.', 'कम से कम एक माल लिखिए।', 'Add at least one item.'), `${draft.lines[0].id}.name`);
     const bad = filled.find((l) => l.wrong);
@@ -115,25 +138,18 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
     if (draft.pay === 'part' && !(part !== null && part >= 0 && part <= total)) {
       return stop(t(`Diya hua paisa 0 se ${rupees(total)} ke beech likhiye.`, `दिया हुआ पैसा 0 से ${rupees(total)} के बीच लिखिए।`, `Enter an amount paid between 0 and ${rupees(total)}.`), 'paid');
     }
-    if (hasOtherOwnerSave('purchase', draft.key, draft.supplier)) {
-      setError(t('Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.'));
-      return;
-    }
+    const blocked = ownerSaveBlock('purchase', draft.key, draft.supplier, uiLang);
+    if (blocked) return setError(blocked);
     setSaving(true);
     setError('');
-    const finish = trackOwnerSave('purchase', draft.key, draft.supplier.trim(), total);
+    const finish = trackOwnerSave('purchase', draft.key, draft.supplier.trim(), total, revision);
     try {
       const { purchase } = await request<{ purchase: Purchase & { idempotent_replay: boolean } }>('post', '/api/purchases', {
-        supplier_name: draft.supplier.trim(),
-        bill_no: draft.billNo.trim(),
-        items: filled.map(purchaseItem),
-        paid_amount: paid,
-        payment_mode: draft.mode,
-        cost_includes_gst: draft.gstIncluded,
+        ...body,
         confirmed: true,
         idempotency_key: draft.key,
       });
-      finish(false);
+      finish();
       const due = rupees(Math.round((purchase.total - purchase.paid) * 100) / 100);
       setMessage(
         purchase.idempotent_replay
@@ -151,7 +167,7 @@ export function PurchaseForm({ products, suppliers, focusIds, uiLang, onSaved }:
       startOver();
       onSaved();
     } catch (e) {
-      finish(isUncertainSaveError(e));
+      finish(e);
       if (isSaveConflict(e)) {
         setDraft((d) => ({ ...d, key: newKey('purchase') }));
         onSaved(); // the earlier version belongs in the lists on this screen

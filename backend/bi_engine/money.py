@@ -8,7 +8,7 @@ to eliminate binary float rounding drift.
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Dict, Tuple
 
 PAISE_QUANT = Decimal("1")
@@ -23,7 +23,13 @@ def to_decimal(value: float | int | str | Decimal | None) -> Decimal:
     s = str(value).replace("₹", "").replace(",", "").strip()
     if not s or s.lower() == "nan":
         return Decimal("0")
-    return Decimal(s)
+    try:
+        d = Decimal(s)
+    except InvalidOperation:
+        d = Decimal("Infinity")
+    if not d.is_finite():
+        raise ValueError("Enter an ordinary number.")
+    return d
 
 
 def to_paise(amount_rupees: float | int | str | Decimal | None) -> int:

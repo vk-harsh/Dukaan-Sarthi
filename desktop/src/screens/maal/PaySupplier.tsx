@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import { isUncertainSaveError, hasOtherOwnerSave, trackOwnerSave } from '../../hooks/usePendingSaves';
+import { SAVE_SETTLED, type SettledSave } from '../../hooks/shopDrafts';
+import { isUncertainSaveError, ownerSaveBlock, trackOwnerSave } from '../../hooks/usePendingSaves';
 import { isSaveConflict, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { errorText, isPositive, newKey, parseNumber } from './format';
@@ -29,16 +30,28 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
   const value = parseNumber(amount);
   const extra = isPositive(value) ? Math.round((value - Math.max(0, supplier.balance_due)) * 100) / 100 : 0;
 
+  const revision = JSON.stringify([value, mode, note.trim()]);
+  const done = () =>
+    onPaid(t(`${supplier.name} ko ${rupees(value ?? 0)} diya, likh liya.`, `${supplier.name} को ${rupees(value ?? 0)} दिया, लिख लिया।`, `Recorded ${rupees(value ?? 0)} paid to ${supplier.name}.`));
+
+  // "Check records" found exactly what this form still shows. Anything else is left for the server to judge by the key.
+  useEffect(() => {
+    const settled = (e: Event) => {
+      const saved = (e as CustomEvent<SettledSave>).detail;
+      if (saved.kind === 'supplier_payment' && saved.key === key && saved.same && saved.revision === revision) done();
+    };
+    window.addEventListener(SAVE_SETTLED, settled);
+    return () => window.removeEventListener(SAVE_SETTLED, settled);
+  });
+
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!isPositive(value)) return setError(t('Kitna diya, likhiye.', 'कितना दिया, लिखिए।', 'Enter the amount paid.'));
-    if (hasOtherOwnerSave('supplier_payment', key, supplier.name)) {
-      setError(t('Pehle pichhle save ka record check karein.', 'पहले पिछले सेव का रिकॉर्ड जाँचें।', 'Check the previous save in the banner first.'));
-      return;
-    }
+    const blocked = ownerSaveBlock('supplier_payment', key, supplier.name, uiLang);
+    if (blocked) return setError(blocked);
     setSaving(true);
     setError('');
-    const finish = trackOwnerSave('supplier_payment', key, supplier.name, value);
+    const finish = trackOwnerSave('supplier_payment', key, supplier.name, value, revision);
     try {
       await request('post', `/api/suppliers/${supplier.id}/payments`, {
         amount: value,
@@ -47,10 +60,10 @@ export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Prop
         confirmed: true,
         idempotency_key: key,
       });
-      finish(false);
-      onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`, `Recorded ${rupees(value)} paid to ${supplier.name}.`));
+      finish();
+      done();
     } catch (err) {
-      finish(isUncertainSaveError(err));
+      finish(err);
       const conflict = isSaveConflict(err);
       const unknown = isUncertainSaveError(err);
       if (conflict) setKey(newKey('pay'));

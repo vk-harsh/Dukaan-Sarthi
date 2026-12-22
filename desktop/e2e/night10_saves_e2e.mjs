@@ -51,6 +51,18 @@ try {
     await Promise.race([answered, new Promise((_, no) => setTimeout(() => no(new Error(`no request to ${pattern}`)), 8000))]);
     await page.unroute(pattern, handler);
   };
+  const checkOwnerSave = async (kind, amount) => {
+    const record = await page.evaluate((wanted) => {
+      const k = Object.keys(localStorage).find(k => k.startsWith('dukaan.unresolved.v2.' + wanted + ':'));
+      return k ? JSON.parse(localStorage.getItem(k)) : null;
+    }, kind);
+    check(kind + ' stays pending after a lost reply', record?.role === 'owner' && record?.status === 'uncertain');
+    if (!record) return;
+    const query = new URLSearchParams({ kind, key: record.key, role: record.role, scope: record.scope });
+    const result = await api('GET', '/api/saves/lookup?' + query);
+    check(kind + ' reconciles using its original key', result.found && result.amount === amount &&
+      result.customer === record.customer && !!result.reference, result);
+  };
   const answer = (path) => page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(path));
 
   await page.goto(url.href, { waitUntil: 'networkidle' });
@@ -88,6 +100,7 @@ try {
   await loseAnswer(payPath, () => page.keyboard.press('Enter'));
   await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="maal.supplier.pay_amount"]')?.closest('fieldset')?.disabled);
   await page.waitForTimeout(200);
+  await checkOwnerSave('supplier_payment', 500);
   await at('maal.supplier.pay_amount').fill('600');
   const paid = answer(`/api/suppliers/${supplier}/payments`);
   await page.keyboard.press('Enter');
@@ -133,6 +146,7 @@ try {
   const stockNow = async () => (await api('GET', '/api/products')).products.find((p) => p.id === tea.id).stock;
   await loseAnswer('**/api/purchases', () => at('maal.purchase.save').click());
   await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="maal.purchase.save"]').disabled);
+  await checkOwnerSave('purchase', 500);
   check('The purchase is in the books once', (await stockNow()) === 32, await stockNow());
   await at('maal.purchase.line.quantity').first().fill('6');
   const changedBuy = answer('/api/purchases');
@@ -158,6 +172,7 @@ try {
   await at('bill.return.reason').fill('टूटा पैकेट');
   await loseAnswer(/\/returns$/, () => at('bill.return.save').click());
   await page.waitForFunction(() => !document.querySelector('[data-sarthi-id="bill.return.save"]').disabled);
+  await checkOwnerSave('refund', 50);
   const dialog = await page.getByRole('dialog').innerText();
   check('A lost refund is explained in Hindi', dialog.includes('पता नहीं चला') && !/Failed to fetch|Network/i.test(dialog), dialog.slice(-400));
   const madeReturn = () => page.waitForResponse((r) => /\/returns$/.test(r.url()) && r.request().method() === 'POST');

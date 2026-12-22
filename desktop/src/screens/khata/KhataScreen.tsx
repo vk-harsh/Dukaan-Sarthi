@@ -3,7 +3,7 @@ import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/co
 import { isSaveConflict, localeFor, saveConflictText, saveUnknownText, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
-import { hasChangedPending, isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
+import { hasChangedPending, isUncertainSaveError, refusePendingSave, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
 import { KHATA_DRAFT, readDraft, SAVE_SETTLED, settleSave, useDraftRevision, type SettledSave } from '../../hooks/shopDrafts';
 import { useApi } from '../../hooks/useApi';
 import { CloseDay } from '../hisaab/CloseDay';
@@ -229,7 +229,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
               'Could not confirm save. Check recent records before retrying.'
             ));
           } else {
-            resolvePendingSave(saveKey, 'failed', { error: isSaveConflict(e) ? saveConflictText(uiLang) : (e as Error).message });
+            refusePendingSave(saveKey, e, isSaveConflict(e) ? saveConflictText(uiLang) : (e as Error).message);
             showError(e);
           }
           if (approval) throw e;

@@ -73,7 +73,7 @@ export function clearDrafts() {
 /** What became of one save, once the server has said so. A form still showing that save listens for it. */
 export const SAVE_SETTLED = 'dukaan:save-settled';
 export interface SettledSave {
-  kind: 'bill' | 'khata' | 'payment';
+  kind: 'bill' | 'khata' | 'payment' | 'purchase' | 'supplier_payment' | 'refund';
   key: string;
   revision: string;
   /** false: what was saved is an earlier version of what the form shows now. */
@@ -82,8 +82,9 @@ export interface SettledSave {
 
 /** The saved form is done with; a form changed since then needs a key of its own, or it could never be saved. */
 export function settleSave(settled: SettledSave) {
-  const store = settled.kind === 'bill' ? BILL_DRAFT : KHATA_DRAFT;
-  const draft = readDraft<{ key?: string; revision?: string }>(store);
+  const store = { bill: BILL_DRAFT, khata: KHATA_DRAFT, payment: KHATA_DRAFT, purchase: '', supplier_payment: '', refund: '' }[settled.kind];
+  // The owner's forms keep their key: the server then says whether what they show is what was saved.
+  const draft = store ? readDraft<{ key?: string; revision?: string }>(store) : null;
   if (draft?.key === settled.key) {
     const exact = settled.same && draft.revision === settled.revision;
     writeDraft(store, exact ? null : { ...draft, key: crypto.randomUUID() });

@@ -221,7 +221,8 @@ class PurchaseService:
                 if paid_p:
                     self._post_ledger(int(sup["id"]), "payment", -paid_p, ref)
                     self.shop_ops.post_daybook(
-                        "out", paid_p, payment_mode, "supplier_payment", str(sup["name"]), f"Purchase {bill_no or pid}", "purchase", str(pid)
+                        "out", paid_p, payment_mode, "supplier_payment", str(sup["name"]), f"Purchase {bill_no or pid}", "purchase", str(pid),
+                        business_date=bdate,
                     )
                 self.op_store.audit("PURCHASE_SAVE", {"purchase_id": pid, "total_paise": total,
                                                      "requested_prices": self._requested_prices(items)}, pid)

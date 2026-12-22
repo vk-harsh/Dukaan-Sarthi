@@ -1,4 +1,4 @@
-import { KeyboardEvent, RefObject, useEffect, useMemo, useState } from 'react';
+import { Dispatch, KeyboardEvent, RefObject, SetStateAction, useEffect, useMemo, useState } from 'react';
 import type { CatalogItem } from '../../api/contract';
 import type { UILanguage } from '../../i18n/strings';
 import { Button, Card, Empty, Input, pick, rupees } from '../../ui/kit';
@@ -10,11 +10,14 @@ interface Props {
   catalog: CatalogItem[] | null;
   uiLang: UILanguage;
   searchRef: RefObject<HTMLInputElement>;
+  /** Scans made before the list has opened. The bill keeps them, because it cannot be saved without them. */
+  early: string[];
+  setEarly: Dispatch<SetStateAction<string[]>>;
   onAdd: (item: CatalogItem, quantity: number) => void;
   onAddLoose: (item: LooseLine) => void;
 }
 
-export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }: Props) {
+export function ProductSearch({ catalog, uiLang, searchRef, early, setEarly, onAdd, onAddLoose }: Props) {
   const [text, setText] = useState('');
   const [looseName, setLooseName] = useState<string | null>(null);
   const index = useMemo(() => indexCatalog(catalog ?? []), [catalog]);
@@ -26,7 +29,6 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
   };
 
   // Scans made before the list has opened are kept and added when it does.
-  const [early, setEarly] = useState<string[]>([]);
   const [missed, setMissed] = useState<string[]>([]);
   useEffect(() => {
     if (!catalog || early.length === 0) return;
@@ -38,7 +40,7 @@ export function ProductSearch({ catalog, uiLang, searchRef, onAdd, onAddLoose }:
         return items.length === 0;
       })
     );
-  }, [catalog, early, index, onAdd]);
+  }, [catalog, early, index, onAdd, setEarly]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || !text.trim()) return;
