@@ -41,8 +41,9 @@ export function HeatGrid({ cells, numbers, uiLang }: { cells: HourTotal[]; numbe
   const top = Math.max(1, ...cells.map((c) => c.total));
   const value = new Map(cells.map((c) => [`${c.weekday}-${c.hour}`, c.total]));
 
+  // relative: the hidden labels inside must scroll with the table, not widen the page
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[420px] table-fixed border-separate border-spacing-0.5 text-center text-xs sm:text-sm">
         <thead>
           <tr className="text-slate-600 dark:text-slate-400">

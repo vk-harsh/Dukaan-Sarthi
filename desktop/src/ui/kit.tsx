@@ -164,6 +164,8 @@ export function KpiCard({
             ? 'border-l-4 border-l-brand-600'
             : '';
 
+  // A figure split over two lines ("₹1,15,9 / 99") can be read as another amount, so a long one is set smaller instead.
+  const figure = typeof value === 'string' && !value.includes(' ');
   const content = (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -177,12 +179,15 @@ export function KpiCard({
           </span>
         )}
       </div>
-      <p
-        className="mt-2 break-words text-2xl font-bold leading-tight tabular-nums text-slate-900 dark:text-slate-50 sm:text-3xl"
-        data-testid={testId}
-      >
-        {value}
-      </p>
+      <div className="mt-2 w-full" style={{ containerType: 'inline-size' }}>
+        <p
+          className={`${figure ? 'whitespace-nowrap' : 'break-words'} text-2xl font-bold leading-tight tabular-nums text-slate-900 dark:text-slate-50 sm:text-3xl`}
+          style={figure ? { fontSize: `min(1.875rem, ${Math.round(160 / value.length)}cqi)`, lineHeight: 1.25 } : undefined}
+          data-testid={testId}
+        >
+          {value}
+        </p>
+      </div>
       {(delta || hint) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {delta && <Badge tone={deltaTone}>{delta}</Badge>}
