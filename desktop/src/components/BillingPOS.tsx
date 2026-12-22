@@ -102,7 +102,7 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
   };
   const onAdd = (item: CatalogItem, quantity: number) => {
     changeLines((prev) => addProduct(prev, item, quantity));
-    setJustAdded(item.product_name);
+    setJustAdded(quantity === 1 ? item.product_name : `${quantity} × ${item.product_name}`);
   };
   const onAddLoose = (item: LooseLine) => {
     changeLines((prev) => addLoose(prev, item));
