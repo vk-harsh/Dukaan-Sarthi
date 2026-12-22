@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BillDetail, BillReturn as SavedReturn, ReturnAmounts } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import type { UILanguage } from '../../i18n/strings';
+import { isSaveConflict, saveConflictText, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { Dialog } from '../bill/Dialog';
 
@@ -29,6 +29,7 @@ export function BillReturn({
   const [amounts, setAmounts] = useState<ReturnAmounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [version, reload] = useState(0);
 
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const url = `/api/bills/${encodeURIComponent(invoiceNo)}`;
@@ -40,7 +41,7 @@ export function BillReturn({
         if (r.bill.payment_mode === 'upi' || r.bill.payment_mode === 'bank') setMode(r.bill.payment_mode);
       })
       .catch((e) => setError(message(e)));
-  }, [request, url]);
+  }, [request, url, version]);
 
   const items = useCallback(
     () =>
@@ -85,7 +86,12 @@ export function BillReturn({
       });
       onSaved(r.bill_return);
     } catch (e) {
-      setError(message(e));
+      if (isSaveConflict(e)) {
+        // An earlier version of this return went through. Show the bill as it is now and start again.
+        key.current = `return-${crypto.randomUUID()}`;
+        reload((v) => v + 1);
+      }
+      setError(isSaveConflict(e) ? saveConflictText(uiLang) : message(e));
       setSaving(false);
     }
   };

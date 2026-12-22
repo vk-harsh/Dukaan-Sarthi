@@ -107,9 +107,14 @@ class PurchaseService:
         with self.op_store.transaction() as conn:
             sup = self._resolve_supplier(supplier_id, "")
             replay = ref and conn.execute(
-                "SELECT 1 FROM supplier_ledger WHERE supplier_id = ? AND source_ref = ?", (int(sup["id"]), ref)
+                "SELECT l.amount_paise, l.note, d.mode FROM supplier_ledger l LEFT JOIN daybook_entries d "
+                "ON d.source_type = 'supplier_payment' AND d.source_ref = CAST(l.id AS TEXT) "
+                "WHERE l.supplier_id = ? AND l.source_ref = ?", (int(sup["id"]), ref)
             ).fetchone()
-            if not replay:
+            if replay:
+                if tuple(replay) != (-amt, note, mode):
+                    raise ValueError("SAVE_CONFLICT: This key already belongs to another supplier payment.")
+            else:
                 lid = self._post_ledger(int(sup["id"]), "payment", -amt, ref, note)
                 self.shop_ops.post_daybook("out", amt, mode, "supplier_payment", str(sup["name"]), note, "supplier_payment", str(lid))
                 self.op_store.audit("SUPPLIER_PAY", {"supplier_id": int(sup["id"]), "amount_paise": amt}, lid)
@@ -145,6 +150,8 @@ class PurchaseService:
                 if idempotency_key:
                     dup = conn.execute("SELECT id FROM purchases WHERE idempotency_key = ?", (str(idempotency_key),)).fetchone()
                     if dup:
+                        self._check_same_purchase(int(dup["id"]), items, supplier_id, supplier_name, bill_no, paid_p, payment_mode,
+                                                  cost_includes_gst)
                         return {**self.get_purchase(int(dup["id"])), "saved": True, "idempotent_replay": True}
                 sup = self._resolve_supplier(supplier_id, supplier_name)
 
@@ -220,6 +227,47 @@ class PurchaseService:
             "idempotent_replay": False,
             "new_products": [str(x["row"]["name"]) for x in lines if x["is_new"]],
         }
+
+    def _check_same_purchase(
+        self, purchase_id: int, items: List[Dict[str, Any]], supplier_id: Optional[int], supplier_name: str,
+        bill_no: str, paid_p: int, payment_mode: str, cost_includes_gst: bool,
+    ) -> None:
+        """A retry may only be answered "already saved" when it asks for what was saved. Writes nothing."""
+        conn = self.op_store.conn
+        saved = conn.execute(
+            "SELECT p.supplier_id, s.name, p.bill_no, p.paid_paise FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?",
+            (purchase_id,),
+        ).fetchone()
+        same_supplier = (
+            int(supplier_id) == saved["supplier_id"] if supplier_id is not None
+            else " ".join(str(supplier_name or "").split()).lower() == str(saved["name"]).lower()
+        )
+        paid_by = conn.execute(
+            "SELECT mode FROM daybook_entries WHERE source_type = 'purchase' AND source_ref = ?", (str(purchase_id),)
+        ).fetchone()
+        rows = conn.execute("SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id", (purchase_id,)).fetchall()
+
+        def same_line(asked: Dict[str, Any], row: sqlite3.Row) -> bool:
+            name = " ".join(str(asked.get("product_name") or "").split()).lower()
+            product = (
+                int(asked["product_id"]) == row["product_id"] if asked.get("product_id") is not None
+                else name == str(row["product_name"]).lower()
+            )
+            rate = float(row["gst_rate"] if asked.get("gst_rate") is None else asked["gst_rate"])
+            line = compute_invoice_line_paise(
+                paise_to_rupees(to_paise(asked.get("unit_cost"))), milli_to_qty(to_milli(asked.get("quantity"))), rate, 0,
+                gst_inclusive=cost_includes_gst,
+            )
+            return (product and to_milli(asked.get("quantity")) == row["quantity_milli"]
+                    and to_paise(asked.get("unit_cost")) == row["unit_cost_paise"]
+                    and rate == float(row["gst_rate"]) and line["total_paise"] == row["total_paise"])
+
+        if not (
+            same_supplier and bill_no == saved["bill_no"] and paid_p == saved["paid_paise"]
+            and (paid_by is None or paid_by["mode"] == payment_mode)
+            and len(items) == len(rows) and all(same_line(i, r) for i, r in zip(items, rows))
+        ):
+            raise ValueError("SAVE_CONFLICT: This key already belongs to another purchase.")
 
     def _update_average_cost(self, product_id: int, qty_milli: int, line_cost_paise: int) -> None:
         """Moving weighted average. Stock at or below zero carries no old cost forward."""

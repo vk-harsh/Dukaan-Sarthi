@@ -137,7 +137,7 @@ def create_core_router(
         try:
             return {"success": True, **fn()}
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=409 if str(exc).startswith("SAVE_CONFLICT:") else 400, detail=str(exc)) from exc
 
     def is_owner(req: Request) -> bool:
         return current_role(req) == "owner"

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Customer, Daybook, KhataBalance, KhataAccount } from '../../api/contract';
-import { localeFor, type UILanguage } from '../../i18n/strings';
+import { isSaveConflict, localeFor, saveConflictText, type UILanguage } from '../../i18n/strings';
 import { Badge, Button, Input, Select, Card, Empty, Notice, PageHeader, pick, plural, rupees } from '../../ui/kit';
 import { type Approval, useFinancialForm } from '../../hooks/useFinancialReview';
 import { hasChangedPending, isUncertainSaveError, resolvePendingSave, startPendingSave } from '../../hooks/usePendingSaves';
@@ -67,6 +67,8 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
   const [searchDue, setSearchDue] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef(savedDraft?.key ?? crypto.randomUUID());
+  // The daybook and customer forms have their own key: the khata entry may still be waiting to hear whether it was saved.
+  const otherKey = useRef(crypto.randomUUID());
   // Sarthi started this entry, so its review can say what is still missing.
   const [asked, setAsked] = useState(false);
 
@@ -91,7 +93,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     return () => window.removeEventListener(SAVE_SETTLED, settled);
   }, [credit]);
 
-  const showError = (e: unknown) => fail(e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
+  const showError = (e: unknown) => fail(isSaveConflict(e) ? saveConflictText(uiLang) : e instanceof Error ? e.message : t('Dobara koshish karein', 'फिर कोशिश करें', 'Please try again'));
 
   useEffect(() => {
     let live = true;
@@ -218,7 +220,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
           res = await request<{ idempotent_replay?: boolean; entry?: SavedEntry } & SavedEntry>(
             'post', credit ? '/api/daybook/entry' : '/api/khata/commit', body);
         } catch (e) {
-          if ((e as Error).message.includes('SAVE_CONFLICT:')) settleSave({ ...submitted, same: false });
+          if (isSaveConflict(e)) settleSave({ ...submitted, same: false });
           if (isUncertainSaveError(e)) {
             resolvePendingSave(saveKey, 'uncertain');
             fail(t(
@@ -227,7 +229,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
               'Could not confirm save. Check recent records before retrying.'
             ));
           } else {
-            resolvePendingSave(saveKey, 'failed', { error: (e as Error).message });
+            resolvePendingSave(saveKey, 'failed', { error: isSaveConflict(e) ? saveConflictText(uiLang) : (e as Error).message });
             showError(e);
           }
           if (approval) throw e;
@@ -257,13 +259,14 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         settleSave({ ...submitted, same: true });
         say(t('Khata likh diya', 'खाता लिख दिया', 'Credit entry saved'));
       } else if (tab === 'customers') {
-        await request('post', '/api/customers', { ...base, name: person, mobile });
+        await request('post', '/api/customers', { confirmed: true, name: person, mobile });
         setPerson('');
         setMobile('');
         say(t('Grahak jod diya', 'ग्राहक जोड़ दिया', 'Customer added'));
       } else {
         await request('post', '/api/daybook/entry', {
-          ...base,
+          confirmed: true,
+          idempotency_key: otherKey.current,
           direction,
           amount: Number(cash),
           note: memo,
@@ -274,10 +277,14 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
         setMemo('');
         say(t('Roznamcha likh diya', 'रोज़नामचा लिख दिया', 'Daybook entry saved'));
       }
-      if (tab !== 'khata') key.current = crypto.randomUUID();
+      if (tab !== 'khata') otherKey.current = crypto.randomUUID();
       refresh((v) => v + 1);
       return reference;
     } catch (e) {
+      if (tab !== 'khata' && isSaveConflict(e)) {
+        otherKey.current = crypto.randomUUID();
+        refresh((v) => v + 1);
+      }
       showError(e);
       if (approval) throw e;
     } finally {

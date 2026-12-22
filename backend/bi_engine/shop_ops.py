@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 import sqlite3
 import time
@@ -750,9 +751,14 @@ class ShopOperationsService:
             ],
         }
 
-    def close_day(self, counted_cash: float, opening_balance: Optional[float] = None, business_date: Optional[str] = None) -> Dict[str, Any]:
+    def close_day(self, counted_cash: Optional[float], opening_balance: Optional[float] = None, business_date: Optional[str] = None) -> Dict[str, Any]:
         """Freeze one day. Repeating the same close is harmless; changing a closed day needs reopen_day first."""
         bdate = self._today_str(business_date)
+        for amount in (counted_cash, opening_balance):
+            if amount is not None and not (math.isfinite(amount) and amount >= 0):
+                raise ValueError("Cash in the drawer cannot be less than 0.")
+        if counted_cash is None:
+            raise ValueError("Count the cash in the drawer before closing the day.")
         cnt_p = to_paise(counted_cash)
         now = time.time()
         with self.op_store.transaction() as conn:

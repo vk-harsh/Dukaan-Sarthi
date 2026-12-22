@@ -80,9 +80,22 @@ export const UI_STRINGS: Record<UILanguage, UIMessages> = {
   },
 };
 
+/** The server already holds an earlier version of this form under the same key, so the changed one was not saved. */
+export const isSaveConflict = (raw: unknown): boolean =>
+  (raw instanceof Error ? raw.message : String(raw || '')).includes('SAVE_CONFLICT:');
+
+export const saveConflictText = (lang: UILanguage): string =>
+  pick(
+    lang,
+    'Iska pehle wala roop save ho chuka hai. Abhi wala save nahi hua. Dobara save karne se pehle haal ke record dekhein.',
+    'इसका पहले वाला रूप सेव हो चुका है। अभी वाला सेव नहीं हुआ। दोबारा सेव करने से पहले हाल के रिकॉर्ड देखें।',
+    'An earlier version of this was already saved. What is on screen is not saved. Check the recent records before saving again.',
+  );
+
 export function sanitizeUiError(raw: unknown, lang: UILanguage = 'hinglish'): string {
   const safeLang = isUiLanguage(lang) ? lang : 'hinglish';
   const msg = raw instanceof Error ? raw.message : String(raw || '');
+  if (isSaveConflict(raw)) return saveConflictText(safeLang);
   // Never expose raw Python Traceback or internal Windows stack paths to shopkeeper
   if (/traceback|file "|line \d+|stack|syntaxerror|sqlite3\.|duckdb\./i.test(msg)) {
     return UI_STRINGS[safeLang].friendlyServerError;

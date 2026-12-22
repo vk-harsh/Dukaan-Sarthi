@@ -88,7 +88,7 @@ export function SuppliersTab({ uiLang }: { uiLang: UILanguage }) {
                       {t('Paisa dein', 'पैसा दें', 'Record payment')}
                     </Button>
                   </div>
-                  {payingId === s.id && <PaySupplier supplier={s} uiLang={uiLang} onPaid={(text) => paid(s.id, text)} onClose={closePay} />}
+                  {payingId === s.id && <PaySupplier supplier={s} uiLang={uiLang} onPaid={(text) => paid(s.id, text)} onStale={() => void reload()} onClose={closePay} />}
                   {message.supplierId === s.id && payingId !== s.id && <Notice kind="good">{message.text}</Notice>}
                 </li>
               ))}

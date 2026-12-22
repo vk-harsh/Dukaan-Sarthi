@@ -5,7 +5,7 @@ import { type Approval, useFinancialForm } from '../hooks/useFinancialReview';
 import { hasChangedPending, isUncertainSaveError, resolvePendingSave, sameName, startPendingSave } from '../hooks/usePendingSaves';
 import { BILL_DRAFT, readDraft, SAVE_SETTLED, settleSave, useDraftRevision, type SettledSave, writeDraft } from '../hooks/shopDrafts';
 import { useApi, useBilling } from '../hooks/useApi';
-import type { UILanguage } from '../i18n/strings';
+import { isSaveConflict, saveConflictText, type UILanguage } from '../i18n/strings';
 import { BillLines } from '../screens/bill/BillLines';
 import { addLoose, addProduct, CartLine, lineProblem, LooseLine, mergeDraft, num, toMoneyLine } from '../screens/bill/lines';
 import { billTotals, settle } from '../screens/bill/money';
@@ -257,14 +257,14 @@ export function BillingPOS({ activeTable, role, uiLang }: BillingPOSProps) {
       void refresh();
       return bill.invoice_no;
     } catch (e) {
-      if ((e as Error).message.includes('SAVE_CONFLICT:')) {
+      if (isSaveConflict(e)) {
         settleSave({ ...submitted, same: false });
       }
       if (isUncertainSaveError(e)) {
         resolvePendingSave(saveKey, 'uncertain');
         say('warning', pick(uiLang, 'Save ka pata nahi chala. Dobara save karne se pehle pichhle bill check karein.', 'सेव का पता नहीं चला। दोबारा सेव करने से पहले पिछले बिल जाँचें।', 'Could not confirm save. Check recent bills before retrying.'));
       } else {
-        const msg = (e as Error).message;
+        const msg = isSaveConflict(e) ? saveConflictText(uiLang) : (e as Error).message;
         resolvePendingSave(saveKey, 'failed', { error: msg });
         say('error', msg);
       }

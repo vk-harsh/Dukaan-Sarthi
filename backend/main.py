@@ -1767,11 +1767,11 @@ async def daybook_get_summary(business_date: Optional[str] = None, opening_balan
 async def daybook_close(http_req: Request, payload: Dict[str, Any] = Body(...)):
     _require_owner(http_req)
     try:
-        raw_opening = payload.get("opening_balance")
+        raw_opening, raw_counted = (payload.get(k) for k in ("opening_balance", "counted_cash"))
         return {
             "success": True,
             **shop_ops.close_day(
-                counted_cash=float(payload.get("counted_cash", 0.0)),
+                counted_cash=None if raw_counted is None or raw_counted == "" else float(raw_counted),
                 opening_balance=None if raw_opening is None or raw_opening == "" else float(raw_opening),
                 business_date=payload.get("business_date"),
             ),

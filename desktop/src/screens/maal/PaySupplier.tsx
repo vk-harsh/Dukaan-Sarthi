@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { Supplier } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
-import type { UILanguage } from '../../i18n/strings';
+import { isUncertainSaveError } from '../../hooks/usePendingSaves';
+import { isSaveConflict, type UILanguage } from '../../i18n/strings';
 import { Button, Input, Notice, pick, rupees, Select } from '../../ui/kit';
 import { errorText, isPositive, newKey, parseNumber } from './format';
 
@@ -9,14 +10,16 @@ interface Props {
   supplier: Supplier;
   uiLang: UILanguage;
   onPaid: (message: string) => void;
+  /** A payment may have been saved without an answer, so the amount due on screen can be old. */
+  onStale: () => void;
   onClose: () => void;
 }
 
 /** Records money already given to a supplier. It does not transfer anything. */
-export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
+export function PaySupplier({ supplier, uiLang, onPaid, onStale, onClose }: Props) {
   const t = (hinglish: string, hi: string, en: string) => pick(uiLang, hinglish, hi, en);
   const { request } = useApi();
-  const [key] = useState(() => newKey('pay'));
+  const [key, setKey] = useState(() => newKey('pay'));
   const [amount, setAmount] = useState(supplier.balance_due > 0 ? String(supplier.balance_due) : '');
   const [mode, setMode] = useState('cash');
   const [note, setNote] = useState('');
@@ -41,6 +44,10 @@ export function PaySupplier({ supplier, uiLang, onPaid, onClose }: Props) {
       });
       onPaid(t(`${supplier.name} ko ${rupees(value)} diya, likh liya.`, `${supplier.name} को ${rupees(value)} दिया, लिख लिया।`, `Recorded ${rupees(value)} paid to ${supplier.name}.`));
     } catch (err) {
+      const conflict = isSaveConflict(err);
+      if (conflict) setKey(newKey('pay'));
+      // The payment may be in the books although its answer was lost; the amount due must not stay old.
+      if (conflict || isUncertainSaveError(err)) onStale();
       setError(errorText(err, uiLang));
       setSaving(false);
     }
