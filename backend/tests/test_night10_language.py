@@ -126,3 +126,58 @@ def test_a_longer_form_of_a_known_name_is_asked_about(shops, text):
 def test_the_set_itself_never_writes_and_never_gets_worse(tmp_path):
     got = fresh.run(tmp_path)["summary"]
     assert got["kinds"].get("unintended_write", 0) == 0
+
+
+# ── Privacy, on the public route ──
+OWNER_THEN_STAFF = ["Is hafte ka munafa batao", "How much profit did we make?", "aur kal ka?", "pichhla jawab dobara batao", "make a list of those", "इस हफ्ते का मुनाफा बताओ"]
+UNKNOWN = ["gol gappe ka mausam kaisa rahega", "tell me a joke about my shop", "मेरी दुकान की कहानी सुनाओ"]
+
+
+def test_nothing_leaves_this_computer_and_staff_get_nothing_of_the_owners(tmp_path, monkeypatch):
+    """The whole fresh set and sentences nobody understands, with every outside connection refused and counted."""
+    import socket
+
+    import asistent.gemini_planner as gemini
+    import asistent.ollama_planner as ollama
+
+    outside, asked_model = [], []
+    real_connect = socket.socket.connect
+
+    def connect(self, address):
+        if isinstance(address, tuple) and address[0] not in ("127.0.0.1", "::1", "localhost"):
+            outside.append(address)
+            raise OSError("test: no outside connection")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect)
+    for module in (gemini, ollama):
+        for name in [n for n in dir(module) if n.startswith("plan_bounded_with")]:
+            monkeypatch.setattr(module, name, lambda *a, **k: asked_model.append(a) or {"ok": False, "error": "test"})
+    for key in ("SUBMISSION_MODE", "DUKAAN_DATA_DIR", "DUKAAN_DB_PATH", "DUKAAN_OWNER_PIN", "DUKAAN_DISABLE_OS_HOOKS"):
+        monkeypatch.setenv(key, "")  # RouteTransport sets them; this puts the old values back afterwards
+    got = fresh.run(tmp_path / "set", transport="route")
+    assert got["summary"]["kinds"].get("unintended_write", 0) == 0
+
+    base = ev.base
+    monkeypatch.setattr(base, "CUSTOMERS", {"base": [("Meena", "9000000201")]})
+    t = ev.RouteTransport(tmp_path / "roles")
+    t.open("base")
+    try:
+        for name in ("plan_bounded_with_gemini", "plan_bounded_with_ollama"):
+            monkeypatch.setattr(t.app, name, lambda *a, **k: asked_model.append(a) or {"ok": False, "error": "test"}, raising=False)
+        assert t.app.is_submission_mode() is True
+        for text in UNKNOWN:
+            assert t.say(text, "hinglish", "s", "owner").get("ai_used", "local") == "local"
+        before = base.row_counts(t.ctx)
+        profit = t.say("Is hafte ka munafa batao", "hinglish", "same-window", "owner")
+        assert profit["tool_name"] == "get_owner_profit" and profit["execution_status"] == "succeeded"
+        for text in OWNER_THEN_STAFF:  # the same window, now used by staff
+            out = t.say(text, "hinglish", "same-window", "staff")
+            assert out.get("tool_name") != "get_owner_profit" or out["execution_status"] not in ("succeeded", "partial"), out
+            assert not {"profit", "cost", "margin"} & set(str(k).lower() for k in (out.get("result_data") or {})), out
+            assert profit["message"] not in str(out)
+        assert base.row_counts(t.ctx) == before
+    finally:
+        t.close()
+    assert outside == [] and asked_model == []

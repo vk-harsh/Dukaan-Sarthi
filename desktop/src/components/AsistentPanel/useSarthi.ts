@@ -131,7 +131,12 @@ export function useSarthi({
   };
 
   // Security invariant: changing Owner/Staff role immediately invalidates any pending confirmation or active plan.
+  // The conversation goes with the person: staff must not read the owner's profit answers, also not one still on its way.
   useEffect(() => {
+    cancelSeq.current += 1;
+    opSeq.current += 1;
+    setMessages([]);
+    setAssistantStatus('idle');
     setClarifications([]);
     if (plan.current.roleAtBind !== role && plan.current.steps.length > 0) {
       resetCursor();
