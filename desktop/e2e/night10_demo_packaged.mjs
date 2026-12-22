@@ -65,7 +65,8 @@ try {
   await at('nav.billing').click();
   await at('billing.search').fill('2 parle');
   await page.keyboard.press('Enter');
-  await at('billing.save').click();
+  await page.waitForFunction(() => /Added 2 × Parle-G Gold 250g/.test(document.body.innerText));
+  await page.keyboard.press('F9');
   await page.waitForFunction(() => /₹50 · Walk-in/.test(document.body.innerText));
   await at('billing.reprint').first().click();
   const paper = page.frameLocator('iframe[title="A4 Bill Receipt"]').locator('body');
@@ -109,6 +110,15 @@ try {
   await page.getByTestId('tomorrow-forecast').scrollIntoViewIfNeeded();
   check('the forecast gives an amount and a likely range', /Likely range: ₹[\d,.]+ – ₹[\d,.]+/.test(await page.locator('main').innerText()));
   await shot('5_forecast');
+  await at('nav.more').click();
+  await at('lang.hi').click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => /कल की संभावित बिक्री/.test(document.querySelector('main').innerText));
+  check('the same page is there in Hindi', true);
+  await shot('5b_forecast_hindi');
+  await at('nav.more').click();
+  await at('lang.en').click();
+  await page.keyboard.press('Escape');
   console.log('INFO  memory', await memory(one.app, pids));
 
   // The backend dies while the shop is open
