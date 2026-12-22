@@ -27,10 +27,11 @@ const open = async () => {
   return { app, page, at: (id) => page.locator(`[data-sarthi-id="${id}"]`), shot: (n) => page.screenshot({ path: path.join(shots, `${n}.png`) }) };
 };
 // Only children of the app this script started
-const backends = (app) => execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${app.process().pid} AND Name='dukaan-backend.exe'" | ForEach-Object { $_.ProcessId }`]).toString().trim().split(/\s+/).filter(Boolean).map(Number);
+const mainPid = (app) => app.evaluate(() => process.pid);
+const backends = async (app) => execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${await mainPid(app)} AND Name='dukaan-backend.exe'" | ForEach-Object { $_.ProcessId }`]).toString().trim().split(/\s+/).filter(Boolean).map(Number);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const memory = (app, pids) => {
-  const own = app.process().pid;
+const memory = async (app, pids) => {
+  const own = await mainPid(app);
   const out = execFileSync('powershell', ['-NoProfile', '-Command', `$p = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq ${own} -or $_.ParentProcessId -eq ${own} -or $_.ParentProcessId -eq ${pids[0]} }; $p | ForEach-Object { $_.Name + '=' + [math]::Round($_.WorkingSetSize/1MB) }`]).toString().trim().split(/\r?\n/);
   return `${out.length} processes, ${out.reduce((a, x) => a + Number(x.split('=').pop()), 0)} MB working set together (${out.join(', ')})`;
 };
@@ -43,10 +44,8 @@ const close = async ({ app }, pids) => {
 let one = await open();
 try {
   let { page, at, shot } = one;
-  let pids = backends(one.app);
+  let pids = await backends(one.app);
   check('one backend was started by this app', pids.length === 1, pids);
-  const health = await page.evaluate(async () => (await window.dukaanAPI?.getBackendUrl?.()) ?? null).catch(() => null);
-  console.log('INFO  backend address', JSON.stringify(health));
   // Setup: English, light, two more Meenas
   await at('nav.more').click();
   await at('lang.en').click();
@@ -67,10 +66,8 @@ try {
   await at('billing.search').fill('2 parle');
   await page.keyboard.press('Enter');
   await at('billing.save').click();
-  const row = at('billing.reprint').first();
-  const invoice = (await page.locator('body').innerText()).match(/DS-\d{4}-\d{5}/)?.[0];
   await page.waitForFunction(() => /₹50 · Walk-in/.test(document.body.innerText));
-  await row.click();
+  await at('billing.reprint').first().click();
   const paper = page.frameLocator('iframe[title="A4 Bill Receipt"]').locator('body');
   const receipt = await paper.innerText();
   const number = receipt.match(/DS-\d{4}-\d{5}/)?.[0];
@@ -112,15 +109,15 @@ try {
   await page.getByTestId('tomorrow-forecast').scrollIntoViewIfNeeded();
   check('the forecast gives an amount and a likely range', /Likely range: ₹[\d,.]+ – ₹[\d,.]+/.test(await page.locator('main').innerText()));
   await shot('5_forecast');
-  console.log('INFO  memory', memory(one.app, pids));
+  console.log('INFO  memory', await memory(one.app, pids));
 
   // The backend dies while the shop is open
   process.kill(pids[0]);
   await page.waitForTimeout(500);
-  await at('nav.home').click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   await at('section.dashboard_kpis').waitFor({ timeout: 30000 });
   let now = [];
-  for (let i = 0; i < 20 && !(now.length === 1 && now[0] !== pids[0]); i++) { await page.waitForTimeout(500); now = backends(one.app); }
+  for (let i = 0; i < 20 && !(now.length === 1 && now[0] !== pids[0]); i++) { await page.waitForTimeout(500); now = await backends(one.app); }
   check('a backend that stops is started again', now.length === 1 && now[0] !== pids[0], now);
   await page.waitForTimeout(2500);
   await at('nav.khata').click();
@@ -131,7 +128,7 @@ try {
   // Open again
   one = await open();
   ({ page, at, shot } = one);
-  pids = backends(one.app);
+  pids = await backends(one.app);
   check('the language is remembered', /Today's Shop/.test(await page.locator('main').innerText()));
   await at('nav.billing').click();
   await page.waitForFunction((n) => document.body.innerText.includes(n), number);
