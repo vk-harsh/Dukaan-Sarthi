@@ -92,6 +92,28 @@ const orders = async () => {
   await context.close();
 };
 
+const forecast = async () => {
+  const { page, at, nav, set, context } = await open(1366, 768);
+  await set('lang.en');
+  await nav('insights');
+  const card = page.getByTestId('forecast-eval-card');
+  await page.getByTestId('week-forecast').waitFor();
+  const n = (text) => Number(text.replace(/[^\d.]/g, ''));
+  const shown = { tomorrow: n(await page.getByTestId('tomorrow-forecast').innerText()), week: n(await page.getByTestId('week-forecast').innerText()), mean: n((await page.getByTestId('week-daily-mean').innerText()).split(' ')[0]) };
+  const day = (add) => { const d = new Date(); d.setDate(d.getDate() + add); return d; };
+  const short = (d) => new RegExp(`\\b0?${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}`);
+  const text = await card.innerText();
+  check('Forecast: Reports dates tomorrow and the week', [day(1), day(7)].every((d) => short(d).test(text)), text.slice(0, 400));
+  await at('assistant.open').click();
+  const said = async (q, find) => { await at('assistant.input').fill(q); await at('assistant.input').press('Enter'); await page.getByText(find).last().waitFor(); return [...(await page.getByText(find).last().innerText()).matchAll(/₹([\d,.]*\d)/g)].map((m) => n(m[1])); };
+  const one = await said("What are tomorrow's expected sales?", /Expected sales for tomorrow/);
+  const seven = await said('Expected sales for the next 7 days', /Expected sales for next 7 days/);
+  check('Forecast: Sarthi says the same tomorrow, week and daily mean', one[0] === shown.tomorrow && seven[0] === shown.week && seven[1] === shown.mean, { shown, one, seven });
+  const api = await Promise.all([1, 7, 14].map((h) => call('GET', `/api/forecast/sales?days=${h}&lang=en`)));
+  check('Forecast: the service gives them for 1, 7 and 14 days alike', api.every((r) => r.tomorrow.expected === shown.tomorrow && r.week.expected === shown.week), api.map((r) => [r.tomorrow, r.week]));
+  await context.close();
+};
+
 const names = async () => {
   for (const [w, h, theme, hasTouch] of [[1024, 768, 'light', false], [1024, 768, 'dark', true], [1366, 768, 'light', false]]) {
     const { page, set, nav, context } = await open(w, h, { hasTouch });
@@ -221,7 +243,7 @@ const cancelBill = async () => {
 };
 
 try {
-  const jobs = { money, orders, names, shopName, beside, cancelBill };
+  const jobs = { money, orders, forecast, names, shopName, beside, cancelBill };
   const only = process.env.E2E_ONLY?.split(',');
   for (const [name, job] of Object.entries(jobs)) {
     if (only && !only.includes(name)) continue;

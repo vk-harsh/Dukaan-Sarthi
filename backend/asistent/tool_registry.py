@@ -512,12 +512,7 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
     horizon = max(1, min(30, int(args.get("horizon") or 7)))
     start_tmr = bool(args.get("start_from_tomorrow", True))
     cache = _cache_of(ctx)
-    # Reports picks its model over seven days; asking for one day alone could pick another model
-    # and give a different figure for the same tomorrow.
-    res = cache.get_or_compute(ctx.shop_ops.op_store, horizon=max(7, horizon), lang=lang, start_from_tomorrow=start_tmr)
-    if horizon < 7 and res.get("days"):
-        days = res["days"][:horizon]
-        res = {**res, "horizon": horizon, "days": days, "target_date_end": days[-1]["business_date"]}
+    res = cache.get_or_compute(ctx.shop_ops.op_store, horizon=horizon, lang=lang, start_from_tomorrow=start_tmr)
     if not res.get("enough_data"):
         return {
             "data": res,
@@ -555,12 +550,12 @@ def _handle_sales_forecast(ctx: Any, args: Dict[str, Any], role: str, lang: str)
             f"Aane wale kal ({tmr['business_date']}) ki expected bikri: {_inr(tmr['expected'])}.{rng}{based}",
         )
     else:
-        total_exp = sum(float(d["expected"]) for d in res.get("days", []))
+        total = res["days_total"]
         msg = _t(
             lang,
-            f"Expected sales for next {horizon} days ({res['target_date_start']} to {res['target_date_end']}): {_inr(total_exp)}.{based}",
-            f"अगले {horizon} दिनों ({res['target_date_start']} से {res['target_date_end']}) की अनुमानित बिक्री: {_inr(total_exp)}।{based}",
-            f"Agle {horizon} din ({res['target_date_start']} se {res['target_date_end']}) ki expected bikri: {_inr(total_exp)}.{based}",
+            f"Expected sales for next {horizon} days ({res['target_date_start']} to {res['target_date_end']}): {_inr(total['expected'])} in total, about {_inr(total['daily_mean'])} a day.{based}",
+            f"अगले {horizon} दिनों ({res['target_date_start']} से {res['target_date_end']}) की अनुमानित बिक्री: कुल {_inr(total['expected'])}, यानी रोज़ करीब {_inr(total['daily_mean'])}।{based}",
+            f"Agle {horizon} din ({res['target_date_start']} se {res['target_date_end']}) ki expected bikri: kul {_inr(total['expected'])}, yaani roz karib {_inr(total['daily_mean'])}.{based}",
         )
     return {"data": res, "summary": msg}
 

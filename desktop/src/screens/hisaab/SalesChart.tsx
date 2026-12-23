@@ -61,9 +61,11 @@ export function SalesChart({
             return `<b>${rupees(over[i].total)}</b><br>${pick(uiLang, 'Asli bikri', 'असली बिक्री', 'Actual sales')} · ${day}`;
           }
           const d = ahead[i - over.length];
-          const range = `${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))}`;
+          // With little history there is no range yet, and "2,800 – 2,800" would look certain.
+          const range = d.interval_available === false ? '' :
+            `<br>${pick(uiLang, 'Sambhavit range', 'संभावित रेंज', 'Expected range')}: ${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))}`;
           const soFar = running && i === over.length ? `${pick(uiLang, 'Ab tak', 'अब तक', 'So far')} ${rupees(today.total)}<br>` : '';
-          return `${soFar}<b>${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))}</b><br>${pick(uiLang, 'Sambhavit range', 'संभावित रेंज', 'Expected range')}: ${range}<br>${day}`;
+          return `${soFar}<b>${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))}</b>${range}<br>${day}`;
         },
       },
       xAxis: {

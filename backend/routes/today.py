@@ -80,6 +80,7 @@ def create_today_router(services: Callable[[], Any], current_role: Callable[[Req
             "today_date": res.get("today_date"),
             "tomorrow_date": res.get("tomorrow_date"),
             "tomorrow": res.get("tomorrow"),
+            "week": res.get("week"),
             "includes_today": res.get("includes_today"),
             "selected_model": res.get("selected_model"),
             "display_name": res.get("display_name"),

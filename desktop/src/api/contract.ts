@@ -375,10 +375,20 @@ export interface SalesForecast {
   tomorrow_date?: string;
   tomorrow?: ForecastDay | null;
   includes_today?: boolean;
+  /** The seven days from tomorrow, added up before rounding. */
+  week?: ForecastWeek | null;
   selected_model?: string | null;
   display_name?: string | null;
   interval_method?: string;
   cache_hit?: boolean;
+}
+
+export interface ForecastWeek {
+  from: string;
+  to: string;
+  days: number;
+  expected: number;
+  daily_mean: number;
 }
 
 export interface ForecastDay {

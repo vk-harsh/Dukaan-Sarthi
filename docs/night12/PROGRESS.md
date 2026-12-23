@@ -8,9 +8,9 @@ Nothing is pushed, merged, tagged, published or installed. Raw run output stays 
 |---|---|---|
 | A. Safe start | done | clean worktree at the base; hashes of the owner's four files, refs, worktrees, release folder and old media kit saved |
 | B. Language test frozen | done | `backend/tests/night12_eval.py`, `fixtures/assistant_{dev,blind}_night12.jsonl`, `fixtures/night12_language.sha256` |
-| C. L1–L13 | L1–L7 done | |
-| D. Assistant safety | | |
-| E. Forecast | | |
+| C. L1–L13 | done | 7603949, fd10c66, 8e23eed, 4411cd7, 79a87cd |
+| D. Assistant safety | done | 5e0f8a2 |
+| E. Forecast | done | afe31e4 and the next one |
 | F. Full checks | | |
 | G. Installer | | |
 | H. Media kit | | |
@@ -86,3 +86,10 @@ three: `keyboard` and `night9b` were faults 1 and 4 above and pass after the fix
 One early check of mine read the books before a save had answered and failed once; it now waits for the save itself and passed 3 of 3.
 
 Next: E, forecasts.
+
+## E
+
+`afe31e4` froze the plan and the candidate; the unseen run followed once. All six conditions hold, so the averaged forecast ships.
+Details: `FORECAST.md`. Tests: `backend/tests/test_night12_forecast.py`, and `forecast` in `night12_screens_e2e.mjs`.
+
+Next: F. Version 1.0.5, brand mark, freeze, then blind language results, full suites.

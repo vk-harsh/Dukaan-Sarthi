@@ -192,4 +192,4 @@ def test_a_tie_between_models_is_settled_the_same_way_every_time(monkeypatch):
 
     monkeypatch.setattr(fe, "backtest_model", later_looks_faster)
     picked = fe.evaluate_and_select(np.full(60, 1000.0), horizon=7)
-    assert picked["selected_model"] == "last_value", picked["selected_model"]  # first in the fixed list among the ties
+    assert picked["best_single"] == "last_value" and picked["methods"] == ["last_value", "historical_mean", "ma_7"], picked["methods"]  # first in the fixed list among the ties

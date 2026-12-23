@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FiAlertTriangle, FiInfo, FiPackage, FiTrendingUp } from 'react-icons/fi';
-import type { JobAction } from '../../api/contract';
+import type { ForecastWeek, JobAction } from '../../api/contract';
 import { useApi } from '../../hooks/useApi';
 import type { UILanguage } from '../../i18n/strings';
 import { Badge, Button, Card, pick, plural, rupees, Skeleton } from '../../ui/kit';
@@ -44,6 +44,7 @@ interface ForecastEvalResponse {
   baseline_comparison: { best_baseline: string; best_baseline_mae: number; best_baseline_wape: number | null } | null;
   evaluated_at: string;
   tomorrow: { business_date: string; expected: number; low: number | null; high: number | null } | null;
+  week: ForecastWeek | null;
   days: Array<{ business_date: string; expected: number; low: number | null; high: number | null }>;
   candidates: CandidateRow[];
 }
@@ -137,7 +138,7 @@ export function PredictiveInsights({
   }
 
   const reorderItems = (demand?.items ?? []).filter((i) => i.needs_reorder && i.suggested_order_qty > 0).slice(0, 5);
-  const next7Total = evalData?.days.reduce((s, d) => s + d.expected, 0) ?? 0;
+  const week = evalData?.week;
 
   return (
     <div className="space-y-4" data-sarthi-id="hisaab.predictions">
@@ -182,6 +183,7 @@ export function PredictiveInsights({
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     {t('Kal ki sambhavit bikri', 'कल की संभावित बिक्री', 'Expected sales tomorrow')}
+                    {evalData.tomorrow && ` · ${dateLabel(uiLang, evalData.tomorrow.business_date)}`}
                   </p>
                   <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50" data-testid="tomorrow-forecast">
                     {rupees(evalData.tomorrow?.expected)}
@@ -194,11 +196,17 @@ export function PredictiveInsights({
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {t('Agle 7 din (kul)', 'अगले 7 दिन (कुल)', 'Next 7 days (total)')}
+                    {t('Kal se 7 din ka kul', 'कल से 7 दिन का कुल', 'Total for 7 days from tomorrow')}
+                    {week && ` · ${dateLabel(uiLang, week.from)} – ${dateLabel(uiLang, week.to)}`}
                   </p>
-                  <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">
-                    {rupees(next7Total)}
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50" data-testid="week-forecast">
+                    {rupees(week?.expected)}
                   </p>
+                  {week && (
+                    <p className="mt-0.5 text-xs tabular-nums text-slate-600 dark:text-slate-400" data-testid="week-daily-mean">
+                      {t(`Roz ka ausat ${rupees(week.daily_mean)}`, `रोज़ का औसत ${rupees(week.daily_mean)}`, `${rupees(week.daily_mean)} a day on average`)}
+                    </p>
+                  )}
                   {evalData.evaluation?.mae != null && (
                     <p className="mt-0.5 text-xs tabular-nums text-slate-600 dark:text-slate-400">
                       {t(
@@ -228,9 +236,9 @@ export function PredictiveInsights({
                 <div className="mt-2 space-y-2 text-sm text-slate-600 dark:text-slate-400">
                   <p>
                     {t(
-                      'App aapke pichhle dinon ki bikri (cancel bill aur wapsi hatakar) par kai tareeke test karta hai aur jo tareeka pichhle hafton mein sabse sahi raha, usi se agla andaza lagata hai. Internet ki zaroorat nahi.',
-                      'यह ऐप आपके पिछले दिनों की बिक्री (रद्द बिल व वापसी हटाकर) पर कई तरीके जाँचता है और जो पिछले हफ़्तों में सबसे सटीक रहा, उसी से अनुमान बनाता है। इंटरनेट की आवश्यकता नहीं।',
-                      'Dukaan Sarthi tests multiple offline forecasting methods on your completed past daily sales (excluding cancelled bills and subtracting returns), and automatically selects the one with the lowest recent historical error.'
+                      'App aapke pichhle dinon ki bikri (cancel bill aur wapsi hatakar) par kai tareeke test karta hai aur pichhle hafton mein jo teen sabse sahi rahe, unka ausat dikhata hai. Internet ki zaroorat nahi.',
+                      'यह ऐप आपके पिछले दिनों की बिक्री (रद्द बिल व वापसी हटाकर) पर कई तरीके जाँचता है और पिछले हफ़्तों में जो तीन सबसे सही रहे, उनका औसत दिखाता है। इंटरनेट की ज़रूरत नहीं।',
+                      'Dukaan Sarthi tests several offline methods on your finished past days (without cancelled bills, less returns) and shows the average of the three that were closest in recent weeks.'
                     )}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="forecast-refund-date-note">

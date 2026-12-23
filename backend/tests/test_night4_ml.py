@@ -199,5 +199,5 @@ def test_croston_sba_intermittent_and_demand_inventory_safety(tmp_path):
 def test_model_selection_prefers_simpler_baseline_on_constant_series():
     const = np.full(60, 2500.0)
     sel = evaluate_and_select(const, horizon=7)
-    assert sel["selected_model"] in ("last_value", "historical_mean", "ma_7", "seasonal_naive_7", "level_weekday_existing")
+    assert sel["best_single"] in ("last_value", "historical_mean", "ma_7", "seasonal_naive_7", "level_weekday_existing")
     assert sel["evaluation"]["mae"] == 0.0

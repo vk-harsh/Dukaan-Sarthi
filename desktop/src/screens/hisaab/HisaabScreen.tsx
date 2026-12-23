@@ -469,10 +469,12 @@ function ForecastNote({
             <span aria-hidden="true" className="w-6 border-t-2 border-dashed border-brand-600 dark:border-brand-500" />
             {pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')}
           </span>
-          <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="h-3.5 w-6 rounded-sm bg-brand-600/20 dark:bg-brand-500/25" />
-            {pick(uiLang, 'Itne ke beech reh sakti hai', 'इतने के बीच रह सकती है', 'Expected range')}
-          </span>
+          {forecast.days.some((d) => d.interval_available !== false) && (
+            <span className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className="h-3.5 w-6 rounded-sm bg-brand-600/20 dark:bg-brand-500/25" />
+              {pick(uiLang, 'Itne ke beech reh sakti hai', 'इतने के बीच रह सकती है', 'Expected range')}
+            </span>
+          )}
         </p>
       )}
       <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="refund-date-note">
@@ -502,7 +504,7 @@ function DayNumbers({ data, forecast, uiLang }: { data: Hisaab; forecast: SalesF
     ...daysSinceOpening(data).map((d) => ({ date: d.business_date, text: rupees(d.total), kind: 'actual' as const })),
     ...(forecast?.days ?? []).map((d) => ({
       date: d.business_date,
-      text: `${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))} (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`,
+      text: `${pick(uiLang, 'Andaza', 'अंदाज़ा', 'Forecast')} ${rupees(Math.round(d.expected))}${d.interval_available === false ? '' : ` (${rupees(Math.round(d.low))} – ${rupees(Math.round(d.high))})`}`,
       kind: 'forecast' as const,
     })),
   ].reverse();

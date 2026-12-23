@@ -93,15 +93,19 @@ def _message(days: list, today: date, basis_days: int, low_confidence: bool, lan
     en = lang == "en"
     best = max(days, key=lambda d: d["expected"])
     usual = sorted(d["expected"] for d in days if d["expected"])
-    amount, low, high = about(best["expected"]), about(best["low"]), about(best["high"])
+    amount = about(best["expected"])
+    # Too few past days for a range: say none, because "2,800 to 2,800" would look certain.
+    known = best.get("interval_available", True)
+    low, high = about(best["low"]), about(best["high"])
+    span = (f" ({low} to {high})" if en else f" ({low} से {high} के बीच)" if hi else f" ({low} se {high} ke beech)") if known else ""
     when = date.fromisoformat(best["business_date"])
     if len(days) > 1 and best["expected"] < 1.1 * usual[len(usual) // 2]:
         if en:
-            text = f"Expected about {amount}/day over the next {len(days)} days ({low} to {high})"
+            text = f"Expected about {amount}/day over the next {len(days)} days{span}"
         elif hi:
-            text = f"अगले {len(days)} दिन रोज़ करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
+            text = f"अगले {len(days)} दिन रोज़ करीब {amount} की बिक्री हो सकती है{span}"
         else:
-            text = f"Agle {len(days)} din roz karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
+            text = f"Agle {len(days)} din roz karib {amount} ki bikri ho sakti hai{span}"
     else:
         near = {
             today: ("Aaj", "आज", "Today"),
@@ -110,14 +114,14 @@ def _message(days: list, today: date, basis_days: int, low_confidence: bool, lan
         if en:
             day = near[2] if near else f"On {WEEKDAYS['en'][when.weekday()]}"
             most = "" if len(days) == 1 else " (highest)"
-            text = f"{day}{most}, sales could be about {amount} ({low} to {high})"
+            text = f"{day}{most}, sales could be about {amount}{span}"
         else:
             day = near[int(hi)] if near else f"{WEEKDAYS['hi' if hi else 'hinglish'][when.weekday()]} {'को' if hi else 'ko'}"
             most = "" if len(days) == 1 else (" सबसे ज़्यादा," if hi else " sabse zyada,")
             text = (
-                f"{day}{most} करीब {amount} की बिक्री हो सकती है ({low} से {high} के बीच)"
+                f"{day}{most} करीब {amount} की बिक्री हो सकती है{span}"
                 if hi
-                else f"{day}{most} karib {amount} ki bikri ho sakti hai ({low} se {high} ke beech)"
+                else f"{day}{most} karib {amount} ki bikri ho sakti hai{span}"
             )
     if low_confidence:
         if en:

@@ -14,6 +14,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -602,6 +603,12 @@ def _localize_selection_reason(reason: str, model: Optional[str], lang: str, mor
     return reason
 
 
+@lru_cache(maxsize=4)
+def _choose(history: bytes) -> Dict[str, Any]:
+    """The choice depends on finished days only, so a bill saved this morning does not repeat the whole comparison."""
+    return evaluate_and_select(np.frombuffer(history, dtype=float), horizon=WEEK)
+
+
 def forecast_with_selection(
     op_store: OperationalStore,
     horizon: int = 7,
@@ -611,7 +618,11 @@ def forecast_with_selection(
 ) -> Dict[str, Any]:
     """
     Generate sales forecasts for `horizon` days (1, 7, 14, 30) using the automatically selected
-    model and empirical residual-calibrated prediction intervals.
+    methods and empirical residual-calibrated prediction intervals.
+
+    There is one forecast path per shop and day. The methods are always chosen on their seven-day error, and any horizon is
+    the first part (or the continuation) of that same path. So "tomorrow" is one number, whoever asks and for how many days.
+    `week` is always the seven days from tomorrow; `days_total` is the sum of `days`. Both are added up before rounding.
 
     Date semantics:
     - Training strictly excludes an unclosed current day (`include_partial_today=False`).
@@ -653,19 +664,26 @@ def forecast_with_selection(
             "baseline_comparison": None,
             "evaluated_at": ref_now.isoformat(timespec="seconds"),
             "tomorrow": None,
+            "week": None,
+            "days_total": None,
             "days": [],
             "candidates": [],
         }
 
-    sel = evaluate_and_select(sales_arr, horizon=horizon)
+    sel = _choose(sales_arr.tobytes())
     chosen_name = sel["selected_model"]
     # Generate enough steps from the first predicted date (today if open, else tomorrow) so tomorrow is exact
     base_pred_start = tomorrow_date if series.today_closed else today
     steps_needed = (start_day - base_pred_start).days + horizon
-    steps_needed = max(steps_needed, (tomorrow_date - base_pred_start).days + 1)
+    steps_needed = max(steps_needed, (tomorrow_date - base_pred_start).days + WEEK)
     all_preds = predict_with(sel["methods"], sales_arr, steps_needed)
+    # What is already sold today is certain, so today's estimate is never below it.
+    sold_today = 0.0
+    if includes_today:
+        running = prepare_daily_sales(op_store, now=ref_now, window_days=1, include_partial_today=True)
+        sold_today = running.net_sales[-1] if running.dates and running.dates[-1] == today else 0.0
 
-    residuals = sel.pop("_residuals", [])
+    residuals = sel.get("_residuals") or []
     band = residual_band(residuals)
     if band is not None:
         lo_offset, hi_offset = band
@@ -674,10 +692,19 @@ def forecast_with_selection(
         lo_offset, hi_offset = None, None
         interval_method = "preliminary_unavailable"
 
-    def _entry_for(day_date: date, pred_idx: int) -> Dict[str, Any]:
-        exp_val = max(0.0, float(all_preds[pred_idx]))
+    def _value(day_date: date) -> float:
+        value = max(0.0, float(all_preds[(day_date - base_pred_start).days]))
+        return max(value, sold_today) if day_date == today else value
+
+    def _sum(first: date, count: int) -> Dict[str, Any]:
+        total = sum(_value(first + timedelta(days=i)) for i in range(count))
+        return {"from": first.isoformat(), "to": (first + timedelta(days=count - 1)).isoformat(), "days": count,
+                "expected": round(total), "daily_mean": round(total / count)}
+
+    def _entry_for(day_date: date) -> Dict[str, Any]:
+        exp_val = _value(day_date)
         if lo_offset is not None and hi_offset is not None:
-            low_val = max(0.0, exp_val + lo_offset)
+            low_val = max(0.0, exp_val + lo_offset, sold_today if day_date == today else 0.0)
             high_val = max(exp_val, exp_val + hi_offset)
         else:
             low_val = None
@@ -689,10 +716,8 @@ def forecast_with_selection(
             "high": round(high_val) if high_val is not None else None,
         }
 
-    start_offset = (start_day - base_pred_start).days
-    days_out = [_entry_for(start_day + timedelta(days=i), start_offset + i) for i in range(horizon)]
-    tmr_offset = (tomorrow_date - base_pred_start).days
-    tomorrow_entry = _entry_for(tomorrow_date, tmr_offset)
+    days_out = [_entry_for(start_day + timedelta(days=i)) for i in range(horizon)]
+    tomorrow_entry = _entry_for(tomorrow_date)
 
     return {
         "enough_data": True,
@@ -702,7 +727,7 @@ def forecast_with_selection(
         "history_end": series.dates[-1].isoformat() if series.dates else None,  # the last day the forecast learned from
         "low_confidence": low_confidence,
         "horizon": horizon,
-        "requested_horizon": sel["requested_horizon"],
+        "requested_horizon": horizon,
         "evaluated_horizon": sel["evaluated_horizon"],
         "today_date": today.isoformat(),
         "tomorrow_date": tomorrow_date.isoformat(),
@@ -710,14 +735,17 @@ def forecast_with_selection(
         "target_date_start": days_out[0]["business_date"],
         "target_date_end": days_out[-1]["business_date"],
         "selected_model": chosen_name,
+        "methods": sel["methods"],
         "display_name": sel["display_name"],
         "selection_reason": _localize_selection_reason(sel["selection_reason"], chosen_name, lang),
         "interval_method": interval_method,
         "interval_coverage_pct": sel["interval_coverage_pct"],
-        "evaluation": sel["evaluation"],
+        "evaluation": sel["evaluation"] and {**sel["evaluation"], "requested_horizon": horizon},
         "baseline_comparison": sel["baseline_comparison"],
         "evaluated_at": ref_now.isoformat(timespec="seconds"),
         "tomorrow": tomorrow_entry,
+        "week": _sum(tomorrow_date, WEEK),
+        "days_total": _sum(start_day, horizon),
         "days": days_out,
         "candidates": sel["candidates"],
     }
@@ -745,7 +773,7 @@ class ForecastCache:
     ) -> Dict[str, Any]:
         today_key = (now or datetime.now()).date().isoformat()
         fp = compute_data_fingerprint(op_store)
-        key = f"{today_key}:{horizon}:{lang}:{int(start_from_tomorrow)}"
+        key = f"{op_store.db_path}:{today_key}:{horizon}:{lang}:{int(start_from_tomorrow)}"
         with self._lock:
             hit = self._mem.get(key)
             if hit and hit[0] == fp:
