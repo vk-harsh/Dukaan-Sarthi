@@ -389,8 +389,9 @@ def _handle_rank_velocity(ctx: Any, args: Dict[str, Any], role: str, lang: str) 
 def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: str, lang: str) -> Dict[str, Any]:
     raw_ids = args.get("product_ids")
     top_n = max(1, min(10, int(args.get("top_n") or 3)))
-    lead_time_days = max(1, min(30, int(args.get("lead_time_days") or 3)))
-    cover_days = max(1, min(60, int(args.get("cover_days") or 7)))
+    # Only a person who asks for so many days gets their own numbers; otherwise this is the order list from Inventory.
+    lead_time_days = max(1, min(30, int(args["lead_time_days"]))) if args.get("lead_time_days") else None
+    cover_days = max(1, min(60, int(args["cover_days"]))) if args.get("cover_days") else None
 
     dem = compute_product_demand(ctx.shop_ops.op_store, lead_time_days=lead_time_days, cover_days=cover_days, lang=lang)
     by_id = {int(it["product_id"]): it for it in dem.get("items", [])}
@@ -416,16 +417,10 @@ def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: st
     draft_items: List[Dict[str, Any]] = []
     for pid in selected_ids:
         it = by_id[pid]
-        daily = float(it.get("estimated_daily_demand") or 0.0)
+        daily = float(it.get("avg_daily_sales") or 0.0)
         stock = float(it.get("stock") or 0.0)
-        sugg = float(it.get("suggested_order_qty") or 0.0)
-        if sugg <= 0:
-            # Conservative fallback only when real reorder level or daily demand exists
-            reorder_pt = float(it.get("reorder_point") or 0.0)
-            target = max(daily * (lead_time_days + cover_days), reorder_pt)
-            sugg = max(0.0, round(target - stock, 2))
-        if sugg <= 0:
-            sugg = 1.0  # minimum editable suggestion line so shopkeeper can adjust manually
+        # A chosen product that needs nothing yet still gets one editable line.
+        sugg = float(it.get("suggested_order_qty") or 0.0) or 1.0
         draft_items.append({
             "product_id": pid,
             "product_name": str(it["product_name"]),
@@ -434,8 +429,8 @@ def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: st
             "unit": str(it.get("unit") or "unit"),
             "avg_daily_sold": daily,
             "days_of_stock_left": it.get("days_of_stock_left"),
-            "lead_time_days": lead_time_days,
-            "cover_days": cover_days,
+            "lead_time_days": dem["lead_time_days_assumed"],
+            "cover_days": dem["cover_days_assumed"],
             "note": _t(lang, "Draft suggestion — edit before buying", "ड्राफ़्ट सुझाव — खरीदने से पहले बदल सकते हैं", "Draft sujhav — kharidne se pehle badal sakte hain"),
         })
 
@@ -443,9 +438,9 @@ def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: st
     draft_id = new_id("pl")
     assumptions = _t(
         lang,
-        f"Assumes {lead_time_days}-day delivery lead time and {cover_days}-day stock cover. Unsaved draft — no purchase or stock change recorded.",
-        f"{lead_time_days} दिन डिलीवरी समय और {cover_days} दिन के स्टॉक कवर पर आधारित। यह असहेजा ड्राफ़्ट है — कोई खरीद या स्टॉक बदलाव नहीं हुआ।",
-        f"{lead_time_days} din delivery aur {cover_days} din stock cover maan kar banaya gaya. Yeh unsaved draft hai — koi purchase ya stock change nahi hua.",
+        f"{dem['lead_time_note']} Unsaved draft — no purchase or stock change recorded.",
+        f"{dem['lead_time_note']} यह असहेजा ड्राफ़्ट है — कोई खरीद या स्टॉक बदलाव नहीं हुआ।",
+        f"{dem['lead_time_note']} Yeh unsaved draft hai — koi purchase ya stock change nahi hua.",
     )
     if not draft_items:
         msg = _t(lang, "No qualifying low-stock products to add to a purchase draft.", "खरीद सूची के लिए कोई योग्य कम-स्टॉक उत्पाद नहीं मिला।", "Purchase list ke liye koi kam-stock product nahi mila.")
@@ -465,8 +460,8 @@ def _handle_prepare_purchase_list_draft(ctx: Any, args: Dict[str, Any], role: st
             "unsaved": True,
             "mixed_units": len(units) > 1,
             "assumptions": assumptions,
-            "lead_time_days": lead_time_days,
-            "cover_days": cover_days,
+            "lead_time_days": dem["lead_time_days_assumed"],
+            "cover_days": dem["cover_days_assumed"],
             "items": draft_items,
             "product_ids": [d["product_id"] for d in draft_items],
         },
@@ -632,7 +627,7 @@ def _handle_product_demand(ctx: Any, args: Dict[str, Any], role: str, lang: str)
             desc = ", ".join(f"{x['product_name']} (~{x['days_of_stock_left']:g}d)" for x in sel[:5])
             msg = _t(lang, f"{len(sel)} items may run out within a week: {desc}.", f"{len(sel)} उत्पाद हफ्ते भर में खत्म हो सकते हैं: {desc}।", f"{len(sel)} item is hafte khatam ho sakte hain: {desc}.")
     else:
-        sel = [x for x in items if x.get("needs_reorder") and x.get("suggested_order_qty", 0) > 0][:8]
+        sel = [x for x in items if x.get("needs_reorder") and x.get("suggested_order_qty", 0) > 0]
         if not sel:
             msg = _t(lang, "No reorder suggestions right now.", "अभी किसी उत्पाद के लिए ऑर्डर सुझाव नहीं है।", "Abhi kisi product ka reorder suggestion nahi hai.")
         else:
@@ -645,10 +640,11 @@ def _handle_product_demand(ctx: Any, args: Dict[str, Any], role: str, lang: str)
                     return _t(lang, f"{x['product_name']} (~{left:g} days left; order {order})", f"{x['product_name']} (करीब {left:g} दिन का बचा; {order} मँगाएँ)", f"{x['product_name']} (karib {left:g} din ka bacha; {order} mangwayein)")
                 return _t(lang, f"{x['product_name']} (below reorder level; order {order})", f"{x['product_name']} (तय सीमा से कम; {order} मँगाएँ)", f"{x['product_name']} (tay seema se kam; {order} mangwayein)")
             desc = ", ".join(why(x) for x in sel[:5])
-            window = res.get("window_days", 90)
-            msg = _t(lang, f"Suggested reorders: {desc}. Based on sales in the last {window} days; out-of-stock days are not counted as zero sales.",
-                     f"ऑर्डर सुझाव: {desc}। पिछले {window} दिनों की बिक्री पर आधारित; स्टॉक खत्म वाले दिन शून्य बिक्री नहीं गिने।",
-                     f"Reorder sujhav: {desc}. Pichhle {window} din ki bikri par; stock khatam wale din zero bikri nahi gine.")
+            more = len(sel) - 5
+            rest = _t(lang, f" and {more} more", f" और {more}", f" aur {more}") if more > 0 else ""
+            msg = _t(lang, f"Suggested reorders: {desc}{rest}. {res['lead_time_note']} Out-of-stock days are not counted as zero sales.",
+                     f"ऑर्डर सुझाव: {desc}{rest}। {res['lead_time_note']} स्टॉक खत्म वाले दिन शून्य बिक्री नहीं गिने।",
+                     f"Reorder sujhav: {desc}{rest}. {res['lead_time_note']} Stock khatam wale din zero bikri nahi gine.")
     return {"data": {"focus": focus, "product_ids": [x["product_id"] for x in sel], "counts": res.get("counts", {}), "items": sel, "lead_time_note": res.get("lead_time_note", "")}, "summary": msg}
 
 

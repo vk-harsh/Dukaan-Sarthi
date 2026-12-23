@@ -10,12 +10,37 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${Math.abs(count) === 1 ? one : many}`;
 }
 
+/** Half away from zero, on the decimal the person sees: 1.005 is 1.01, 1.8599999999999994 is 1.86, and never -0. */
+function roundTo(value: number, digits: number): number {
+  const size = 10 ** digits;
+  const whole = Math.round(Number((Math.abs(value) * size).toPrecision(15)));
+  return value < 0 && whole > 0 ? -whole / size : whole / size;
+}
+
+const PERCENT_WORDS = /pct|percent|margin(?!_?(?:amount|rs|rupees))/i;
+const MONEY_WORDS = /sales?(?:_|$)|amount|revenue|price|profit|cost|income|(?:^|_)(?:gst|cgst|sgst|igst|tax|taxable|value|due|dues|balance|outstanding|credit|debit|mrp|cash|upi|udhaar|spend|spent|gross|total)(?:_|$)/i;
+const ENDS_AS_MONEY = /(?:amount|value|price|revenue|profit|cost)$/i; // "stock_value" is money, "stock" is not
+const NOT_MONEY = /qty|quantity|units|count|stock|reorder|bills|orders|invoices|days|months|(?:^|_)(?:id|no|num|rank|rate|score|share)(?:_|$)/i;
+
+/** One value of a report row as a person reads it: money in rupees and paise, shares in %, quantities to three places. */
+export function showValue(column: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  // Some totals arrive as text ("1.8599999999999994"); codes, dates and phone numbers are left as they are.
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+\.\d+$/.test(value) ? Number(value) : null;
+  if (n === null) return Array.isArray(value) ? value.map((v) => showValue(column, v)).join(' – ') : String(value);
+  if (!Number.isFinite(n)) return '—';
+  if (PERCENT_WORDS.test(column) || /(?:^|_)gst_rate$/i.test(column)) return `${roundTo(n, 2).toLocaleString('en-IN')}%`;
+  if (MONEY_WORDS.test(column) && (ENDS_AS_MONEY.test(column) || !NOT_MONEY.test(column))) return rupees(n);
+  return Number.isInteger(n) ? String(n) : roundTo(n, 3).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+}
+
 /** ₹1,23,456 or ₹1,23,456.50. Unknown values show a dash, never a made-up zero. */
 export function rupees(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const digits = Number.isInteger(value) ? 0 : 2;
-  const text = Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return `${value < 0 ? '-' : ''}₹${text}`;
+  const amount = roundTo(value, 2);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const text = Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${amount < 0 ? '-' : ''}₹${text}`;
 }
 
 type Tone = 'primary' | 'secondary' | 'danger' | 'ghost';

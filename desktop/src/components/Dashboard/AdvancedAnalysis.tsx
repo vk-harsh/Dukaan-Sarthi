@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { sanitizeUiError, type UILanguage } from '../../i18n/strings';
 import { EChart } from '../../screens/hisaab/EChart';
-import { Button, Card, Input, Notice, pick, rupees } from '../../ui/kit';
+import { Button, Card, Input, Notice, pick, rupees, showValue } from '../../ui/kit';
 import { RowTable } from './RowTable';
 import { type Analysis, type Answer, type ReportKind, withoutCostFields } from './useAnalysis';
 
@@ -200,7 +200,6 @@ function AnswerText({ answer, isStaff, uiLang }: { answer: Answer; isStaff: bool
   );
 }
 
-const MONEY = /sales|amount|revenue|price/i;
 const LABEL = /product|item|customer|category|month|slab|store/i;
 
 /** "Amul Butter · total sales ₹1,200 · units sold 12" */
@@ -210,7 +209,7 @@ function summariseRow(row: Record<string, unknown>): string {
   const details = entries
     .filter(([k]) => k !== name?.[0])
     .slice(0, 3)
-    .map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'number' && MONEY.test(k) ? rupees(v) : String(v)}`);
+    .map(([k, v]) => `${k.replace(/_/g, ' ')} ${showValue(k, v)}`);
   return [...(name ? [String(name[1])] : []), ...details].join(' · ');
 }
 

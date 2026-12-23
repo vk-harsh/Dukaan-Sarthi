@@ -5,6 +5,7 @@ and exportable reports (PDF / Excel / CSV).
 
 import html
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -39,8 +40,9 @@ class InsightAndExportSkill:
     )
     NON_MONETARY_HINTS = (
         "stock", "qty", "quantity", "count", "units", "reorder",
-        "margin", "pct", "percent", "rate", "id", "no", "num",
+        "margin", "pct", "percent", "rate",
     )
+    ID_WORDS = {"id", "no", "num"}  # whole words only: "paid_amount" is money
 
     def __init__(self, export_dir: str = "./exports"):
         self.export_dir = Path(export_dir)
@@ -51,7 +53,7 @@ class InsightAndExportSkill:
 
     def _is_monetary_column(self, col_name: str) -> bool:
         col_l = col_name.lower()
-        if any(k in col_l for k in self.NON_MONETARY_HINTS):
+        if any(k in col_l for k in self.NON_MONETARY_HINTS) or self.ID_WORDS & set(re.split(r"[^a-z]+", col_l)):
             return False
         return any(k in col_l for k in self.MONETARY_COL_HINTS)
 
@@ -551,6 +553,8 @@ class InsightAndExportSkill:
             raise ValueError("No data to export")
 
         df = pd.DataFrame(rows)
+        for col in df.select_dtypes("float").columns:  # 1.8599999999999994 is 1.86; the books keep whole paise
+            df[col] = df[col].round(2 if self._is_monetary_column(str(col)) or self._is_percentage_column(str(col)) else 3)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         if export_format in ("csv", "xlsx"):
             def literal(value):

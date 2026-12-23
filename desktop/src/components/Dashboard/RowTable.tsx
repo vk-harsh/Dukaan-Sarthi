@@ -1,3 +1,4 @@
+import { showValue } from '../../ui/kit';
 import { withoutCostFields } from './useAnalysis';
 
 /** Any rows, first 50. Staff never see cost, profit or margin columns. */
@@ -21,8 +22,8 @@ export function RowTable({ rows, isStaff, label }: { rows: Record<string, unknow
           {visible.map((row, i) => (
             <tr key={i} className="border-t border-slate-200 dark:border-slate-700">
               {columns.map((c) => (
-                <td key={c} className="px-3 py-2">
-                  {row[c] === null || row[c] === undefined ? '—' : String(row[c])}
+                <td key={c} className={`px-3 py-2 ${typeof row[c] === 'number' ? 'tabular-nums' : ''}`}>
+                  {showValue(c, row[c])}
                 </td>
               ))}
             </tr>

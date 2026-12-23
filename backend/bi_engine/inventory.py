@@ -11,6 +11,7 @@ import json
 import math
 import sqlite3
 import time
+from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from bi_engine.money import milli_to_qty, to_milli, to_paise
@@ -281,7 +282,8 @@ class InventoryService:
 
     def stock_status(self, include_cost: bool = False, now: Optional[float] = None) -> Dict[str, Any]:
         """
-        Days of stock left per product, from real bills of the last 30 days.
+        The one place that decides days left, what is low, what is not selling and how much to order. Inventory, Home,
+        Reports and Sarthi all read it, so they cannot disagree. Rates come from real bills of the last 30 days.
 
         The daily rate counts only days the product was on the shelf. A young shop is never told to keep more than it
         has already seen sell, so one sale on the first day cannot become a three-week order.
@@ -295,7 +297,8 @@ class InventoryService:
             products = conn.execute(
                 """
                 WITH recent AS (
-                    SELECT i.product_id, MIN(b.created_at) AS first_sold, MAX(b.created_at) AS last_sold,
+                    SELECT i.product_id, MIN(b.created_at) AS first_sold,
+                           MAX(CASE WHEN i.returned_milli < i.quantity_milli THEN b.created_at END) AS last_sold,
                            SUM(i.quantity_milli - i.returned_milli) AS sold_milli
                     FROM bills b CROSS JOIN bill_items i ON i.invoice_no = b.invoice_no
                     WHERE b.created_at >= ? AND b.is_cancelled = 0 AND i.product_id IS NOT NULL
@@ -304,7 +307,7 @@ class InventoryService:
                 SELECT p.*, r.first_sold, COALESCE(r.sold_milli, 0) AS sold_milli,
                        COALESCE(r.last_sold, (
                            SELECT b.created_at FROM bill_items i JOIN bills b ON b.invoice_no = i.invoice_no
-                           WHERE i.product_id = p.id AND b.is_cancelled = 0 ORDER BY i.id DESC LIMIT 1
+                           WHERE i.product_id = p.id AND b.is_cancelled = 0 AND i.returned_milli < i.quantity_milli ORDER BY i.id DESC LIMIT 1
                        )) AS last_sold
                 FROM products p LEFT JOIN recent r ON r.product_id = p.id
                 WHERE p.is_active = 1 ORDER BY p.name COLLATE NOCASE
@@ -323,20 +326,24 @@ class InventoryService:
             per_day = 0.0
             if sold:
                 on_shelf_from = max(since, first, min(p["created_at"], p["first_sold"]))
-                on_shelf_to = last_sold if stock is not None and stock <= 0 else now
+                on_shelf_to = (last_sold or now) if stock is not None and stock <= 0 else now
                 shelf_s = on_shelf_to - on_shelf_from
                 for emptied, refilled in gaps.get(p["id"], ()):
                     shelf_s -= max(0.0, min(refilled, on_shelf_to) - max(emptied or on_shelf_from, on_shelf_from))
                 shelf_days = int(shelf_s // DAY_S) + 1
                 per_day = sold / max(shelf_days, min(basis_days, MIN_RATE_DAYS))
             days_left = round(max(stock, 0) / per_day, 1) if stock is not None and per_day > 0 else None
+            # Not selling is counted in calendar days since the last sale. An item never sold counts from when it came
+            # onto the shelf, so a product added this week, or refilled this week after standing empty, is not "slow".
+            on_sale_since = max([last_sold or p["created_at"], *(refilled for _, refilled in gaps.get(p["id"], ()))])
+            idle_days = max(0, (date.fromtimestamp(now) - date.fromtimestamp(on_sale_since)).days)
             if stock is None:
                 status = "untracked"
             elif stock <= 0:
                 status = "out"
             elif stock <= item["reorder_level"] or (days_left is not None and days_left <= LOW_STOCK_DAYS and stock <= sold):
                 status = "low"
-            elif now - (last_sold or p["created_at"]) >= SLOW_AFTER_DAYS * DAY_S:
+            elif idle_days >= SLOW_AFTER_DAYS:
                 status = "slow"
             else:
                 status = "ok"
@@ -348,6 +355,7 @@ class InventoryService:
                 avg_daily_sales=round(per_day, 2),
                 days_left=days_left,
                 last_sold_at=last_sold,
+                idle_days=idle_days,
                 status=status,
                 suggested_order_qty=suggested,
             )

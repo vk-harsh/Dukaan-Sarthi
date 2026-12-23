@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Optional
 
 from fastapi import APIRouter, Query, Request
 
@@ -110,8 +110,8 @@ def create_today_router(services: Callable[[], Any], current_role: Callable[[Req
     @router.get("/api/demand/products")
     def demand_products(
         window_days: int = Query(90, ge=7, le=365),
-        lead_time_days: int = Query(3, ge=1, le=60),
-        cover_days: int = Query(7, ge=1, le=90),
+        lead_time_days: Optional[int] = Query(None, ge=1, le=60),
+        cover_days: Optional[int] = Query(None, ge=1, le=90),
         lang: Lang = "en",
     ):
         return {

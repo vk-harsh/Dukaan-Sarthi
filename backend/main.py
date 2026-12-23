@@ -275,6 +275,7 @@ async def lifespan(app: FastAPI):
     nl_to_sql_skill = create_nl_to_sql_skill(ingestion_skill, privacy_router=privacy_router)
     insight_skill = create_insight_skill(str(exports_dir))
     ml_engine = create_ml_engine(ingestion_skill)
+    ml_engine.own_stock = lambda: shop_ops.inventory.stock_status()["items"]
     khata_skill = KhataSkill(ingestion_skill, op_store=op_store)
     shop_ops = ShopOperationsService(op_store, ingestion_skill)
     purchases = PurchaseService(op_store, shop_ops.inventory, shop_ops)

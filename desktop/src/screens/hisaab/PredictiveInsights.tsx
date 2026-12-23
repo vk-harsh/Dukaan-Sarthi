@@ -54,8 +54,6 @@ interface DemandItem {
   category: string;
   unit: string;
   stock: number | null;
-  estimated_daily_demand: number;
-  estimated_weekly_demand: number;
   demand_pattern: 'regular' | 'intermittent' | 'insufficient' | 'none';
   method: string;
   demand_trend: 'rising' | 'falling' | 'stable' | 'unknown';
@@ -70,8 +68,6 @@ interface DemandItem {
 
 interface DemandResponse {
   as_of_date: string;
-  lead_time_days_assumed: number;
-  cover_days_assumed: number;
   lead_time_note: string;
   counts: { reorder: number; slow_moving: number; dead_stock: number; rising: number; intermittent: number; regular: number };
   items: DemandItem[];
@@ -114,7 +110,7 @@ export function PredictiveInsights({
     setInsights(null);
     Promise.allSettled([
       request<ForecastEvalResponse>('get', `/api/forecast/evaluate?horizon=7&lang=${uiLang}`),
-      request<DemandResponse>('get', `/api/demand/products?window_days=90&lead_time_days=3&cover_days=7&lang=${uiLang}`),
+      request<DemandResponse>('get', `/api/demand/products?window_days=90&lang=${uiLang}`),
       request<{ insights: InsightItem[] }>('get', `/api/insights/business?lang=${uiLang}`),
     ]).then(([eRes, dRes, iRes]) => {
       if (!active) return;
@@ -336,11 +332,7 @@ export function PredictiveInsights({
         <Card
           data-testid="demand-reorder-card"
           title={t('Maal mangwane ki salah', 'माल मँगवाने की सलाह', 'Demand & reorder recommendations')}
-          subtitle={t(
-            `${demand.lead_time_days_assumed} din supply samay aur ${demand.cover_days_assumed} din backup ke maana hua andaza`,
-            `${demand.lead_time_days_assumed} दिन सप्लाई समय व ${demand.cover_days_assumed} दिन कवर की मान्यता पर आधारित`,
-            `Assumes ${demand.lead_time_days_assumed}-day supplier lead time and ${demand.cover_days_assumed}-day cover (configurable assumption)`
-          )}
+          subtitle={demand.lead_time_note}
           action={
             <Button onClick={() => onOpen({ screen: 'maal', maal: { tab: 'stock' } })}>
               <FiPackage aria-hidden="true" className="h-4 w-4" />

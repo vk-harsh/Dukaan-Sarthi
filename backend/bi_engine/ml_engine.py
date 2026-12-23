@@ -12,13 +12,13 @@ import logging
 import math
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
 
-from bi_engine.ingestion import DataIngestionSkill, normalize_records, sanitize_identifier
+from bi_engine.ingestion import RESERVED_TABLES, DataIngestionSkill, normalize_records, sanitize_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,13 @@ class LocalMLEngine:
 
     def __init__(self, ingestion: DataIngestionSkill):
         self.ingestion = ingestion
+        self.own_stock: Optional[Callable[[], List[Dict[str, Any]]]] = None  # stock_status items; set by the app
+
+    def _own_advice(self, table_name: str) -> Optional[Dict[str, Dict[str, Any]]]:
+        """For the shop's own books, the Inventory page's advice by product name. None for an imported file."""
+        if self.own_stock is None or table_name not in RESERVED_TABLES:
+            return None
+        return {str(i["product_name"]): i for i in self.own_stock()}
 
     def _load_df(self, table_name: str) -> Tuple[pd.DataFrame, Dict[str, Optional[str]]]:
         safe = sanitize_identifier(table_name)
@@ -474,6 +481,7 @@ class LocalMLEngine:
         qty_col = m["qty"]
         amt_col = m["amount"] or m["price"]
         stock_col = m["stock"]
+        own = self._own_advice(table_name)
 
         df["_ym"] = df[m["date"]].dt.to_period("M")
         df["_month_num"] = df[m["date"]].dt.month
@@ -556,6 +564,11 @@ class LocalMLEngine:
             lead_demand = daily_demand * lt_days
             safety_stock = max(1.0, 0.5 * lead_demand)
             reorder_qty = max(0, int(math.ceil(lead_demand + safety_stock - cur_stock)))
+            why_order = f"Lead time {lt_days}d + safety stock {safety_stock:.1f} vs stock {cur_stock} -> reorder +{reorder_qty}."
+            if own is not None:
+                shelf = own.get(str(prod), {})
+                reorder_qty = shelf.get("suggested_order_qty", 0)
+                why_order = f"Stock {shelf.get('stock') or 0:g} now -> order {reorder_qty:g}, as on the Inventory page."
 
             pred_u = round(pred_qty, 1)
             seas_u = round(seasonal_qty, 1)
@@ -566,7 +579,7 @@ class LocalMLEngine:
                 f"Method '{best_meth}'"
                 + (f" (backtest WAPE {wape_pct}%)" if wape_pct is not None else "")
                 + f" [{conf_tag}]: seasonal avg {seas_u}, recent 3M avg {rec_u} -> {pred_u} units (range {pred_low} to {pred_high}). "
-                + f"Lead time {lt_days}d + safety stock {safety_stock:.1f} vs stock {cur_stock} -> reorder +{reorder_qty}."
+                + why_order
             )
             predictions.append({
                 "product_name": str(prod),
@@ -633,7 +646,25 @@ class LocalMLEngine:
             span_days = 30
 
         # A. Empty / Low Stock & Dynamic Reorder
-        if m["product"] and m["stock"]:
+        own = self._own_advice(table_name)
+        if own is not None:
+            for prod, i in own.items():
+                if i["status"] not in ("out", "low"):
+                    continue
+                out, stock_now, unit, order = i["status"] == "out", i["stock"], i["unit"], i["suggested_order_qty"]
+                left = "" if out or i["days_left"] is None else f" (~{i['days_left']:g} days)"
+                sev = "critical" if out else "high" if (i["days_left"] or 99) <= 4 else "medium"
+                kyun = f"Stock {stock_now:g} {unit}{left}, roz ~{i['avg_daily_sales']:g} {unit} bikta hai, isliye {order:g} {unit} mangwayein."
+                alerts.append({
+                    "severity": sev, "category": "out_of_stock" if out else "low_stock",
+                    "title": f"{'Out of Stock' if out else 'Low Stock Warning'}: {prod}",
+                    "detail": f"{stock_now:g} {unit} left{left}. Suggested reorder: {order:g} {unit}.", "product": prod, "kyun": kyun,
+                })
+                reorder_suggestions.append({
+                    "product_name": prod, "current_stock": stock_now, "daily_velocity": i["avg_daily_sales"],
+                    "days_until_stockout": 0.0 if out else i["days_left"], "recommended_reorder_qty": order, "urgency": sev, "kyun": kyun,
+                })
+        elif m["product"] and m["stock"]:
             qty_col = m["qty"]
             for prod, grp in df.groupby(m["product"]):
                 cur_stock = float(grp[m["stock"]].dropna().iloc[-1]) if grp[m["stock"]].dropna().size > 0 else None

@@ -132,7 +132,7 @@ def generate_bi_insights(
             "kind": "rising_demand",
             "severity": "good",
             "title": _t(f"Demand rising for {top['product_name']}", f"{top['product_name']} की माँग बढ़ रही है", f"{top['product_name']} ki maang badh rahi hai"),
-            "evidence": _t(f"~{top['estimated_daily_demand']} {top['unit']}/day over last 90 days ({len(rising)} rising items)", f"~{top['estimated_daily_demand']} {top['unit']}/दिन ({len(rising)} उत्पाद बढ़ते क्रम में)", f"~{top['estimated_daily_demand']} {top['unit']}/din ({len(rising)} item badh rahe hain)"),
+            "evidence": _t(f"~{top['avg_daily_sales']:g} {top['unit']}/day over the last 30 days ({len(rising)} rising items)", f"~{top['avg_daily_sales']:g} {top['unit']}/दिन ({len(rising)} उत्पाद बढ़ते क्रम में)", f"~{top['avg_daily_sales']:g} {top['unit']}/din ({len(rising)} item badh rahe hain)"),
             "date_range": f"{(today - timedelta(days=90)).isoformat()} → {today.isoformat()}",
             "limitation": _t("Compares recent 14 days against prior 14 days; may reflect short-term fluctuation.", "पिछले 14 दिनों की तुलना उससे पहले के 14 दिनों से; अस्थायी उतार-चढ़ाव संभव है।", "Pichhle 14 din vs usse pehle ke 14 din; chhota badlav ho sakta hai."),
             "action_screen": "maal",
@@ -155,7 +155,7 @@ def generate_bi_insights(
                 f"{demand['counts']['dead_stock']} item 60+ din, {demand['counts']['slow_moving']} item 30–59 din",
             ),
             "date_range": f"As of {today.isoformat()}",
-            "limitation": _t("Includes only tracked products with positive stock on hand.", "केवल ट्रैक किए गए और उपलब्ध स्टॉक वाले उत्पाद शामिल हैं।", "Sirf tracked aur positive stock wale item shamil hain."),
+            "limitation": _t("Counts items in stock, from their last sale or from the day they were added. Items already on the order list are left out.", "स्टॉक में मौजूद चीज़ें, आखिरी बिक्री या जोड़े जाने के दिन से गिनकर। ऑर्डर सूची वाली चीज़ें शामिल नहीं।", "Stock mein maujood cheezein, aakhri bikri ya jodne ke din se ginkar. Order list wali cheezein shamil nahi."),
             "action_screen": "maal",
         })
 

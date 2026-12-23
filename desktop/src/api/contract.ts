@@ -27,6 +27,7 @@ export interface StockItem extends Product {
   avg_daily_sales: number;
   days_left: number | null;
   last_sold_at: number | null;
+  idle_days: number; // whole days since the last sale, or since it was added or refilled
   status: StockState;
   suggested_order_qty: number;
 }
