@@ -21,7 +21,9 @@ export function MaalScreen({ role, uiLang, focus }: { role: 'owner' | 'staff'; u
   useEffect(() => {
     const openTab = (e: Event) => {
       const wanted = TABS.find((item) => item.id === (e as CustomEvent<{ tab?: string }>).detail?.tab);
-      if (wanted) setOpen({ tab: wanted.id });
+      if (!wanted) return;
+      e.preventDefault();
+      setOpen({ tab: wanted.id });
     };
     window.addEventListener('sarthi:shop-tab', openTab);
     return () => window.removeEventListener('sarthi:shop-tab', openTab);

@@ -549,6 +549,7 @@ function Shop() {
         clarifications={sarthi.clarifications}
         onSelectClarification={sarthi.selectClarification}
         purchaseDraft={sarthi.purchaseDraft}
+        purchaseDraftAfter={sarthi.purchaseDraftAfter}
         onUpdateDraftQty={sarthi.updateDraftQty}
         onRemoveDraftItem={sarthi.removeDraftItem}
         onDiscardDraft={sarthi.discardDraft}

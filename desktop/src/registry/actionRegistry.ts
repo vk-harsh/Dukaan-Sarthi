@@ -60,15 +60,20 @@ function dispatchSarthiEvent(name: string, detail?: Record<string, unknown>): vo
   window.dispatchEvent(new CustomEvent(name, { detail: detail ?? {} }));
 }
 
+let latestClick = 0;
+
+/** A screen that takes the tab cancels the event. Until one does, the screen may still be loading, so it is told again. */
+function openTab(payload: Record<string, unknown>, click: number, until = Date.now() + 10_000): void {
+  if (click !== latestClick) return;
+  const taken = !window.dispatchEvent(new CustomEvent('sarthi:shop-tab', { detail: payload, cancelable: true }));
+  if (!taken && Date.now() < until) window.setTimeout(() => openTab(payload, click, until), 40);
+}
+
 function clickElement(el: HTMLElement, payload?: Record<string, unknown>): void {
   el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
   el.click();
-  if (payload && typeof payload.tab === 'string') {
-    // Allow React mount if clicking nav.billing switched view from dashboard -> shop
-    window.setTimeout(() => {
-      dispatchSarthiEvent('sarthi:shop-tab', payload);
-    }, 40);
-  }
+  const click = ++latestClick;
+  if (payload && typeof payload.tab === 'string') window.setTimeout(() => openTab(payload, click), 40);
 }
 
 export const SARTHI_ACTION_REGISTRY: Record<SarthiDomId, SarthiActionEntry> = {

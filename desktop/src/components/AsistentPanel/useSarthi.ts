@@ -82,6 +82,10 @@ export function useSarthi({
   const [lastSource, setLastSource] = useState<'local' | 'ollama' | 'gemini'>('local');
   const [clarifications, setClarifications] = useState<ClarificationOption[]>([]);
   const [purchaseDraft, setPurchaseDraft] = useState<PurchaseListDraft | null>(null);
+  /** The list stays under the reply that made it, so that later answers come below it and are seen. */
+  const [draftTurn, setDraftTurn] = useState(0);
+  const [purchaseDraftAfter, setPurchaseDraftAfter] = useState<string>();
+  useEffect(() => setPurchaseDraftAfter(messages[messages.length - 1]?.id), [draftTurn]);
   const plan = useRef<{
     steps: SarthiActionStep[];
     index: number;
@@ -142,6 +146,7 @@ export function useSarthi({
     cancelSeq.current += 1;
     opSeq.current += 1;
     setMessages([]);
+    setPurchaseDraft(null);
     setAssistantStatus('idle');
     setClarifications([]);
     if (plan.current.roleAtBind !== role && plan.current.steps.length > 0) {
@@ -436,6 +441,7 @@ export function useSarthi({
       setAssistantStatus(routed.execution_status === 'partial' ? 'partial' : 'idle');
       if (routed.draft_preview && routed.draft_preview.unsaved) {
         setPurchaseDraft(routed.draft_preview);
+        setDraftTurn((n) => n + 1);
       }
       const { fallback_to_local, fallback_reason } = routed as { fallback_to_local?: boolean; fallback_reason?: string };
       if (fallback_to_local) {
@@ -744,6 +750,7 @@ export function useSarthi({
     clarifications,
     selectClarification,
     purchaseDraft,
+    purchaseDraftAfter,
     updateDraftQty,
     removeDraftItem,
     discardDraft,

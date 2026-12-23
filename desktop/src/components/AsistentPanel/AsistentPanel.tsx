@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
 import { FiMaximize2, FiMic, FiMicOff, FiMinimize2, FiSend, FiSquare, FiX } from 'react-icons/fi';
 import type { UILanguage } from '../../i18n/strings';
 import { type ClarificationOption, numbered, type PurchaseListDraft } from '../../hooks/useApi';
@@ -62,6 +62,8 @@ interface AsistentPanelProps {
   clarifications?: ClarificationOption[];
   onSelectClarification?: (opt: ClarificationOption) => Promise<void>;
   purchaseDraft?: PurchaseListDraft | null;
+  /** Id of the message the list belongs under. Not in the chat any more: the list goes last. */
+  purchaseDraftAfter?: string;
   onUpdateDraftQty?: (productId: number, qty: number) => void;
   onRemoveDraftItem?: (productId: number) => void;
   onDiscardDraft?: () => void;
@@ -199,6 +201,7 @@ export function AsistentPanel({
   clarifications = [],
   onSelectClarification,
   purchaseDraft = null,
+  purchaseDraftAfter,
   onUpdateDraftQty,
   onRemoveDraftItem,
   onDiscardDraft,
@@ -599,6 +602,60 @@ export function AsistentPanel({
     );
   }
 
+  const draftCard = purchaseDraft && purchaseDraft.items.length > 0 && (
+    <div data-testid="purchase-draft-card" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 dark:border-blue-800 dark:bg-blue-950/30">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+          {t('Kharid ki list (save nahi hui)', 'असहेजी खरीद सूची', 'Unsaved Purchase Draft')}
+        </span>
+        {onDiscardDraft && (
+          <button
+            type="button"
+            data-testid="purchase-draft-discard"
+            onClick={onDiscardDraft}
+            className="min-h-[44px] px-2 text-xs text-red-700 underline dark:text-red-300"
+          >
+            {t('Hatao', 'हटाओ', 'Discard')}
+          </button>
+        )}
+      </div>
+      <ul className="space-y-1.5">
+        {purchaseDraft.items.map((it) => (
+          <li
+            key={it.product_id}
+            data-testid={`draft-item-${it.product_id}`}
+            className="flex items-center gap-1.5 rounded border border-blue-100 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+          >
+            <span className="min-w-0 flex-1 break-words font-medium">
+              {it.product_name}
+            </span>
+            <DraftQuantity
+              label={t(`${it.product_name}: kitna`, `${it.product_name}: कितना`, `${it.product_name}: quantity`)}
+              value={it.suggested_qty}
+              onChange={(qty) => onUpdateDraftQty?.(it.product_id, qty)}
+            />
+            <span className="shrink-0 text-slate-600 dark:text-slate-400">{it.unit}</span>
+            {onRemoveDraftItem && (
+              <button
+                type="button"
+                aria-label={t(`${it.product_name} hatao`, `${it.product_name} हटाओ`, `Remove ${it.product_name}`)}
+                onClick={() => onRemoveDraftItem(it.product_id)}
+                className="min-h-[44px] min-w-[28px] text-base text-slate-600 hover:text-red-600 dark:text-slate-300"
+              >
+                ×
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {purchaseDraft.assumptions && (
+        <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+          {purchaseDraft.assumptions}
+        </p>
+      )}
+    </div>
+  );
+
   // Stays mounted while closed, so the wake word keeps working.
   return (
     <aside
@@ -777,15 +834,17 @@ export function AsistentPanel({
           </div>
         )}
         {messages.map((msg) => (
-          <p
-            key={msg.id}
-            className={`whitespace-pre-wrap break-words rounded-lg p-3 ${
-              msg.sender === 'user' ? 'ml-6 bg-brand-600 text-white' : 'mr-4 bg-slate-100 dark:bg-slate-800'
-            }`}
-          >
-            <span className="sr-only">{msg.sender === 'user' ? t('Aap: ', 'आप: ', 'You: ') : 'Sarthi: '}</span>
-            {msg.text}
-          </p>
+          <Fragment key={msg.id}>
+            <p
+              className={`whitespace-pre-wrap break-words rounded-lg p-3 ${
+                msg.sender === 'user' ? 'ml-6 bg-brand-600 text-white' : 'mr-4 bg-slate-100 dark:bg-slate-800'
+              }`}
+            >
+              <span className="sr-only">{msg.sender === 'user' ? t('Aap: ', 'आप: ', 'You: ') : 'Sarthi: '}</span>
+              {msg.text}
+            </p>
+            {msg.id === purchaseDraftAfter && draftCard}
+          </Fragment>
         ))}
         {clarifications.length > 0 && onSelectClarification && (
           <div data-testid="clarification-options" className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2.5 dark:border-amber-800 dark:bg-amber-950/30">
@@ -804,59 +863,7 @@ export function AsistentPanel({
             ))}
           </div>
         )}
-        {purchaseDraft && purchaseDraft.items.length > 0 && (
-          <div data-testid="purchase-draft-card" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 dark:border-blue-800 dark:bg-blue-950/30">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
-                {t('Kharid ki list (save nahi hui)', 'असहेजी खरीद सूची', 'Unsaved Purchase Draft')}
-              </span>
-              {onDiscardDraft && (
-                <button
-                  type="button"
-                  data-testid="purchase-draft-discard"
-                  onClick={onDiscardDraft}
-                  className="min-h-[44px] px-2 text-xs text-red-700 underline dark:text-red-300"
-                >
-                  {t('Hatao', 'हटाओ', 'Discard')}
-                </button>
-              )}
-            </div>
-            <ul className="space-y-1.5">
-              {purchaseDraft.items.map((it) => (
-                <li
-                  key={it.product_id}
-                  data-testid={`draft-item-${it.product_id}`}
-                  className="flex items-center gap-1.5 rounded border border-blue-100 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
-                >
-                  <span className="min-w-0 flex-1 break-words font-medium">
-                    {it.product_name}
-                  </span>
-                  <DraftQuantity
-                    label={t(`${it.product_name}: kitna`, `${it.product_name}: कितना`, `${it.product_name}: quantity`)}
-                    value={it.suggested_qty}
-                    onChange={(qty) => onUpdateDraftQty?.(it.product_id, qty)}
-                  />
-                  <span className="shrink-0 text-slate-600 dark:text-slate-400">{it.unit}</span>
-                  {onRemoveDraftItem && (
-                    <button
-                      type="button"
-                      aria-label={t(`${it.product_name} hatao`, `${it.product_name} हटाओ`, `Remove ${it.product_name}`)}
-                      onClick={() => onRemoveDraftItem(it.product_id)}
-                      className="min-h-[44px] min-w-[28px] text-base text-slate-600 hover:text-red-600 dark:text-slate-300"
-                    >
-                      ×
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {purchaseDraft.assumptions && (
-              <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-400">
-                {purchaseDraft.assumptions}
-              </p>
-            )}
-          </div>
-        )}
+        {!messages.some((msg) => msg.id === purchaseDraftAfter) && draftCard}
         <div ref={messagesEndRef} />
       </div>
 

@@ -147,6 +147,7 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
     const handle = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
       if (e.type === 'sarthi:shop-tab') {
+        if (['billing', 'khata', 'customers', 'daybook'].includes(d.tab)) e.preventDefault();
         select(d.tab);
         if (d.tab === 'customers') {
           setPerson(d.customer || '');

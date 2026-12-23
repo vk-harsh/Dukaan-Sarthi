@@ -198,6 +198,13 @@ try {
   check('L6 the quantity can be changed', (await box.inputValue()) === '12', await box.inputValue());
   await page.locator('[data-testid^="draft-item-"] button').last().click();
   check('L6 a line can be taken off', (await page.locator('[data-testid^="draft-item-"]').count()) === 2);
+  // The next answer is the newest thing in the chat: it must not land above the list, out of sight.
+  await ask('aaj ki bikri kitni hai');
+  const newest = await tid('assistant-panel').locator('p').filter({ hasText: /₹/ }).last().evaluate((p) => {
+    const b = p.getBoundingClientRect(), box = p.parentElement.getBoundingClientRect(), hit = document.elementFromPoint(b.left + 8, b.bottom - 8);
+    return { below: b.top >= document.querySelector('[data-testid="purchase-draft-card"]').getBoundingClientRect().bottom, inside: b.bottom <= box.bottom + 1 && b.bottom > box.top, hit: p.contains(hit) };
+  });
+  check('L6 the next answer comes under the list, where it can be read', newest.below && newest.inside && newest.hit, newest);
   await tid('purchase-draft-discard').click();
   await tid('purchase-draft-card').waitFor({ state: 'hidden' });
   check('L6 nothing was bought and no stock moved', (await books()) === before);
@@ -207,13 +214,32 @@ try {
     const out = await ask(text);
     check(`L7 "${text}" is refused in plain words`, out.sub_intent === 'cannot_send_money' && !out.ui_plan && !/Payment totals|कुल UPI/.test(out.message), out);
   }
+  // A slow computer: the Inventory page itself takes a second to load. It must still open at Suppliers.
+  let slowLoads = 0;
+  await page.route(/MaalScreen.*\.js/, async (r) => { slowLoads += 1; await new Promise((ok) => setTimeout(ok, 1000)); await r.continue(); });
   await ask('supplier ko 5000 upi se diye');
   await tid('sarthi-confirm-btn').waitFor();
   check('L7 opening a page does not claim to save anything', !/सेव/.test(await tid('sarthi-confirm-btn').innerText()), await tid('sarthi-confirm-btn').innerText());
   await tid('sarthi-confirm-btn').click();
   await page.waitForFunction(() => document.querySelector('[data-sarthi-id="maal.tab.suppliers"]')?.getAttribute('aria-current') === 'page');
-  check('L7 a payment already made leads to the suppliers page', true);
+  check('L7 a payment already made leads to the suppliers page, also when that page loads slowly', slowLoads === 1, slowLoads);
   check('L7 wrote nothing', (await books()) === before);
+
+  // The owner's unsaved list goes with the owner's chat when staff take over
+  await ask('Kaun sa maal kam hai?');
+  await ask('Top teen ki kharid list banao');
+  await tid('purchase-draft-card').waitFor();
+  const pin = String(Math.floor(1000 + Math.random() * 9000));
+  await at('nav.more').click();
+  await at('role.staff').click();
+  await at('pin.value').fill(pin);
+  await at('pin.again').fill(pin);
+  await at('pin.save').click();
+  await at('pin.noted').click();
+  if (!/Staff|स्टाफ़/.test(await tid('role-badge').innerText())) { await at('nav.more').click(); await at('role.staff').click(); }
+  await page.waitForFunction(() => /Staff|स्टाफ़/.test(document.querySelector('[data-testid="role-badge"]')?.textContent ?? ''));
+  if (!(await tid('assistant-panel').isVisible())) await at('assistant.open').click();
+  check("Staff see neither the owner's chat nor the owner's list", !(await tid('purchase-draft-card').isVisible()) && !/Maggi/.test(await tid('assistant-panel').innerText()), await tid('assistant-panel').innerText());
 
   check('No page errors', errors.length === 0, errors);
   console.log(`\nNIGHT12_TALK_E2E: ${passed} passed, ${failed} failed`);

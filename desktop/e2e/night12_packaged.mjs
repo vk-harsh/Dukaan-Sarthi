@@ -47,7 +47,7 @@ const open = async () => {
     info({ said: text, answer: j.message, status: j.execution_status, choices: (j.clarification_options ?? []).map((o) => o.label) });
     return j;
   };
-  const set = async (id) => { await at('nav.more').click(); await at(id).click(); await page.keyboard.press('Escape'); };
+  const set = async (id) => { if (!(await tid('more-menu').isVisible())) await at('nav.more').click(); await at(id).click(); await page.keyboard.press('Escape'); };
   const nav = async (name) => { await page.locator(`[data-agent-id="nav-${name}"]`).click(); await quiet(); };
   const shot = async (n) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, `${n}.png`), caret: 'hide' }); };
   const books = async () => {
@@ -79,7 +79,9 @@ try {
   info({ ...about, backend: health.version, status: health.status });
   check('the window and the backend say the same new version, from a package', about.version === version && health.version === version && about.packaged, [about, health]);
   const kids = ps(`$b = Get-CimInstance Win32_Process -Filter "ParentProcessId=${one.own} AND Name='dukaan-backend.exe'"; $all = @($b) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($b.ProcessId)"); $all | ForEach-Object { $_.Name + ' ' + (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle }`).split(/\r?\n/).filter(Boolean);
-  check('one backend, and it shows no window of its own', kids.length >= 1 && backends(one.own).length === 1 && kids.every((k) => / 0$/.test(k) && !/^(cmd|conhost|powershell)/i.test(k)), kids);
+  // The backend asks Windows about the disk and printers through a hidden PowerShell; the zero is "no window".
+  info({ helpers: kids });
+  check('one backend, and nothing it starts shows a window', backends(one.own).length === 1 && kids.every((k) => / 0$/.test(k)), kids);
   await set('lang.en');
   check('it opened the throwaway shop', /Sarthi Demo Store/.test(await tid('shop-name').innerText()));
   await shot('P01_home');
@@ -160,16 +162,35 @@ try {
   await page.locator('canvas').first().waitFor();
   await shot('P04_reports');
 
-  // Staff see no profit; then back to the owner
-  await set('role.staff');
+  // Staff see no profit. Without an owner PIN the app does not let anyone become staff, so a random one is set first.
+  await at('nav.more').click();
+  await at('role.staff').click();
+  const pin = String(Math.floor(1000 + Math.random() * 9000));
+  await at('pin.value').fill(pin);
+  check('no staff mode before there is an owner PIN: it asks for one', (await call('/api/auth/role')).role === 'owner');
+  await at('pin.again').fill(pin);
+  await at('pin.save').click();
+  await at('pin.noted').click();
+  await quiet();
+  if (/Owner/.test(await tid('role-badge').innerText())) await set('role.staff');
+  await page.waitForFunction(() => /Staff/.test(document.querySelector('[data-testid="role-badge"]')?.textContent ?? ''));
   await nav('dashboard');
   check('staff see no profit or cost', !/profit|cost price/i.test(await page.locator('main').innerText()));
   await at('assistant.open').click();
+  if (await at('assistant.clear').isVisible()) await at('assistant.clear').click();
   const refused = await say('What is our net profit today?');
-  check('Sarthi does not tell staff the profit', !/₹\s?\d/.test(refused.message), refused.message);
+  const reply = await tid('assistant-panel').innerText();
+  info({ staff_profit_answer: refused.detail ?? refused.message, on_screen: reply.split('\n').filter(Boolean).slice(-6) });
+  check('Sarthi refuses staff the profit, and says so', !/profit[^\n]*₹\s?\d/i.test(reply) && !/₹\s?\d/.test(JSON.stringify(refused)) && /owner/i.test(reply), reply.slice(-500));
+  const direct = await page.evaluate(async () => (await fetch(`${new URLSearchParams(location.search).get('api_base')}/api/purchases`, { headers: { 'X-Dukaan-Token': window.dukaanAPI.getLaunchToken(), 'X-Dukaan-Session': sessionStorage.getItem('dukaan_session_id') ?? '' } })).status);
+  check('and the service refuses staff as well', direct === 403, direct);
   await shot('P05_staff');
   await at('assistant.close').click();
-  await set('role.owner');
+  await at('nav.more').click();
+  await at('role.owner').click();
+  await at('pin.value').fill(pin);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Owner/.test(document.querySelector('[data-testid="role-badge"]')?.textContent ?? ''));
   info({ memory_mb: ps(`$k = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq ${one.own} -or $_.ParentProcessId -eq ${one.own} }; [math]::Round(($k | Measure-Object WorkingSetSize -Sum).Sum/1MB)`) });
   await set('lang.hi');
   await close(one);
