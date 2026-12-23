@@ -656,6 +656,14 @@ class AssistantCommandService(DraftingMixin):
                 legacy_payload={"intent_type": "UNKNOWN", "sub_intent": "cannot_send_money"},
             )
 
+        if phrasing.paid_a_supplier(said):
+            # What is owed to a supplier goes down only when the payment is saved on that supplier, so this is not a plain expense.
+            nav = _match_safe_nav_clause("open suppliers")
+            return _make_nav_cmd(req_id, op_id, src, lk, ctx_ver, *nav[:6], tab=nav[6], note=_msg(
+                lk, "Write a payment to a supplier in Inventory, Suppliers: choose the supplier and press Record payment. Nothing is saved yet.",
+                "सप्लायर को दिए पैसे माल में सप्लायर वाले हिस्से में लिखें: सप्लायर के आगे पैसा दें दबाएँ। अभी कुछ सेव नहीं हुआ।",
+                "Supplier ko diye paise Maal mein Suppliers mein likhein: supplier ke aage Paisa dein dabayein. Abhi kuch save nahi hua."))
+
         # 7. Confirmation tokens checked strictly against BoundConfirmation & input source
         if _PLAIN_YES_RE.match(raw_input) or _PLAIN_YES_RE.match(ql):
             tok, err = self.context.validate_confirmation(session_id, safe_role, src, shop_id=safe_shop)
@@ -985,8 +993,12 @@ class AssistantCommandService(DraftingMixin):
                 legacy = self._blank_write("khata")
                 legacy.update(**entry, entry_type_unclear=False)
         order = None
-        if services_ctx is not None and (legacy.get("intent_type") in ("UNKNOWN", "READ") or legacy.get("sub_intent") == "update_khata_draft"):
+        sub = legacy.get("sub_intent")
+        no_entry = sub == "write_khata" and not (legacy.get("customer_hint") and legacy.get("amount_hint"))  # "… khate mein likh lo" after goods
+        if services_ctx is not None and (legacy.get("intent_type") in ("UNKNOWN", "READ") or no_entry or sub in ("update_khata_draft", "write_daybook")):
             order = services_ctx.shop_ops.plain_order_draft(raw)  # "2 kg sugar and 1 Parle-G", with nothing said about a bill
+            if order and sub == "write_daybook" and order["goods"] < 2:
+                order = None  # "chai 50 rupaye": the shop's own expense
             if order:
                 legacy = self._blank_write("bill")
         if legacy.get("sub_intent") in ("write_khata", "write_daybook"):

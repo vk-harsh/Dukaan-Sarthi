@@ -279,18 +279,30 @@ _NOT_SENDING = re.compile(
     r"|show|dikha\w*|total|totals|report|list|history|reminder|receipt|link|message|sms|whatsapp|request|forecast|sales|bikri|udhaar|jama|khat[ae]|mode|later|baad|dunga|dungi|denge|karunga|karungi)\b")
 
 
+def paid_a_supplier(text: str) -> bool:
+    """ "Supplier ko 5000 diye", "record 5000 paid to my supplier": money already given, to be written down."""
+    return bool(
+        re.search(r"\bsuppliers?\b", text) and re.search(r"\d", text)
+        and re.search(r"\b(?:paid|gave|given|sent|transferred|diy[ae]|de\s+diy[ae]|chuka\w*|bhej\s+diy[ae]|bhej[ae]|kiy[ae]|record)\b", text)
+        and not re.search(r"\b(?:kitn\w*|kya|kab|kaun\w*|how|what|when|who|which|show|dikha\w*|total|report|nahi+n?|not|goods|maal|packets?|kilo|kg)\b", text))
+
+
 def asks_to_send_money(text: str) -> bool:
     """ "Transfer 5000 to my supplier by UPI". Not a payment that already happened, not a question, not goods to be sent."""
     s = re.sub(r"(?<=\d),(?=\d{2,3})", "", text.lower())
     if not re.search(rf"\b{_SEND}\b", s) or _NOT_SENDING.search(s):
         return False
-    after = rf"(?=\s*(?:$|[.!?,।]|{_MONEY_WORD}|{_BY}|{_SEND}|to\b|ko\b|by\b|via\b|from\b|through\b|online\b|se\b|now\b|please\b|abhi\b|hazaar|lakh|sau))"
-    amount = re.search(rf"(?<![\w.])\d+(?:\.\d+)?(?![\w.]){after}", s)
-    cue = re.search(rf"\b{_MONEY_WORD}\b|₹|\b{_BY}\b", s)
-    counted = re.search(r"\d", s)
-    if counted and not amount and not re.search(r"(?:₹|\brs\.?)\s*\d", s):
+    goods = (rf"\d\s*(?:kilo|kgs?|kilos|g|gm|gms|gram|grams|l|ltr|litres?|liters?|ml|dozen|darjan|packets?|packs?|pkts?|pcs?|pieces?|bottles?|box(?:es)?|bags?)\b"
+             rf"|\d\s*(?:{_MONEY_WORD}\s*)?(?:ka|ke|ki|of|worth|wal[aei])\s+(?!(?:upi\s+|bank\s+)?(?:payment|transfer)\b)")
+    if re.search(goods, s) or re.search(r"\bbill\s+(?:banao|bana)\b", s):
+        return False  # "50 rupaye ka dahi bhej do": money for goods that are to be sent
+    if not re.search(r"\d", s):
+        return bool(re.search(rf"\b{_MONEY_WORD}(?!\w)|₹", s) or (re.search(rf"\b{_BY}\b", s) and re.search(r"\b(?:transfer|pay|remit)\b", s)))
+    after = rf"(?=\s*(?:$|[.!?,।]|{_MONEY_WORD}|{_BY}|{_SEND}|(?:to|ko|by|via|from|through|online|se|now|please|abhi|ka|hazaar|lakh|sau)\b))"
+    amount = re.search(rf"(?:₹|\brs\.?)\s*\d+(?:\.\d+)?|(?<![\w.-])(\d+(?:\.\d+)?)(?![\w.]){after}", s)
+    if not amount:
         return False
-    return bool(cue or (amount and (float(amount.group(0)) >= 100 or re.match(r"^(?:please\s+)?(?:pay|transfer|remit)\b", s))))
+    return bool(re.search(rf"\b{_MONEY_WORD}(?!\w)|₹|\b{_BY}\b|\b(?:transfer|pay|remit)\b", s) or float(amount.group(1) or 0) >= 100)
 
 
 # ── Sales periods ─────────────────────────────────────────────────────

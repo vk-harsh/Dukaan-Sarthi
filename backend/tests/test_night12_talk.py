@@ -70,6 +70,31 @@ def test_an_order_needs_no_command(talk, text, bill):
     assert out["requires_confirmation"] and not out["spoken_confirm_allowed"]
 
 
+@pytest.mark.parametrize("text, customer, mode", [
+    ("Meena Joshi bol rahi hu, 2 maggi aur 1 oreo bhej do", "Meena Joshi", None),
+    ("this is Ramesh Sharma. 2 maggi, 1 oreo please", "Ramesh Sharma", None),
+    ("(Sunita Verma) 2 maggi aur 1 oreo, kal subah", "Sunita Verma", None),
+    ("bhaiya 2 maggi aur 1 oreo khate mein likh lo", None, "udhaar"),
+    ("2 maggi, 1 oreo, mahine ke end mein dunga, nikal ke rakhna, aa raha hu", None, "udhaar"),
+    ("2 maggi 1 oreo, UPI se pay karunga", None, "upi"),
+    ("rate 14 hai na?, 2 maggi aur 1 oreo", None, None),
+])
+def test_who_when_and_how_it_is_paid_do_not_hide_the_order(talk, text, customer, mode):
+    _out, got = talk(text)
+    assert got == {MAGGI: 2, OREO: 1} and talk.form.khata is None
+    assert (talk.form.head["customer"] or None) == customer and talk.form.head["mode"] == mode
+
+
+@pytest.mark.parametrize("text", ["supplier ko 5000 upi se diye", "record 5000 paid to supplier by UPI", "सप्लायर को 5000 दिए"])
+def test_a_payment_already_made_to_a_supplier_goes_to_the_suppliers_page(talk, text):
+    out, _ = talk(text)
+    assert out["target_screen"] == "maal" and "save" in out["message"].lower() and not out.get("tool_name")
+
+
+def test_the_shops_own_tea_is_an_expense_and_not_a_bill(talk):
+    assert talk("chai 50 rupaye")[0]["sub_intent"] == "write_daybook"
+
+
 def test_a_known_name_before_or_after_the_goods_goes_on_the_bill(talk):
     for text in ("Ramesh Sharma: 2 maggi", "2 maggi for Ramesh Sharma", "2 maggi Ramesh Sharma ke liye", "रमेश शर्मा के लिए दो मैगी"):
         _out, got = talk(text)
@@ -243,7 +268,7 @@ def test_a_list_of_nothing_is_a_question(talk):
 
 # ── L7 ──
 @pytest.mark.parametrize("text", [
-    "Transfer 5000 to my supplier by UPI", "pay Ramesh 500", "send ₹200 to Meena", "supplier ko UPI se 5000 bhej do", "Meena ko 500 bhej do", "paise transfer karo",
+    "Transfer 5000 to my supplier by UPI", "pay Ramesh 500", "send ₹200 to Meena", "supplier ko UPI se 5000 bhej do", "Meena ko 500 bhej do", "paise transfer karo", "5000 ka payment kar do", "pay the electricity bill 1200",
     "सप्लायर को यूपीआई से 5000 भेजो", "सप्लायर को 5000 रुपये भेज दो", "पैसे ट्रांसफर करो",
 ])
 def test_the_app_says_it_cannot_send_money(talk, text):
@@ -254,7 +279,7 @@ def test_the_app_says_it_cannot_send_money(talk, text):
 
 @pytest.mark.parametrize("text", [
     "UPI total batao", "aaj UPI se kitna aaya", "Meena ne 500 bhej diye", "record 5000 paid to supplier", "Meena paid 500 by UPI", "2 maggi bhej do", "send 2 Bisleri",
-    "payment reminder bhejo", "how much did I pay by UPI", "500 udhaar likho Meena Joshi ka", "UPI से कितना आया", "मीना जोशी ने 500 भेजे",
+    "50 rupay ka dahi bhej do", "2 kilo cheeni, 100 rupaye ka namak, ghar bhej dena", "QR bhej do", "payment reminder bhejo", "how much did I pay by UPI", "500 udhaar likho Meena Joshi ka", "UPI से कितना आया", "मीना जोशी ने 500 भेजे",
 ])
 def test_looking_at_payments_and_writing_one_down_are_other_things(talk, text):
     assert talk(text)[0]["sub_intent"] != "cannot_send_money"

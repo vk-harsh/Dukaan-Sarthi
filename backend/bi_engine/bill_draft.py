@@ -76,7 +76,7 @@ _POLITE_PHRASE_RE = re.compile(
 # Numbers that are not goods: phone, address, an old order, the time of day. What is taken out is reported in `skipped`.
 _OTHER_NUMBERS_RE = re.compile(
     r"(?:\b(?:mera\s+|my\s+)?(?:number|nambar|mobile|phone|contact)\s*(?:no\.?|number)?\s*(?:is|hai|:)?\s*)?(?<!\d)\+?\d{10,12}(?!\d)(?:\s+(?:hai|pe|par|call))*"
-    r"|\b(?:pichhl[iea]|pichl[iea]|purana)\s+hisa+b\b[^,]*|\b\d+\s+(?:rupaye\s+)?hai\s+na?\b[^,]*"
+    r"|\b(?:pichhl[iea]|pichl[iea]|purana)\s+hisa+b\b[^,]*|\b(?:(?:rate|price|daam|bhav)\s+)?\d+\s+(?:rupaye\s+)?hai\s+na?\b[^,]*|\bkal\s+\d+\s+wala\s+bill\b[^,]*"
     r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:flat|gate|room|house|makan|gali|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe))?"
     r"|\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,]*?\b(?:liya|liye|li|diya|diye|mangaya|mangwaya|took|bought|ordered)\b(?:\s+(?:tha|thi|the))?"
     r"|\b\d+\s+(?:ka\s+note|baje|log)\b[^,]*|\b\d+(?:st|nd|rd|th)\b[^,]*"
@@ -458,6 +458,22 @@ def _want(count: Optional[float], measure: Optional[Tuple[str, float]], either: 
     return {"quantity": count, "measure": measure}
 
 
+# Who is ordering, said first: "Meena aunty bol rahi hu", "this is Ramesh.", "main Pooja,", "(Verma ji)".
+_INTRO_RE = re.compile(
+    r"^\W*(?:(?:hello|hi|namaste|bhaiya|bhai)\b[\s,]*)*(?:(?:this\s+is|main|mai|i\s+am|i'm)\s+(?!my\b|the\b|an?\b|order|list)(?P<a>[^\d,.:()]{2,24}?)\s*(?:[,.:]|\bhere\b)"
+    r"|(?P<b>[^\d,.:()]{2,24}?)\s+(?:bol\s+rah[ai]\s+h(?:oo|u)n?|here|speaking)\b\s*[,.:]*)"
+)
+
+
+def _introduced(text: str) -> Tuple[str, str]:
+    """(the name, the rest of the sentence). An empty name when nobody is introduced."""
+    said = re.match(r"^\s*\(([^\d()]{2,24})\)\s*", text)
+    if said:
+        return said.group(1), text[said.end():]
+    m = _INTRO_RE.match(text)
+    return ((m["a"] or m["b"]).strip(), text[m.end():]) if m else ("", text)
+
+
 def _person_said(words: Sequence[str], people: Sequence[str]) -> bool:
     """Whether every one of these words is in the name of one person this shop knows."""
     return bool(words) and any(all(any(w == n or sounds_same(w, n) for n in p.lower().split()) for w in words) for p in people)
@@ -487,12 +503,15 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
     """
     shop = _Shop(catalog, aliases)
     either: List[Dict[str, Any]] = []
+    said_first, text = _introduced(text) if text.lstrip().startswith("(") else ("", text)
     q = _tidy(shop.one_pack(text), either)
-    customer = "Walk-in Customer"
-    named = _for_whom(q, people)
+    if not said_first:
+        said_first, q = _introduced(q)
+    customer = re.sub(r"\bji\b", "", _tidy(said_first, [])).strip().title() or "Walk-in Customer"
+    named = None if said_first else _for_whom(q, people)
     if named:
         customer, q = named[2].title(), f"{q[:named[0]]} {q[named[1]:]}"
-    who = None if named else re.match(r"^\s*for\s+([^\d,:]+?)\s*[:,-]+\s*(?=\S)", q) or re.search(r"\bbill\s+for\s+([a-z][a-z\s]*?)(?=\s+\d|\s*$)", q) or re.match(r"^\s*([^\d,]+?)\s+(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
+    who = None if named or said_first else re.match(r"^\s*for\s+([^\d,:]+?)\s*[:,-]+\s*(?=\S)", q) or re.search(r"\bbill\s+for\s+([a-z][a-z\s]*?)(?=\s+\d|\s*$)", q) or re.match(r"^\s*([^\d,]+?)\s+(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
     name = shop.quiet(re.sub(r"\bji\b", " ", who.group(1))) if who else ""
     if who and name and not re.search(r"\b(?:bill|add|make|create|jodo|daalo)\b", who.group(1)) and not any(
         w in aliases or shop.match(w)[1] for w in words_of(name)
@@ -612,7 +631,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                     want = _UNKNOWN  # the word that is not known may be the number or its unit
         if entry["doubt"] or entry["tag"] is not None and not (sure and entry["tag"] == float(catalog[names[0]].get("price") or 0)):
             want = _UNKNOWN
-        read.append({"how": how, "stated": entry["stated"], "give": entry["doubt"] and entry["heard"].endswith(" do"), "words": len(words_of(said))})
+        read.append({"how": how, "rupees": bool(want.get("rupees")), "stated": entry["stated"], "give": entry["doubt"] and entry["heard"].endswith(" do"), "words": len(words_of(said))})
         if not names:
             rupees = want.get("rupees")
             items.append(make_line(label, {"price": rupees or 0.0}, 1.0 if rupees else want["quantity"]))
@@ -625,7 +644,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             items.append(line)
         else:
             unclear.append({"said": label, "want": dict(want), "at": len(items), "names": names[:30], "why": "quantity" if sure else "product"})
-    credit = re.search(r"\b(?:udhaar|kha+te\s+(?:mein|me)|hisaab\s+(?:mein|me))\b", q)
+    credit = re.search(r"\b(?:udhaar|kha+te\s+(?:mein|me)|hisaab\s+(?:mein|me)|(?:baad|(?:mahine|month)\s+ke\s+(?:end|aakhir))\s+(?:mein|me)\s+(?:de\s+)?(?:dunga|dungi|denge))\b", q)
     mode = "udhaar" if credit else "upi" if re.search(r"\b(?:upi|g\s?pay|google\s?pay|phone\s?pe|paytm)\b", q) else "cash" if re.search(r"\bcash\b", q) else None
     return {"customer_name": customer, "payment_mode": mode, "items": items, "unclear": unclear, "skipped": [s for s in skipped if words_of(s)], "read": read}
 
@@ -635,6 +654,14 @@ _ORDER_HEAD_RE = re.compile(
     r"^\W*(?:(?:here\s+is|this\s+is|ye|yeh)\s+)?(?:(?:my|the|mera|meri|aaj\s+ka)\s+)?(?:order|list|parchi|sam+a+n)\b(?:\s+(?:likho|likh\s+lo|note\s+kar(?:o|\s+lo)|hai|is))*\s*[:,-]*\s*"
     r"|\b(?:i'?ll|i\s+will|can\s+i|could\s+i|may\s+i|let\s+me)\s+(?:please\s+)?have\b|\b(?:lena|leni|lene|dena|deni|chahiye|bhejna|chahie)\s+hain?\b"
 )
+# How it is paid and fetched. None of this says whether the sentence is an order.
+_AROUND_ORDER_RE = re.compile(
+    r"\b(?:(?:khat[ae]|hisa+b|udhaar)\s+(?:mein|me|main|pe|par)\s+)?(?:(?:udhaar\s+)?(?:likh|note\s+kar|jod)\s+(?:lo|lena|do|dena|dijiye))\b|\budhaar\s+(?:pe|par|mein)\b"
+    r"|\b(?:baad|(?:mahine|month)\s+ke\s+(?:end|aakhir))\s+(?:mein|me)\s+(?:de\s+)?(?:dunga|dungi|denge)\b|\bcash\s+(?:on\s+delivery|milega|dunga|dungi)\b"
+    r"|\b(?:online\s+)?(?:payment|pay)\s+kar\w*(?:\s+h\w+)?\b|\b(?:upi|gpay|phonepe|paytm)\s+(?:se\b|kar\w*)|\b(?:scanner|qr)\s+bhej\w*(?:\s+do)?\b"
+    r"|\b(?:nikal|pack)\s+(?:ke|kar|karke)\s+rakh\w*|\baa\s+rah[aei]\s+h\w+|\b(?:main\s+)?(?:aa\s*(?:ke|kar)\s+)?(?:le|utha)\s+(?:jaunga|jaungi|lunga|lungi|jayenge)\b|\baa\s*ke\s+le\w*\s+h\w+"
+    r"|\b(?:aaj|kal)\s+(?:tak|subah|shaam|sham|dopahar|raat)(?:\s+(?:ko|tak))?\b|\bke\s+liye\b|\bjaldi\b|[,.]\s*kal\s*$"
+)
 _WANTS_RE = re.compile(r"\b(?:chahiye|chahie|chaiye|den[aiou]|de\s+do|dijiye|dedo|bhej\w*|bhijwa\w*|send|deliver|want|need|give|please|pls|pack|lena|leni|laga\s+do|nikal\s+do)\b")
 # A question, something that already happened, the state of the shop, or a change to something that exists.
 _NOT_AN_ORDER_RE = re.compile(
@@ -642,11 +669,11 @@ _NOT_AN_ORDER_RE = re.compile(
     r"|tha|thi|sold|bought|took|taken|gave|given|paid|received|got|came|went|ordered|used|left|remaining|returned"
     r"|bik[aei]|bikt[aei]|bech\w*|diy[ae]|(?<!ke\s)liy[ae]|mil[aei]|aay[aei]|aagay[aei]|ga[yi][aei]*|rah[aei]|ho\s+chuk\w*|hu[aei]|hog[aie]|honge|sakt[aei]|lageg[ai]|lagenge"
     r"|din|days?|haft[ae]|weeks?|mahin[ae]|months?|saal|years?|ghant[ae]|hours?|minutes?|percent"
-    r"|kharab|nik(?:a?l[aei])|toot\w*|phat\w*|damaged?|broken|expir\w*|missing|stock|bach[aei]|near|nagar|colony|road|pad[aei]|khatam|khatm|khali"
+    r"|kharab|nik(?:a?l[aei])|(?:tu|too)t(?:[aei]|\s*ga\w+)|phat\w*|damaged?|broken|expir\w*|missing|stock|bach[aei]|near|nagar|colony|road|pad[aei]|khatam|khatm|khali"
     r"|price|rate|daam|dam|bha+v|ki+mat|keemat|mrp|cost|gst|tax|discount|offer|total|profit|munafa|sale|sales|bikri|galla"
     r"|udhaar|udhar|khat[ae]|jama|baki|baaki|credit|kharcha|expense|vasool\w*|salary|kiraya|rent"
     r"|remove|delete|hata\w*|cancel|change|replace|exchange|wapas|wapsi|return|refund|print|save|undo"
-    r"|customers?|grahak\w*|log|people|supplier\w*|purchase\w*|kharee?d\w*|mangwa\w*|manga\w*|order|list|report|count|gin\w*"
+    r"|customers?|grahak\w*|log|people|supplier\w*|purchase\w*|kharee?d\w*|mangwa\w*|manga\w*|order|list|report|count|gin(?:o|na|ti|iye|ke)"
     r"|open|kholo|show|dikha\w*|batao|bataiye|tell|compare|yesterday|said|told|asked|says|bol[aeio]|kah[aei]|keh\w*|don'?t|not|mat|address|pata|hain?)\b"
 )
 
@@ -660,8 +687,10 @@ def plain_order(
     """
     if any(len(said.split()) > 1 for said in re.findall(r'["“”„«»]([^"“”„«»]+)["“”„«»]', text)):
         return None  # somebody else's words
-    said = _ORDER_HEAD_RE.sub(" ", re.sub(rf"{_NUM}[^,]{{0,40}}?\b(?:nahi+n?|no|not)\b[\s,]*(?={_NUM})", " ", _OTHER_NUMBERS_RE.sub(" , ", _tidy(text, []))))
-    wants = bool(_WANTS_RE.search(said))
+    said = _introduced(re.sub(r"^\s*\([^\d()]{2,24}\)", " ", _tidy(re.sub(r"^\s*\([^\d()]{2,24}\)", " ", text), [])))[1]
+    said = _ORDER_HEAD_RE.sub(" ", re.sub(rf"{_NUM}[^,]{{0,40}}?\b(?:nahi+n?|no|not)\b[\s,.]*(?={_NUM})", " ", _OTHER_NUMBERS_RE.sub(" , ", said)))
+    said = _POLITE_PHRASE_RE.sub(" ", _AROUND_ORDER_RE.sub(" ", said))
+    wants = bool(_WANTS_RE.search(_tidy(text, [])))
     if _NOT_AN_ORDER_RE.search(said) or re.search(r"\bkal\b", said) and not wants:
         return None
     # The customer list is read only when somebody may be named.
@@ -670,4 +699,5 @@ def plain_order(
     read = parsed["read"]
     counted = [r for r in read if (r["stated"] or r["give"]) and (r["how"] == "known" or r["how"] == "guess" and r["words"] <= 2 or r["how"] == "extra" and wants)]
     talk = [r for r in read if r["how"] in ("new", "extra") and r["words"] > 3]
+    parsed["goods"] = sum(not r["rupees"] for r in counted)  # lines with a quantity of something sold here
     return parsed if counted and len(talk) < len(counted) else None

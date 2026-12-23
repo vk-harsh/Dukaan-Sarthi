@@ -26,7 +26,7 @@ _ENGLISH = "one two three four five six seven eight nine ten eleven twelve thirt
 _ENGLISH_TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 SMALL: Dict[str, int] = {
     **{w: n for n, w in enumerate(_HINDI, 1)}, **{w: n for n, w in enumerate(_ENGLISH, 1)}, **_ENGLISH_TENS,
-    "tin": 3, "chaar": 4, "panch": 5, "chhah": 6, "chhey": 6, "cheh": 6, "baarah": 12, "pandra": 15, "pachis": 25, "pachees": 25, "chaalis": 40, "chalees": 40,
+    "tin": 3, "chaar": 4, "panch": 5, "paach": 5, "chhah": 6, "chhey": 6, "cheh": 6, "baarah": 12, "pandra": 15, "pachis": 25, "pachees": 25, "chaalis": 40, "chalees": 40,
     "pachaas": 50, "pichhattar": 75, "pachattar": 75, "nabbey": 90,
 }
 _MULTIPLIER = {"sau": 100, "hundred": 100, "hazaar": 1000, "hazar": 1000, "thousand": 1000, "lakh": 100000, "lac": 100000}

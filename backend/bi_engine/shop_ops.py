@@ -906,7 +906,7 @@ class ShopOperationsService:
     def plain_order_draft(self, text: str) -> Optional[Dict[str, Any]]:
         """The same for a sentence that does not mention a bill. None when it is not plainly an order."""
         parsed = plain_order(text, self._load_product_catalog_map(), self.product_aliases(), self._people)
-        return self._as_bill_draft(parsed) if parsed else None
+        return {**self._as_bill_draft(parsed), "goods": parsed["goods"]} if parsed else None
 
     def _people(self) -> List[str]:
         return [str(c["name"]) for c in self.list_customers()]
