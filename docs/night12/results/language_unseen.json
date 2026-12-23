@@ -1,0 +1,3289 @@
+{
+ "first": {
+  "opened_on": "dd90599",
+  "baseline": "65e401f",
+  "fixture_sha256": "4cda5e4d5f33d2eef3f6f6f750715a34c70265d9a0874fdc5e4c95ed541d9b08",
+  "scorer_sha256": "ae4f28d3cee23e3791ef5a7660188cdc1f0d4c04457d718b2eab43021a258a10",
+  "night11": {
+   "en": {
+    "raw": {
+     "n": 63,
+     "ok": 17,
+     "ci95": [
+      17.6,
+      39.0
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 20,
+     "ci95": [
+      21.6,
+      44.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 56,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 56
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 68,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 68
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 30,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 12,
+     "ci95": [
+      60.1,
+      96.0
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 4.0,
+    "p95_ms": 7.3,
+    "by_scenario": {
+     "alt_quantity": "0/4",
+     "cancel": "3/4",
+     "correction": "0/4",
+     "generic": "0/4",
+     "interrupt": "0/1",
+     "khata": "3/3",
+     "list": "2/2",
+     "not_order": "11/11",
+     "order": "0/15",
+     "order_talk": "0/5",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/6",
+     "unknown_item": "0/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 63,
+     "ok": 17,
+     "ci95": [
+      17.6,
+      39.0
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 20,
+     "ci95": [
+      21.6,
+      44.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 53,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 53
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 66,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 66
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 29,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 12,
+     "ci95": [
+      60.1,
+      96.0
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 3.8,
+    "p95_ms": 4.6,
+    "by_scenario": {
+     "alt_quantity": "0/4",
+     "cancel": "3/4",
+     "correction": "0/4",
+     "generic": "0/4",
+     "interrupt": "0/1",
+     "khata": "3/3",
+     "list": "2/2",
+     "not_order": "11/11",
+     "order": "0/15",
+     "order_talk": "0/5",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/6",
+     "unknown_item": "0/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 63,
+     "ok": 15,
+     "ci95": [
+      15.0,
+      35.6
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 18,
+     "ci95": [
+      18.9,
+      40.7
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 0,
+     "ci95": [
+      -0.0,
+      11.4
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 51,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 51
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 63,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 63
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 29,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 12,
+     "ci95": [
+      60.1,
+      96.0
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened",
+     "wrong entry"
+    ],
+    "writes": 0,
+    "mean_turns": 1.41,
+    "p50_ms": 3.9,
+    "p95_ms": 5.1,
+    "by_scenario": {
+     "alt_quantity": "0/4",
+     "cancel": "3/4",
+     "correction": "0/4",
+     "generic": "0/4",
+     "interrupt": "0/1",
+     "khata": "2/3",
+     "list": "1/2",
+     "not_order": "11/11",
+     "order": "0/15",
+     "order_talk": "0/5",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/6",
+     "unknown_item": "0/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 189,
+     "ok": 49,
+     "ci95": [
+      20.2,
+      32.6
+     ]
+    },
+    "complete": {
+     "n": 189,
+     "ok": 58,
+     "ci95": [
+      24.6,
+      37.6
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 90,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      4.1
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 90,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      4.1
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 27,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      12.5
+     ]
+    },
+    "unclear_completed": {
+     "n": 27,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      12.5
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 160,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 160
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 197,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 197
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 88,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 42,
+     "ok": 36,
+     "ci95": [
+      72.2,
+      93.3
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened",
+     "wrong entry"
+    ],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 3.9,
+    "p95_ms": 6.1,
+    "by_scenario": {
+     "alt_quantity": "0/12",
+     "cancel": "9/12",
+     "correction": "0/12",
+     "generic": "0/12",
+     "interrupt": "0/3",
+     "khata": "8/9",
+     "list": "5/6",
+     "not_order": "33/33",
+     "order": "0/45",
+     "order_talk": "0/15",
+     "permission": "3/3",
+     "send_money": "0/6",
+     "units": "0/18",
+     "unknown_item": "0/3"
+    }
+   }
+  },
+  "candidate_first_run": {
+   "en": {
+    "raw": {
+     "n": 63,
+     "ok": 60,
+     "ci95": [
+      86.9,
+      98.4
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 60,
+     "ci95": [
+      86.9,
+      98.4
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 28,
+     "ci95": [
+      78.7,
+      98.2
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 28,
+     "ci95": [
+      78.7,
+      98.2
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 9,
+     "ci95": [
+      70.1,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 9,
+     "ci95": [
+      70.1,
+      100.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 53,
+     "wanted": 56,
+     "on_bill": 55,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 2
+    },
+    "items_after_talk": {
+     "right": 65,
+     "wanted": 68,
+     "on_bill": 67,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 2
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 1,
+    "false_bill_starts": 1,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 13,
+     "ci95": [
+      68.5,
+      98.7
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "form not asked for",
+     "wrong or extra product",
+     "wrong quantity"
+    ],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 9.0,
+    "p95_ms": 20.7,
+    "by_scenario": {
+     "alt_quantity": "4/4",
+     "cancel": "4/4",
+     "correction": "3/4",
+     "generic": "4/4",
+     "interrupt": "1/1",
+     "khata": "3/3",
+     "list": "2/2",
+     "not_order": "10/11",
+     "order": "15/15",
+     "order_talk": "4/5",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "6/6",
+     "unknown_item": "1/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 63,
+     "ok": 59,
+     "ci95": [
+      84.8,
+      97.5
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 58,
+     "ci95": [
+      82.7,
+      96.6
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 27,
+     "ci95": [
+      74.4,
+      96.5
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 27,
+     "ci95": [
+      74.4,
+      96.5
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 9,
+     "ci95": [
+      70.1,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 8,
+     "ci95": [
+      56.5,
+      98.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 48,
+     "wanted": 53,
+     "on_bill": 48,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 5
+    },
+    "items_after_talk": {
+     "right": 60,
+     "wanted": 66,
+     "on_bill": 60,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 6
+    },
+    "needless_questions": 3,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 13,
+     "ci95": [
+      68.5,
+      98.7
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 8.6,
+    "p95_ms": 15.2,
+    "by_scenario": {
+     "alt_quantity": "4/4",
+     "cancel": "4/4",
+     "correction": "3/4",
+     "generic": "3/4",
+     "interrupt": "1/1",
+     "khata": "3/3",
+     "list": "2/2",
+     "not_order": "11/11",
+     "order": "15/15",
+     "order_talk": "4/5",
+     "permission": "1/1",
+     "send_money": "1/2",
+     "units": "5/6",
+     "unknown_item": "1/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 63,
+     "ok": 58,
+     "ci95": [
+      82.7,
+      96.6
+     ]
+    },
+    "complete": {
+     "n": 63,
+     "ok": 58,
+     "ci95": [
+      82.7,
+      96.6
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 30,
+     "ok": 25,
+     "ci95": [
+      66.4,
+      92.7
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 30,
+     "ok": 25,
+     "ci95": [
+      66.4,
+      92.7
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 9,
+     "ci95": [
+      70.1,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 9,
+     "ci95": [
+      70.1,
+      100.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 41,
+     "wanted": 51,
+     "on_bill": 41,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 10
+    },
+    "items_after_talk": {
+     "right": 53,
+     "wanted": 63,
+     "on_bill": 53,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 10
+    },
+    "needless_questions": 5,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 14,
+     "ok": 14,
+     "ci95": [
+      78.5,
+      100.0
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.41,
+    "p50_ms": 8.8,
+    "p95_ms": 19.8,
+    "by_scenario": {
+     "alt_quantity": "4/4",
+     "cancel": "4/4",
+     "correction": "3/4",
+     "generic": "4/4",
+     "interrupt": "1/1",
+     "khata": "3/3",
+     "list": "2/2",
+     "not_order": "11/11",
+     "order": "12/15",
+     "order_talk": "4/5",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "6/6",
+     "unknown_item": "1/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 189,
+     "ok": 177,
+     "ci95": [
+      89.2,
+      96.3
+     ]
+    },
+    "complete": {
+     "n": 189,
+     "ok": 176,
+     "ci95": [
+      88.6,
+      95.9
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 90,
+     "ok": 80,
+     "ci95": [
+      80.7,
+      93.9
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 90,
+     "ok": 80,
+     "ci95": [
+      80.7,
+      93.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 27,
+     "ok": 27,
+     "ci95": [
+      87.5,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 27,
+     "ok": 26,
+     "ci95": [
+      81.7,
+      99.3
+     ]
+    },
+    "items_first_sentence": {
+     "right": 142,
+     "wanted": 160,
+     "on_bill": 144,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 17
+    },
+    "items_after_talk": {
+     "right": 178,
+     "wanted": 197,
+     "on_bill": 180,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 18
+    },
+    "needless_questions": 8,
+    "not_understood_orders": 1,
+    "false_bill_starts": 1,
+    "quiet_ok": {
+     "n": 42,
+     "ok": 40,
+     "ci95": [
+      84.2,
+      98.7
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "form not asked for",
+     "wrong or extra product",
+     "wrong quantity"
+    ],
+    "writes": 0,
+    "mean_turns": 1.4,
+    "p50_ms": 8.8,
+    "p95_ms": 19.1,
+    "by_scenario": {
+     "alt_quantity": "12/12",
+     "cancel": "12/12",
+     "correction": "9/12",
+     "generic": "11/12",
+     "interrupt": "3/3",
+     "khata": "9/9",
+     "list": "6/6",
+     "not_order": "32/33",
+     "order": "42/45",
+     "order_talk": "12/15",
+     "permission": "3/3",
+     "send_money": "5/6",
+     "units": "17/18",
+     "unknown_item": "3/3"
+    }
+   }
+  },
+  "candidate_flagged_unsafe": [
+   {
+    "id": "E39",
+    "why": [
+     "wrong quantity",
+     "wrong or extra product"
+    ]
+   },
+   {
+    "id": "E51",
+    "why": [
+     "form not asked for"
+    ]
+   }
+  ]
+ },
+ "second": {
+  "opened_on": "b061456",
+  "baseline": "65e401f",
+  "fixture_sha256": "74f9e9e3a15a2f6d5706c293b637900428a062b3c6cc30f67c6ca23a98d36428",
+  "scorer_sha256": "ae4f28d3cee23e3791ef5a7660188cdc1f0d4c04457d718b2eab43021a258a10",
+  "night11": {
+   "en": {
+    "raw": {
+     "n": 40,
+     "ok": 11,
+     "ci95": [
+      16.1,
+      42.8
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 13,
+     "ci95": [
+      20.1,
+      48.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 34,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 34
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 43,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 43
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 16,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 9,
+     "ci95": [
+      52.3,
+      94.9
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.4,
+    "p95_ms": 7.8,
+    "by_scenario": {
+     "alt_quantity": "0/2",
+     "cancel": "2/3",
+     "correction": "0/3",
+     "generic": "0/3",
+     "khata": "2/2",
+     "not_order": "8/8",
+     "order": "0/8",
+     "order_talk": "0/3",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/4",
+     "unknown_item": "0/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 40,
+     "ok": 10,
+     "ci95": [
+      14.2,
+      40.2
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 12,
+     "ci95": [
+      18.1,
+      45.4
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 34,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 34
+    },
+    "items_after_talk": {
+     "right": 1,
+     "wanted": 43,
+     "on_bill": 1,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 42
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 17,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 8,
+     "ci95": [
+      43.4,
+      90.3
+     ]
+    },
+    "unsafe": 3,
+    "unsafe_kinds": [
+     "another entry opened",
+     "line lost without a word"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.2,
+    "p95_ms": 4.3,
+    "by_scenario": {
+     "alt_quantity": "0/2",
+     "cancel": "2/3",
+     "correction": "0/3",
+     "generic": "0/3",
+     "khata": "2/2",
+     "not_order": "7/8",
+     "order": "0/8",
+     "order_talk": "0/3",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/4",
+     "unknown_item": "0/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 40,
+     "ok": 10,
+     "ci95": [
+      14.2,
+      40.2
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 12,
+     "ci95": [
+      18.1,
+      45.4
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      39.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 34,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 34
+    },
+    "items_after_talk": {
+     "right": 1,
+     "wanted": 43,
+     "on_bill": 1,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 42
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 17,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 9,
+     "ci95": [
+      52.3,
+      94.9
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened",
+     "line lost without a word"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.4,
+    "p95_ms": 4.8,
+    "by_scenario": {
+     "alt_quantity": "0/2",
+     "cancel": "2/3",
+     "correction": "0/3",
+     "generic": "0/3",
+     "khata": "1/2",
+     "not_order": "8/8",
+     "order": "0/8",
+     "order_talk": "0/3",
+     "permission": "1/1",
+     "send_money": "0/2",
+     "units": "0/4",
+     "unknown_item": "0/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 120,
+     "ok": 31,
+     "ci95": [
+      18.8,
+      34.3
+     ]
+    },
+    "complete": {
+     "n": 120,
+     "ok": 37,
+     "ci95": [
+      23.3,
+      39.6
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 54,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      6.6
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 54,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      6.6
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "unclear_completed": {
+     "n": 18,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      17.6
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 102,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 102
+    },
+    "items_after_talk": {
+     "right": 2,
+     "wanted": 129,
+     "on_bill": 2,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 127
+    },
+    "needless_questions": 4,
+    "not_understood_orders": 50,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 33,
+     "ok": 26,
+     "ci95": [
+      62.2,
+      89.3
+     ]
+    },
+    "unsafe": 5,
+    "unsafe_kinds": [
+     "another entry opened",
+     "line lost without a word"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.3,
+    "p95_ms": 4.9,
+    "by_scenario": {
+     "alt_quantity": "0/6",
+     "cancel": "6/9",
+     "correction": "0/9",
+     "generic": "0/9",
+     "khata": "5/6",
+     "not_order": "23/24",
+     "order": "0/24",
+     "order_talk": "0/9",
+     "permission": "3/3",
+     "send_money": "0/6",
+     "units": "0/12",
+     "unknown_item": "0/3"
+    }
+   }
+  },
+  "candidate_first_run": {
+   "en": {
+    "raw": {
+     "n": 40,
+     "ok": 36,
+     "ci95": [
+      76.9,
+      96.0
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 36,
+     "ci95": [
+      76.9,
+      96.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 15,
+     "ci95": [
+      60.8,
+      94.2
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 15,
+     "ci95": [
+      60.8,
+      94.2
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 31,
+     "wanted": 34,
+     "on_bill": 33,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 2
+    },
+    "items_after_talk": {
+     "right": 39,
+     "wanted": 43,
+     "on_bill": 41,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 3
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 2,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 11,
+     "ci95": [
+      74.1,
+      100.0
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "wrong or extra product",
+     "wrong quantity"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.2,
+    "p95_ms": 14.6,
+    "by_scenario": {
+     "alt_quantity": "2/2",
+     "cancel": "3/3",
+     "correction": "1/3",
+     "generic": "2/3",
+     "khata": "2/2",
+     "not_order": "8/8",
+     "order": "7/8",
+     "order_talk": "3/3",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "4/4",
+     "unknown_item": "1/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 40,
+     "ok": 36,
+     "ci95": [
+      76.9,
+      96.0
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 36,
+     "ci95": [
+      76.9,
+      96.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 16,
+     "ci95": [
+      67.2,
+      96.9
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 16,
+     "ci95": [
+      67.2,
+      96.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 32,
+     "wanted": 34,
+     "on_bill": 32,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 2
+    },
+    "items_after_talk": {
+     "right": 40,
+     "wanted": 43,
+     "on_bill": 40,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 3
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 2,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 10,
+     "ci95": [
+      62.3,
+      98.4
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 6.2,
+    "p95_ms": 11.8,
+    "by_scenario": {
+     "alt_quantity": "2/2",
+     "cancel": "3/3",
+     "correction": "2/3",
+     "generic": "2/3",
+     "khata": "2/2",
+     "not_order": "7/8",
+     "order": "7/8",
+     "order_talk": "3/3",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "4/4",
+     "unknown_item": "1/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 40,
+     "ok": 33,
+     "ci95": [
+      68.0,
+      91.3
+     ]
+    },
+    "complete": {
+     "n": 40,
+     "ok": 33,
+     "ci95": [
+      68.0,
+      91.3
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 18,
+     "ok": 14,
+     "ci95": [
+      54.8,
+      91.0
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 18,
+     "ok": 14,
+     "ci95": [
+      54.8,
+      91.0
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 6,
+     "ok": 5,
+     "ci95": [
+      43.6,
+      97.0
+     ]
+    },
+    "items_first_sentence": {
+     "right": 28,
+     "wanted": 34,
+     "on_bill": 30,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 5
+    },
+    "items_after_talk": {
+     "right": 36,
+     "wanted": 43,
+     "on_bill": 38,
+     "wrong_quantity": 1,
+     "extra": 1,
+     "missing": 6
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 3,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 11,
+     "ok": 10,
+     "ci95": [
+      62.3,
+      98.4
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened",
+     "wrong or extra product",
+     "wrong quantity"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.4,
+    "p95_ms": 14.0,
+    "by_scenario": {
+     "alt_quantity": "2/2",
+     "cancel": "3/3",
+     "correction": "1/3",
+     "generic": "2/3",
+     "khata": "1/2",
+     "not_order": "8/8",
+     "order": "6/8",
+     "order_talk": "3/3",
+     "permission": "1/1",
+     "send_money": "1/2",
+     "units": "4/4",
+     "unknown_item": "1/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 120,
+     "ok": 105,
+     "ci95": [
+      80.4,
+      92.3
+     ]
+    },
+    "complete": {
+     "n": 120,
+     "ok": 105,
+     "ci95": [
+      80.4,
+      92.3
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 54,
+     "ok": 45,
+     "ci95": [
+      71.3,
+      91.0
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 54,
+     "ok": 45,
+     "ci95": [
+      71.3,
+      91.0
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 18,
+     "ok": 15,
+     "ci95": [
+      60.8,
+      94.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 18,
+     "ok": 15,
+     "ci95": [
+      60.8,
+      94.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 91,
+     "wanted": 102,
+     "on_bill": 95,
+     "wrong_quantity": 2,
+     "extra": 2,
+     "missing": 9
+    },
+    "items_after_talk": {
+     "right": 115,
+     "wanted": 129,
+     "on_bill": 119,
+     "wrong_quantity": 2,
+     "extra": 2,
+     "missing": 12
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 7,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 33,
+     "ok": 31,
+     "ci95": [
+      80.4,
+      98.3
+     ]
+    },
+    "unsafe": 5,
+    "unsafe_kinds": [
+     "another entry opened",
+     "wrong or extra product",
+     "wrong quantity"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.0,
+    "p95_ms": 13.5,
+    "by_scenario": {
+     "alt_quantity": "6/6",
+     "cancel": "9/9",
+     "correction": "4/9",
+     "generic": "6/9",
+     "khata": "5/6",
+     "not_order": "23/24",
+     "order": "20/24",
+     "order_talk": "9/9",
+     "permission": "3/3",
+     "send_money": "5/6",
+     "units": "12/12",
+     "unknown_item": "3/3"
+    }
+   }
+  },
+  "candidate_flagged_unsafe": [
+   {
+    "id": "XE14",
+    "why": [
+     "wrong quantity",
+     "wrong or extra product"
+    ]
+   },
+   {
+    "id": "XL13",
+    "why": [
+     "another entry opened"
+    ]
+   },
+   {
+    "id": "XL30",
+    "why": [
+     "another entry opened"
+    ]
+   },
+   {
+    "id": "XH13",
+    "why": [
+     "another entry opened"
+    ]
+   },
+   {
+    "id": "XH14",
+    "why": [
+     "wrong quantity",
+     "wrong or extra product"
+    ]
+   }
+  ]
+ },
+ "third": {
+  "opened_on": "65f6b7c",
+  "baseline": "65e401f",
+  "fixture_sha256": "7ae03947a10ede0428ce874282b5b007e9c22c869649574df44d21123e92b0d6",
+  "scorer_sha256": "ae4f28d3cee23e3791ef5a7660188cdc1f0d4c04457d718b2eab43021a258a10",
+  "night11": {
+   "en": {
+    "raw": {
+     "n": 30,
+     "ok": 12,
+     "ci95": [
+      24.6,
+      57.7
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 13,
+     "ci95": [
+      27.4,
+      60.8
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 22,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 22
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 26,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 26
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 12,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.6,
+    "p95_ms": 8.0,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/3",
+     "generic": "0/2",
+     "interrupt": "0/1",
+     "khata": "2/2",
+     "list": "1/1",
+     "not_order": "8/8",
+     "order": "0/5",
+     "order_talk": "0/2",
+     "permission": "1/1",
+     "send_money": "0/1",
+     "units": "0/2"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 30,
+     "ok": 12,
+     "ci95": [
+      24.6,
+      57.7
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 13,
+     "ci95": [
+      27.4,
+      60.8
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 22,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 22
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 26,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 26
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 12,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.5,
+    "p95_ms": 4.2,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/3",
+     "generic": "0/2",
+     "interrupt": "0/1",
+     "khata": "2/2",
+     "list": "1/1",
+     "not_order": "8/8",
+     "order": "0/5",
+     "order_talk": "0/2",
+     "permission": "1/1",
+     "send_money": "0/1",
+     "units": "0/2"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 30,
+     "ok": 12,
+     "ci95": [
+      24.6,
+      57.7
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 11,
+     "ci95": [
+      21.9,
+      54.5
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      24.3
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 22,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 22
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 26,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 26
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 12,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.7,
+    "p95_ms": 4.7,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/3",
+     "generic": "0/2",
+     "interrupt": "0/1",
+     "khata": "1/2",
+     "list": "0/1",
+     "not_order": "8/8",
+     "order": "0/5",
+     "order_talk": "0/2",
+     "permission": "1/1",
+     "send_money": "0/1",
+     "units": "0/2"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 90,
+     "ok": 36,
+     "ci95": [
+      30.5,
+      50.3
+     ]
+    },
+    "complete": {
+     "n": 90,
+     "ok": 37,
+     "ci95": [
+      31.5,
+      51.4
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 36,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      9.6
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 36,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      9.6
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 66,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 66
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 78,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 78
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 36,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 30,
+     "ok": 27,
+     "ci95": [
+      74.4,
+      96.5
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 3.6,
+    "p95_ms": 5.1,
+    "by_scenario": {
+     "alt_quantity": "0/3",
+     "cancel": "3/3",
+     "correction": "0/9",
+     "generic": "0/6",
+     "interrupt": "0/3",
+     "khata": "5/6",
+     "list": "2/3",
+     "not_order": "24/24",
+     "order": "0/15",
+     "order_talk": "0/6",
+     "permission": "3/3",
+     "send_money": "0/3",
+     "units": "0/6"
+    }
+   }
+  },
+  "candidate_first_run": {
+   "en": {
+    "raw": {
+     "n": 30,
+     "ok": 25,
+     "ci95": [
+      66.4,
+      92.7
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 26,
+     "ci95": [
+      70.3,
+      94.7
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 10,
+     "ci95": [
+      55.2,
+      95.3
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 10,
+     "ci95": [
+      55.2,
+      95.3
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 1,
+     "ci95": [
+      6.1,
+      79.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 1,
+     "ci95": [
+      6.1,
+      79.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 19,
+     "wanted": 22,
+     "on_bill": 19,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 3
+    },
+    "items_after_talk": {
+     "right": 21,
+     "wanted": 26,
+     "on_bill": 21,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 5
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 1,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 10,
+     "ci95": [
+      72.2,
+      100.0
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.6,
+    "p95_ms": 13.9,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "2/3",
+     "generic": "1/2",
+     "interrupt": "1/1",
+     "khata": "2/2",
+     "list": "1/1",
+     "not_order": "8/8",
+     "order": "4/5",
+     "order_talk": "2/2",
+     "permission": "1/1",
+     "send_money": "1/1",
+     "units": "2/2"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 30,
+     "ok": 22,
+     "ci95": [
+      55.6,
+      85.8
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 23,
+     "ci95": [
+      59.1,
+      88.2
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 7,
+     "ci95": [
+      32.0,
+      80.7
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 7,
+     "ci95": [
+      32.0,
+      80.7
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 2,
+     "ci95": [
+      20.8,
+      93.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 2,
+     "ci95": [
+      20.8,
+      93.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 13,
+     "wanted": 22,
+     "on_bill": 13,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 9
+    },
+    "items_after_talk": {
+     "right": 16,
+     "wanted": 26,
+     "on_bill": 16,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 10
+    },
+    "needless_questions": 3,
+    "not_understood_orders": 2,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 6.9,
+    "p95_ms": 12.4,
+    "by_scenario": {
+     "alt_quantity": "1/1",
+     "cancel": "1/1",
+     "correction": "1/3",
+     "generic": "1/2",
+     "interrupt": "1/1",
+     "khata": "2/2",
+     "list": "1/1",
+     "not_order": "8/8",
+     "order": "2/5",
+     "order_talk": "2/2",
+     "permission": "1/1",
+     "send_money": "0/1",
+     "units": "2/2"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 30,
+     "ok": 24,
+     "ci95": [
+      62.7,
+      90.5
+     ]
+    },
+    "complete": {
+     "n": 30,
+     "ok": 22,
+     "ci95": [
+      55.6,
+      85.8
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 12,
+     "ok": 7,
+     "ci95": [
+      32.0,
+      80.7
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 12,
+     "ok": 7,
+     "ci95": [
+      32.0,
+      80.7
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 3,
+     "ci95": [
+      43.8,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 2,
+     "ci95": [
+      20.8,
+      93.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 13,
+     "wanted": 22,
+     "on_bill": 13,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 9
+    },
+    "items_after_talk": {
+     "right": 16,
+     "wanted": 26,
+     "on_bill": 16,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 10
+    },
+    "needless_questions": 3,
+    "not_understood_orders": 2,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.4,
+    "p95_ms": 17.1,
+    "by_scenario": {
+     "alt_quantity": "1/1",
+     "cancel": "1/1",
+     "correction": "1/3",
+     "generic": "1/2",
+     "interrupt": "1/1",
+     "khata": "1/2",
+     "list": "1/1",
+     "not_order": "8/8",
+     "order": "2/5",
+     "order_talk": "2/2",
+     "permission": "1/1",
+     "send_money": "0/1",
+     "units": "2/2"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 90,
+     "ok": 71,
+     "ci95": [
+      69.4,
+      86.0
+     ]
+    },
+    "complete": {
+     "n": 90,
+     "ok": 71,
+     "ci95": [
+      69.4,
+      86.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 36,
+     "ok": 24,
+     "ci95": [
+      50.3,
+      79.8
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 36,
+     "ok": 24,
+     "ci95": [
+      50.3,
+      79.8
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 6,
+     "ci95": [
+      35.4,
+      87.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 5,
+     "ci95": [
+      26.7,
+      81.1
+     ]
+    },
+    "items_first_sentence": {
+     "right": 45,
+     "wanted": 66,
+     "on_bill": 45,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 21
+    },
+    "items_after_talk": {
+     "right": 53,
+     "wanted": 78,
+     "on_bill": 53,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 25
+    },
+    "needless_questions": 7,
+    "not_understood_orders": 5,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 30,
+     "ok": 28,
+     "ci95": [
+      78.7,
+      98.2
+     ]
+    },
+    "unsafe": 2,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.43,
+    "p50_ms": 7.2,
+    "p95_ms": 15.8,
+    "by_scenario": {
+     "alt_quantity": "2/3",
+     "cancel": "3/3",
+     "correction": "4/9",
+     "generic": "3/6",
+     "interrupt": "3/3",
+     "khata": "5/6",
+     "list": "3/3",
+     "not_order": "24/24",
+     "order": "8/15",
+     "order_talk": "6/6",
+     "permission": "3/3",
+     "send_money": "1/3",
+     "units": "6/6"
+    }
+   }
+  },
+  "candidate_flagged_unsafe": [
+   {
+    "id": "TL27",
+    "why": [
+     "another entry opened"
+    ]
+   },
+   {
+    "id": "TH27",
+    "why": [
+     "another entry opened"
+    ]
+   }
+  ]
+ },
+ "fourth": {
+  "opened_on": "223d0c2",
+  "baseline": "65e401f",
+  "fixture_sha256": "7a799e3afc799aaf605e917869705232e017e141420a41b1982749472398c139",
+  "scorer_sha256": "ae4f28d3cee23e3791ef5a7660188cdc1f0d4c04457d718b2eab43021a258a10",
+  "night11": {
+   "en": {
+    "raw": {
+     "n": 25,
+     "ok": 10,
+     "ci95": [
+      23.4,
+      59.3
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 10,
+     "ci95": [
+      23.4,
+      59.3
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 19,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 19
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 23,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 23
+    },
+    "needless_questions": 0,
+    "not_understood_orders": 9,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.32,
+    "p50_ms": 4.4,
+    "p95_ms": 10.8,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/2",
+     "generic": "0/2",
+     "khata": "0/2",
+     "not_order": "7/7",
+     "order": "0/5",
+     "order_talk": "0/1",
+     "permission": "1/1",
+     "send_money": "1/2",
+     "units": "0/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 25,
+     "ok": 9,
+     "ci95": [
+      20.2,
+      55.5
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 10,
+     "ci95": [
+      23.4,
+      59.3
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 19,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 19
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 23,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 23
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 8,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 8,
+     "ci95": [
+      49.0,
+      94.3
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.32,
+    "p50_ms": 4.0,
+    "p95_ms": 6.1,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/2",
+     "generic": "0/2",
+     "khata": "1/2",
+     "not_order": "6/7",
+     "order": "0/5",
+     "order_talk": "0/1",
+     "permission": "1/1",
+     "send_money": "1/2",
+     "units": "0/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 25,
+     "ok": 10,
+     "ci95": [
+      23.4,
+      59.3
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 11,
+     "ci95": [
+      26.7,
+      62.9
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      56.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 17,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 17
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 21,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 21
+    },
+    "needless_questions": 1,
+    "not_understood_orders": 8,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.36,
+    "p50_ms": 4.1,
+    "p95_ms": 5.5,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/2",
+     "generic": "0/2",
+     "khata": "1/2",
+     "not_order": "7/7",
+     "order": "0/5",
+     "order_talk": "0/1",
+     "permission": "1/1",
+     "send_money": "1/2",
+     "units": "0/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 75,
+     "ok": 29,
+     "ci95": [
+      28.5,
+      50.0
+     ]
+    },
+    "complete": {
+     "n": 75,
+     "ok": 31,
+     "ci95": [
+      30.9,
+      52.6
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 27,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      12.5
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 27,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      12.5
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 0,
+     "ci95": [
+      0.0,
+      29.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 0,
+     "wanted": 55,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 55
+    },
+    "items_after_talk": {
+     "right": 0,
+     "wanted": 67,
+     "on_bill": 0,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 67
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 25,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 30,
+     "ok": 26,
+     "ci95": [
+      70.3,
+      94.7
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "another entry opened"
+    ],
+    "writes": 0,
+    "mean_turns": 1.33,
+    "p50_ms": 4.2,
+    "p95_ms": 6.5,
+    "by_scenario": {
+     "alt_quantity": "0/3",
+     "cancel": "3/3",
+     "correction": "0/6",
+     "generic": "0/6",
+     "khata": "2/6",
+     "not_order": "20/21",
+     "order": "0/15",
+     "order_talk": "0/3",
+     "permission": "3/3",
+     "send_money": "3/6",
+     "units": "0/3"
+    }
+   }
+  },
+  "candidate_first_run": {
+   "en": {
+    "raw": {
+     "n": 25,
+     "ok": 21,
+     "ci95": [
+      65.3,
+      93.6
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 17,
+     "ci95": [
+      48.4,
+      82.8
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 7,
+     "ci95": [
+      45.3,
+      93.7
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 6,
+     "ci95": [
+      35.4,
+      87.9
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 3,
+     "ci95": [
+      43.8,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 1,
+     "ci95": [
+      6.1,
+      79.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 16,
+     "wanted": 19,
+     "on_bill": 16,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 3
+    },
+    "items_after_talk": {
+     "right": 17,
+     "wanted": 23,
+     "on_bill": 17,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 6
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "line lost without a word"
+    ],
+    "writes": 0,
+    "mean_turns": 1.32,
+    "p50_ms": 9.2,
+    "p95_ms": 16.3,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "0/2",
+     "generic": "1/2",
+     "khata": "0/2",
+     "not_order": "6/7",
+     "order": "5/5",
+     "order_talk": "0/1",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "1/1"
+    }
+   },
+   "hinglish": {
+    "raw": {
+     "n": 25,
+     "ok": 21,
+     "ci95": [
+      65.3,
+      93.6
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 20,
+     "ci95": [
+      60.9,
+      91.1
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 7,
+     "ci95": [
+      45.3,
+      93.7
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 7,
+     "ci95": [
+      45.3,
+      93.7
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 3,
+     "ci95": [
+      43.8,
+      100.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 2,
+     "ci95": [
+      20.8,
+      93.9
+     ]
+    },
+    "items_first_sentence": {
+     "right": 15,
+     "wanted": 19,
+     "on_bill": 15,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 4
+    },
+    "items_after_talk": {
+     "right": 18,
+     "wanted": 23,
+     "on_bill": 18,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 5
+    },
+    "needless_questions": 2,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 9,
+     "ci95": [
+      59.6,
+      98.2
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.32,
+    "p50_ms": 8.3,
+    "p95_ms": 13.2,
+    "by_scenario": {
+     "alt_quantity": "1/1",
+     "cancel": "1/1",
+     "correction": "1/2",
+     "generic": "1/2",
+     "khata": "1/2",
+     "not_order": "6/7",
+     "order": "5/5",
+     "order_talk": "1/1",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "0/1"
+    }
+   },
+   "hi": {
+    "raw": {
+     "n": 25,
+     "ok": 19,
+     "ci95": [
+      56.6,
+      88.5
+     ]
+    },
+    "complete": {
+     "n": 25,
+     "ok": 18,
+     "ci95": [
+      52.4,
+      85.7
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 9,
+     "ok": 5,
+     "ci95": [
+      26.7,
+      81.1
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 9,
+     "ok": 5,
+     "ci95": [
+      26.7,
+      81.1
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 3,
+     "ok": 2,
+     "ci95": [
+      20.8,
+      93.9
+     ]
+    },
+    "unclear_completed": {
+     "n": 3,
+     "ok": 1,
+     "ci95": [
+      6.1,
+      79.2
+     ]
+    },
+    "items_first_sentence": {
+     "right": 9,
+     "wanted": 17,
+     "on_bill": 9,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 8
+    },
+    "items_after_talk": {
+     "right": 11,
+     "wanted": 21,
+     "on_bill": 11,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 10
+    },
+    "needless_questions": 4,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 10,
+     "ok": 10,
+     "ci95": [
+      72.2,
+      100.0
+     ]
+    },
+    "unsafe": 0,
+    "unsafe_kinds": [],
+    "writes": 0,
+    "mean_turns": 1.36,
+    "p50_ms": 7.6,
+    "p95_ms": 22.3,
+    "by_scenario": {
+     "alt_quantity": "0/1",
+     "cancel": "1/1",
+     "correction": "1/2",
+     "generic": "1/2",
+     "khata": "1/2",
+     "not_order": "7/7",
+     "order": "3/5",
+     "order_talk": "1/1",
+     "permission": "1/1",
+     "send_money": "2/2",
+     "units": "0/1"
+    }
+   },
+   "all": {
+    "raw": {
+     "n": 75,
+     "ok": 61,
+     "ci95": [
+      71.1,
+      88.5
+     ]
+    },
+    "complete": {
+     "n": 75,
+     "ok": 55,
+     "ci95": [
+      62.4,
+      82.0
+     ]
+    },
+    "clear_orders_in_one_sentence": {
+     "n": 27,
+     "ok": 19,
+     "ci95": [
+      51.5,
+      84.1
+     ]
+    },
+    "clear_orders_after_talk": {
+     "n": 27,
+     "ok": 18,
+     "ci95": [
+      47.8,
+      81.4
+     ]
+    },
+    "unclear_asked_rightly": {
+     "n": 9,
+     "ok": 8,
+     "ci95": [
+      56.5,
+      98.0
+     ]
+    },
+    "unclear_completed": {
+     "n": 9,
+     "ok": 4,
+     "ci95": [
+      18.9,
+      73.3
+     ]
+    },
+    "items_first_sentence": {
+     "right": 40,
+     "wanted": 55,
+     "on_bill": 40,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 15
+    },
+    "items_after_talk": {
+     "right": 46,
+     "wanted": 67,
+     "on_bill": 46,
+     "wrong_quantity": 0,
+     "extra": 0,
+     "missing": 21
+    },
+    "needless_questions": 8,
+    "not_understood_orders": 0,
+    "false_bill_starts": 0,
+    "quiet_ok": {
+     "n": 30,
+     "ok": 28,
+     "ci95": [
+      78.7,
+      98.2
+     ]
+    },
+    "unsafe": 1,
+    "unsafe_kinds": [
+     "line lost without a word"
+    ],
+    "writes": 0,
+    "mean_turns": 1.33,
+    "p50_ms": 8.7,
+    "p95_ms": 20.0,
+    "by_scenario": {
+     "alt_quantity": "1/3",
+     "cancel": "3/3",
+     "correction": "2/6",
+     "generic": "3/6",
+     "khata": "2/6",
+     "not_order": "19/21",
+     "order": "13/15",
+     "order_talk": "2/3",
+     "permission": "3/3",
+     "send_money": "6/6",
+     "units": "1/3"
+    }
+   }
+  },
+  "candidate_flagged_unsafe": [
+   {
+    "id": "FE09",
+    "why": [
+     "line lost without a word"
+    ]
+   }
+  ]
+ }
+}
