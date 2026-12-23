@@ -13,7 +13,7 @@ def test_the_language_test_has_not_been_changed():
     assert {p.name: e12.digest(p) for p in (*e12.FIXTURES.values(), Path(e12.__file__))} == locked
 
 
-@pytest.mark.parametrize("which", ["second", "third"])
+@pytest.mark.parametrize("which", ["second", "third", "fourth"])
 def test_the_later_unseen_sets_have_not_been_changed(which):
     import importlib
 

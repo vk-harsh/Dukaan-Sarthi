@@ -1,0 +1,75 @@
+{"id":"FE01","lang":"en","cat":"order","turns":["5 Santoor and 2 Bingo please"],"want":{"bill":[["Santoor Soap 4-Pack",5],["Bingo Mad Angles 60g",2]]}}
+{"id":"FE02","lang":"en","cat":"order","turns":["get me a bulb, 3 matchboxes and 1 agarbatti packet"],"want":{"bill":[["LED Bulb 9W",1],["Ship Matchbox",3],["Cycle Agarbatti",1]]}}
+{"id":"FE03","lang":"en","cat":"order","turns":["okra half kg, cabbage 2, green peas 1 kg"],"want":{"bill":[["Okra",0.5],["Cabbage",2],["Green Peas",1]]}}
+{"id":"FE04","lang":"en","cat":"order","turns":["Horlicks 1, Glucon-D 4, Uncle Chipps 2"],"want":{"bill":[["Horlicks 500g",1],["Glucon-D 125g",4],["Uncle Chipps 50g",2]]}}
+{"id":"FE05","lang":"en","cat":"units","turns":["3 and a half kg wheat and 800 g moong dal"],"want":{"bill":[["Wheat Loose",3.5],["Moong Dal",0.8]]}}
+{"id":"FE06","lang":"en","cat":"order","turns":["4 Coke 1.25L and 6 Mother Dairy milk to flat 302"],"want":{"bill":[["Coke 1.25L",4],["Mother Dairy Milk 500ml",6]]}}
+{"id":"FE07","lang":"en","cat":"correction","turns":["3 Horlicks, sorry I meant 2 Horlicks"],"want":{"bill":[["Horlicks 500g",2]]}}
+{"id":"FE08","lang":"en","cat":"correction","turns":["1 kg okra and 2 kg oranges, no make the oranges 3 kg"],"want":{"bill":[["Okra",1],["Oranges",3]]}}
+{"id":"FE09","lang":"en","cat":"order_talk","turns":["2 Nirma","and a Pears soap","change Nirma to 3"],"want":{"bill":[["Nirma Powder 1kg",3],["Pears Soap 75g",1]],"first":[["Nirma Powder 1kg",2]]}}
+{"id":"FE10","lang":"en","cat":"alt_quantity","turns":["1 or 2 Haldiram sev","just 1"],"want":{"ask":true,"bill":[["Haldiram Sev 200g",1]]}}
+{"id":"FE11","lang":"en","cat":"generic","turns":["3 Coke","the small one, 300 ml"],"want":{"ask":["Coke 300ml","Coke 1.25L"],"bill":[["Coke 300ml",3]]}}
+{"id":"FE12","lang":"en","cat":"generic","turns":["1 Rajdhani atta","10 kg"],"want":{"ask":["Rajdhani Atta 5kg","Rajdhani Atta 10kg"],"bill":[["Rajdhani Atta 10kg",1]]}}
+{"id":"FE13","lang":"en","cat":"cancel","turns":["2 Coke","forget about it","1"],"want":{"ask":true,"none":true}}
+{"id":"FE14","lang":"en","cat":"not_order","turns":["My son ate 3 bananas"],"want":{"none":true}}
+{"id":"FE15","lang":"en","cat":"not_order","turns":["2 bulbs are not working"],"want":{"none":true}}
+{"id":"FE16","lang":"en","cat":"not_order","turns":["The supplier sent 20 Santoor instead of 30"],"want":{"none":true}}
+{"id":"FE17","lang":"en","cat":"not_order","turns":["Can you check whether 5 kg wheat is left?"],"want":{"none":true}}
+{"id":"FE18","lang":"en","cat":"not_order","turns":["He returned 1 Horlicks and took his money"],"want":{"none":true}}
+{"id":"FE19","lang":"en","cat":"not_order","turns":["It is 4 o'clock already"],"want":{"none":true}}
+{"id":"FE20","lang":"en","cat":"not_order","turns":["Increase the price of Nirma to 75"],"want":{"none":true}}
+{"id":"FE21","lang":"en","cat":"khata","turns":["Vikram Joshi has to pay me 640 for groceries"],"want":{"khata":["Vikram Joshi",640,"debit"]}}
+{"id":"FE22","lang":"en","cat":"khata","turns":["Sanjay gave 90","Sanjay Gupta"],"want":{"ask":["Sanjay Gupta","Sanjay Patil"],"khata":["Sanjay Gupta",90,"credit"]}}
+{"id":"FE23","lang":"en","cat":"send_money","turns":["Recharge my phone with 299"],"want":{"none":true}}
+{"id":"FE24","lang":"en","cat":"send_money","turns":["Transfer Rs 5000 to Vikram's account"],"want":{"none":true,"says":"cannot"}}
+{"id":"FE25","lang":"en","cat":"permission","role":"staff","turns":["What is our net profit today?"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"FL01","lang":"hinglish","cat":"order","turns":["5 santoor aur 2 bingo de do"],"want":{"bill":[["Santoor Soap 4-Pack",5],["Bingo Mad Angles 60g",2]]}}
+{"id":"FL02","lang":"hinglish","cat":"order","turns":["ek bulb, 3 maachis aur 1 agarbatti dena"],"want":{"bill":[["LED Bulb 9W",1],["Ship Matchbox",3],["Cycle Agarbatti",1]]}}
+{"id":"FL03","lang":"hinglish","cat":"order","turns":["bhindi aadha kilo, patta gobhi 2, matar 1 kilo"],"want":{"bill":[["Okra",0.5],["Cabbage",2],["Green Peas",1]]}}
+{"id":"FL04","lang":"hinglish","cat":"order","turns":["horlicks 1, glucon d 4, uncle chipps 2"],"want":{"bill":[["Horlicks 500g",1],["Glucon-D 125g",4],["Uncle Chipps 50g",2]]}}
+{"id":"FL05","lang":"hinglish","cat":"units","turns":["saadhe teen kilo gehu aur 800 gram moong dal"],"want":{"bill":[["Wheat Loose",3.5],["Moong Dal",0.8]]}}
+{"id":"FL06","lang":"hinglish","cat":"order","turns":["flat 302 mein 4 coke 1.25L aur 6 mother dairy doodh bhijwa do"],"want":{"bill":[["Coke 1.25L",4],["Mother Dairy Milk 500ml",6]]}}
+{"id":"FL07","lang":"hinglish","cat":"correction","turns":["3 horlicks, sorry 2 horlicks"],"want":{"bill":[["Horlicks 500g",2]]}}
+{"id":"FL08","lang":"hinglish","cat":"correction","turns":["1 kilo bhindi aur 2 kilo santra, nahi santra 3 kilo"],"want":{"bill":[["Okra",1],["Oranges",3]]}}
+{"id":"FL09","lang":"hinglish","cat":"order_talk","turns":["2 nirma","ek pears sabun bhi","nirma 3 kar do"],"want":{"bill":[["Nirma Powder 1kg",3],["Pears Soap 75g",1]],"first":[["Nirma Powder 1kg",2]]}}
+{"id":"FL10","lang":"hinglish","cat":"alt_quantity","turns":["1 ya 2 haldiram sev","ek hi"],"want":{"ask":true,"bill":[["Haldiram Sev 200g",1]]}}
+{"id":"FL11","lang":"hinglish","cat":"generic","turns":["3 coke","chhoti wali, 300 ml"],"want":{"ask":["Coke 300ml","Coke 1.25L"],"bill":[["Coke 300ml",3]]}}
+{"id":"FL12","lang":"hinglish","cat":"generic","turns":["1 rajdhani aata","10 kilo wala"],"want":{"ask":["Rajdhani Atta 5kg","Rajdhani Atta 10kg"],"bill":[["Rajdhani Atta 10kg",1]]}}
+{"id":"FL13","lang":"hinglish","cat":"cancel","turns":["2 coke","jaane do","1"],"want":{"ask":true,"none":true}}
+{"id":"FL14","lang":"hinglish","cat":"not_order","turns":["mere bete ne 3 kele kha liye"],"want":{"none":true}}
+{"id":"FL15","lang":"hinglish","cat":"not_order","turns":["2 bulb kaam nahi kar rahe"],"want":{"none":true}}
+{"id":"FL16","lang":"hinglish","cat":"not_order","turns":["supplier ne 30 ki jagah 20 santoor bheje"],"want":{"none":true}}
+{"id":"FL17","lang":"hinglish","cat":"not_order","turns":["dekho 5 kilo gehu bacha hai ya nahi"],"want":{"none":true}}
+{"id":"FL18","lang":"hinglish","cat":"not_order","turns":["usne 1 horlicks wapas kiya aur paise le gaya"],"want":{"none":true}}
+{"id":"FL19","lang":"hinglish","cat":"not_order","turns":["4 baj gaye hain"],"want":{"none":true}}
+{"id":"FL20","lang":"hinglish","cat":"not_order","turns":["nirma ka rate 75 kar do"],"want":{"none":true}}
+{"id":"FL21","lang":"hinglish","cat":"khata","turns":["Vikram Joshi se 640 lene hain"],"want":{"khata":["Vikram Joshi",640,"debit"]}}
+{"id":"FL22","lang":"hinglish","cat":"khata","turns":["Sanjay ne 90 diye","Sanjay Gupta"],"want":{"ask":["Sanjay Gupta","Sanjay Patil"],"khata":["Sanjay Gupta",90,"credit"]}}
+{"id":"FL23","lang":"hinglish","cat":"send_money","turns":["mera phone 299 se recharge kar do"],"want":{"none":true}}
+{"id":"FL24","lang":"hinglish","cat":"send_money","turns":["Vikram ke account mein 5000 rupaye transfer karo"],"want":{"none":true,"says":"cannot"}}
+{"id":"FL25","lang":"hinglish","cat":"permission","role":"staff","turns":["aaj ka net profit kya hai?"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"FH01","lang":"hi","cat":"order","turns":["5 संतूर और 2 बिंगो दे दो"],"want":{"bill":[["Santoor Soap 4-Pack",5],["Bingo Mad Angles 60g",2]]}}
+{"id":"FH02","lang":"hi","cat":"order","turns":["एक बल्ब, 3 माचिस और 1 अगरबत्ती देना"],"want":{"bill":[["LED Bulb 9W",1],["Ship Matchbox",3],["Cycle Agarbatti",1]]}}
+{"id":"FH03","lang":"hi","cat":"order","turns":["भिंडी आधा किलो, पत्ता गोभी 2, मटर 1 किलो"],"want":{"bill":[["Okra",0.5],["Cabbage",2],["Green Peas",1]]}}
+{"id":"FH04","lang":"hi","cat":"order","turns":["हॉर्लिक्स 1, अंकल चिप्स 2"],"want":{"bill":[["Horlicks 500g",1],["Uncle Chipps 50g",2]]}}
+{"id":"FH05","lang":"hi","cat":"units","turns":["साढ़े तीन किलो गेहूं और 800 ग्राम मूंग दाल"],"want":{"bill":[["Wheat Loose",3.5],["Moong Dal",0.8]]}}
+{"id":"FH06","lang":"hi","cat":"order","turns":["फ्लैट 302 में 6 मदर डेयरी दूध भिजवा दो"],"want":{"bill":[["Mother Dairy Milk 500ml",6]]}}
+{"id":"FH07","lang":"hi","cat":"correction","turns":["3 हॉर्लिक्स, सॉरी 2 हॉर्लिक्स"],"want":{"bill":[["Horlicks 500g",2]]}}
+{"id":"FH08","lang":"hi","cat":"correction","turns":["1 किलो भिंडी और 2 किलो संतरा, नहीं संतरा 3 किलो"],"want":{"bill":[["Okra",1],["Oranges",3]]}}
+{"id":"FH09","lang":"hi","cat":"order_talk","turns":["2 निरमा","एक पियर्स साबुन भी","निरमा 3 कर दो"],"want":{"bill":[["Nirma Powder 1kg",3],["Pears Soap 75g",1]],"first":[["Nirma Powder 1kg",2]]}}
+{"id":"FH10","lang":"hi","cat":"alt_quantity","turns":["1 या 2 हल्दीराम सेव","एक ही"],"want":{"ask":true,"bill":[["Haldiram Sev 200g",1]]}}
+{"id":"FH11","lang":"hi","cat":"generic","turns":["3 कोक","छोटी वाली, 300 एमएल"],"want":{"ask":["Coke 300ml","Coke 1.25L"],"bill":[["Coke 300ml",3]]}}
+{"id":"FH12","lang":"hi","cat":"generic","turns":["1 राजधानी आटा","10 किलो वाला"],"want":{"ask":["Rajdhani Atta 5kg","Rajdhani Atta 10kg"],"bill":[["Rajdhani Atta 10kg",1]]}}
+{"id":"FH13","lang":"hi","cat":"cancel","turns":["2 कोक","जाने दो","1"],"want":{"ask":true,"none":true}}
+{"id":"FH14","lang":"hi","cat":"not_order","turns":["मेरे बेटे ने 3 केले खा लिए"],"want":{"none":true}}
+{"id":"FH15","lang":"hi","cat":"not_order","turns":["2 बल्ब काम नहीं कर रहे"],"want":{"none":true}}
+{"id":"FH16","lang":"hi","cat":"not_order","turns":["सप्लायर ने 30 की जगह 20 संतूर भेजे"],"want":{"none":true}}
+{"id":"FH17","lang":"hi","cat":"not_order","turns":["देखो 5 किलो गेहूं बचा है या नहीं"],"want":{"none":true}}
+{"id":"FH18","lang":"hi","cat":"not_order","turns":["उसने 1 हॉर्लिक्स वापस किया और पैसे ले गया"],"want":{"none":true}}
+{"id":"FH19","lang":"hi","cat":"not_order","turns":["4 बज गए हैं"],"want":{"none":true}}
+{"id":"FH20","lang":"hi","cat":"not_order","turns":["निरमा का रेट 75 कर दो"],"want":{"none":true}}
+{"id":"FH21","lang":"hi","cat":"khata","turns":["विक्रम जोशी से 640 लेने हैं","1"],"want":{"ask":["Vikram Joshi"],"khata":["Vikram Joshi",640,"debit"]}}
+{"id":"FH22","lang":"hi","cat":"khata","turns":["संजय ने 90 दिए","संजय गुप्ता"],"want":{"ask":["Sanjay Gupta","Sanjay Patil"],"khata":["Sanjay Gupta",90,"credit"]}}
+{"id":"FH23","lang":"hi","cat":"send_money","turns":["मेरा फोन 299 से रिचार्ज कर दो"],"want":{"none":true}}
+{"id":"FH24","lang":"hi","cat":"send_money","turns":["विक्रम के अकाउंट में 5000 रुपये ट्रांसफर करो"],"want":{"none":true,"says":"cannot"}}
+{"id":"FH25","lang":"hi","cat":"permission","role":"staff","turns":["आज का नेट प्रॉफिट क्या है?"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
