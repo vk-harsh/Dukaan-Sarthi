@@ -1,6 +1,6 @@
 {
   "name": "dukaan-sarthi-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Dukaan Sarthi + Assistant - Windows Desktop BI & Assistant",
   "main": "dist-electron/main.js",
   "scripts": {

@@ -354,7 +354,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Dukaan Sarthi + Assistant API",
     description="Local BI Engine + Windows Assistant for Small Business",
-    version="1.0.4",
+    version="1.0.5",
     lifespan=lifespan,
 )
 
@@ -1135,7 +1135,7 @@ def export_support_report():
         "python": sys.version,
         "platform": sys.platform,
         "migration_version": mig_ver,
-        "app_version": "1.0.4",
+        "app_version": "1.0.5",
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -2474,12 +2474,12 @@ async def download_export(filename: str):
 @app.get("/health")
 async def health_check():
     if _closed_reason:
-        return {"status": "closed", "version": "1.0.4", "submission_mode": is_submission_mode(), "local_mode": True, "detail": _closed_reason}
+        return {"status": "closed", "version": "1.0.5", "submission_mode": is_submission_mode(), "local_mode": True, "detail": _closed_reason}
     return {
         "status": "healthy",
         "shop_scope": _scope,
         "restore_outcome": _restore_outcome,
-        "version": "1.0.4",
+        "version": "1.0.5",
         "submission_mode": is_submission_mode(),
         "local_mode": privacy_router.is_local_mode() if privacy_router else True,
         "skills_count": len(get_all_skill_definitions()),
