@@ -32,6 +32,7 @@ SENSITIVE_COST_PROFIT_KEYS: Set[str] = {
     "profit",
     "profit_amount",
     "net_profit",
+    "total_profit",
     "projected_profit_per_unit",
     "projected_margin_pct",
     "margin",

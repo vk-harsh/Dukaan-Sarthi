@@ -614,7 +614,6 @@ export interface MLForecastPrediction {
   predicted_sales: number;
   seasonal_avg_units: number;
   recent_3m_avg_units: number;
-  confidence_pct: number;
   used_prior_year_seasonality: boolean;
 }
 

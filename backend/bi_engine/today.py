@@ -104,7 +104,7 @@ def restock_job(status: Dict[str, Any], owner: bool, t: Pick) -> Optional[Scored
         "title": (
             t(f"{what} mangwa lo", f"{what} मंगवा लो", f"Reorder {what}")
             if owner
-            else t(f"Maalik ko batao: {what} kam hai", f"मालिक को बताओ: {what} कम है", f"Tell owner: {what} is low")
+            else t(f"Maalik ko batao: {what} kam hai", f"मालिक को बताओ: {what} कम है", f"Tell owner: {what} {'are' if n > 1 else 'is'} low")
         ),
         "reason": reason + t(".", "।", "."),
         "urgent": not status["low_confidence"] and lost_tomorrow >= URGENT_SHARE * day_sales,

@@ -188,10 +188,10 @@ def generate_bi_insights(
         try:
             since = (today - timedelta(days=30)).isoformat()
             rows = ingestion.execute_query(
-                f"SELECT product_name, SUM(taxable_amount) AS rev, SUM(profit_amount) AS prof "
+                f"SELECT product_name, SUM(total_amount) AS rev, SUM(profit_amount) AS prof "
                 f"FROM {SALES_VIEW} WHERE date >= DATE '{since}' AND profit_amount IS NOT NULL "
-                f"GROUP BY product_name HAVING SUM(taxable_amount) >= 500 "
-                f"ORDER BY SUM(profit_amount) / NULLIF(SUM(taxable_amount), 0) ASC LIMIT 3"
+                f"GROUP BY product_name HAVING SUM(total_amount) >= 500 "
+                f"ORDER BY SUM(profit_amount) / NULLIF(SUM(total_amount), 0) ASC LIMIT 3"
             )
             low_m = [r for r in rows if r["rev"] and (r["prof"] / r["rev"]) < 0.08]
             if low_m:
@@ -207,9 +207,9 @@ def generate_bi_insights(
                         f"{p['product_name']} par darj margin kam hai ({pct_m}%)",
                     ),
                     "evidence": _t(
-                        f"Taxable sales ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
-                        f"कर-योग्य बिक्री ₹{round(p['rev']):,}, सकल लाभ ₹{round(p['prof']):,}",
-                        f"Taxable bikri ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
+                        f"Sales ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
+                        f"बिक्री ₹{round(p['rev']):,}, सकल लाभ ₹{round(p['prof']):,}",
+                        f"Bikri ₹{round(p['rev']):,}, gross profit ₹{round(p['prof']):,}",
                     ),
                     "date_range": f"{since} → {today.isoformat()}",
                     "limitation": _t("Owner-only metric; covers lines with recorded purchase cost only.", "केवल मालिक के लिए; केवल दर्ज ख़रीद लागत वाली बिक्री शामिल।", "Sirf maalik ke liye; sirf darj kharid daam wali bikri shamil."),

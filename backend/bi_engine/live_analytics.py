@@ -38,7 +38,8 @@ _SALES_SQL = f"""
 CREATE OR REPLACE VIEW {SALES_VIEW} AS
 SELECT l.date, l.invoice_no, l.product_name, COALESCE(NULLIF(p.category, ''), 'Other') AS category, l.customer_name,
        l.payment_mode, l.quantity, l.unit_price, l.gst_rate, l.total_amount, p.stock, p.reorder_level, p.mrp,
-       l.cost_amount / NULLIF(l.quantity, 0) AS cost_price, l.taxable_amount - l.cost_amount AS profit_amount
+       l.cost_amount / NULLIF(l.quantity, 0) AS cost_price, l.taxable_amount - l.cost_amount AS profit_amount,
+       l.taxable_amount, ROUND(l.total_amount - l.taxable_amount, 2) AS gst_amount
 FROM live.lines l LEFT JOIN live.products p ON p.id = l.product_id
 """
 

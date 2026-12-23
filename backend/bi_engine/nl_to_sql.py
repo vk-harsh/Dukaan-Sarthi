@@ -217,9 +217,16 @@ class NLToSQLSkill:
         qty_col = self._find_col(columns, ["quantity", "qty", "units_sold", "units"])
         stock_col = self._find_col(columns, ["current_stock", "stock", "qty_in_hand", "inventory"])
         reorder_col = self._find_col(columns, ["reorder_level", "reorder", "min_stock"])
-        gst_col = self._find_col(columns, ["gst_amount", "tax_amount", "gst", "tax"])
         gst_rate_col = self._find_col(columns, ["gst_rate", "tax_rate"])
-        margin_col = self._find_col(columns, ["margin_pct", "margin", "profit_pct", "profit"])
+        # Only a column of rupees may be added up: summing the 28% rate of 73 lines once gave "₹2,044 GST".
+        gst_col = self._find_col([c for c in columns if not re.search(r"rate|pct|percent|taxable", c.lower())], ["gst_amount", "tax_amount", "gst", "tax"])
+        if not gst_col and gst_rate_col and amount_col:
+            rate = f"TRY_CAST(RTRIM(CAST({gst_rate_col} AS VARCHAR), '% ') AS DOUBLE)"
+            gst_col = f"ROUND({amount_col} * {rate} / (100.0 + {rate}), 2)"
+        # Profit in rupees and margin in percent are different things: averaging rupees and calling it percent gave "107% margin".
+        percent = [c for c in columns if re.search(r"pct|percent|margin(?!_?(?:amount|rs|rupees))", c.lower())]
+        margin_col = self._find_col(percent, ["margin", "profit"])
+        profit_col = self._find_col([c for c in columns if c not in percent], ["profit_amount", "profit", "margin"])
         date_col = self._find_col(columns, ["date", "created_at", "bill_date", "order_date"])
         due_days_col = self._find_col(columns, ["due_days", "overdue_days"])
         due_amt_col = self._find_col(columns, ["due_amount", "pending_amount", "balance_due"])
@@ -322,9 +329,15 @@ class NLToSQLSkill:
 
         # 3. Margin / profit (check before least-selling so "sabse kam munafa" hits margin)
         if any(kw in question_lower for kw in ["margin", "profit", "profitable", "munafa", "मुनाफा", "लाभ"]):
+            asc = bool(re.search(r"low|least|worst|\bkam\b|कम(?![\u093e-\u094c])", question_lower))  # "munafa kamaya" is not "kam"
+            order_dir = "ASC" if asc else "DESC"
+            by_margin = "margin" in question_lower
+            group_col = category_col if category_col and re.search(r"categor|श्रेणी", question_lower) else product_col
+            if profit_col and group_col and not (margin_col and by_margin):
+                share = f", ROUND(100.0 * SUM({profit_col}) / NULLIF(SUM({amount_col}) FILTER (WHERE {profit_col} IS NOT NULL), 0), 1) AS margin_pct, SUM({amount_col}) AS total_sales" if amount_col else ""
+                order = "margin_pct" if by_margin and share else "total_profit"
+                return f"SELECT {group_col}, ROUND(SUM({profit_col}), 2) AS total_profit{share} FROM {table}{where_sql} GROUP BY {group_col} ORDER BY {order} {order_dir} LIMIT {limit}"
             if margin_col and product_col:
-                asc = any(k in question_lower for k in ["low", "least", "worst", "kam", "sabse kam", "कम"])
-                order_dir = "ASC" if asc else "DESC"
                 extra = f", SUM({amount_col}) AS total_sales" if amount_col else ""
                 return f"SELECT {product_col}, AVG({margin_col}) AS avg_margin{extra} FROM {table}{where_sql} GROUP BY {product_col} ORDER BY avg_margin {order_dir} LIMIT {limit}"
 
@@ -406,8 +419,8 @@ class NLToSQLSkill:
 
         # 6. Payment mode breakdown (UPI / Cash / Card)
         if any(kw in question_lower for kw in ["payment", "upi", "cash", "card", "भुगतान"]) and payment_col and amount_col:
-            extra = f", COUNT(*) AS transactions"
-            return f"SELECT {payment_col}, SUM({amount_col}) AS total_sales{extra} FROM {table} GROUP BY {payment_col} ORDER BY total_sales DESC LIMIT {limit}"
+            extra = f", COUNT(DISTINCT {invoice_col}) AS bills" if invoice_col else ", COUNT(*) AS transactions"
+            return f"SELECT {payment_col}, SUM({amount_col}) AS total_sales{extra} FROM {table}{where_sql} GROUP BY {payment_col} ORDER BY total_sales DESC LIMIT {limit}"
 
         # 6b. GST / Tax summary & slabs (before category breakdown so "GST summary by category" hits GST)
         if any(kw in question_lower for kw in ["gst", "tax", "cgst", "sgst", "टैक्स", "जीएसटी"]):
@@ -415,7 +428,7 @@ class NLToSQLSkill:
                 return f"SELECT {category_col}, SUM({gst_col}) AS total_gst, SUM({amount_col or gst_col}) AS total_sales FROM {table}{where_sql} GROUP BY {category_col} ORDER BY total_gst DESC LIMIT {limit}"
             if "slab" in question_lower or "rate" in question_lower:
                 if gst_rate_col and amount_col:
-                    return f"SELECT {gst_rate_col}, SUM({amount_col}) AS taxable_sales, SUM({gst_col or amount_col}) AS total_gst FROM {table}{where_sql} GROUP BY {gst_rate_col} ORDER BY {gst_rate_col} ASC LIMIT {limit}"
+                    return f"SELECT {gst_rate_col}, SUM({gst_col or amount_col}) AS total_gst, SUM({amount_col}) AS total_sales FROM {table}{where_sql} GROUP BY {gst_rate_col} ORDER BY {gst_rate_col} ASC LIMIT {limit}"
             if gst_col and product_col:
                 return f"SELECT {product_col}, SUM({gst_col}) AS total_gst, SUM({amount_col or gst_col}) AS total_sales FROM {table}{where_sql} GROUP BY {product_col} ORDER BY total_gst DESC LIMIT {limit}"
             if gst_col and amount_col:
@@ -431,6 +444,13 @@ class NLToSQLSkill:
         # 8. Group by store / location
         if re.search(r"\b(store|location|branch|city)\b|दुकान", question_lower) and store_col and amount_col:
             return f"SELECT {store_col}, SUM({amount_col}) AS total_sales FROM {table}{where_sql} GROUP BY {store_col} ORDER BY total_sales DESC LIMIT {limit}"
+
+        # 8b. Best customers. Walk-in is everyone without a name, not a customer.
+        if customer_col and amount_col and re.search(r"\b(?:top|best|biggest|regular)\b.*\b(?:customers?|grahak)|(?:customers?|grahak|ग्राहक)\b.*\b(?:sabse zyada|most)", question_lower):
+            extra = f", COUNT(DISTINCT {invoice_col}) AS bills" if invoice_col else ""
+            named = f"LOWER(TRIM(COALESCE(CAST({customer_col} AS VARCHAR), ''))) NOT IN ('', 'walk-in', 'walk in', 'cash')"
+            named = f"{where_sql} AND {named}" if where_sql else f" WHERE {named}"
+            return f"SELECT {customer_col}, SUM({amount_col}) AS total_sales{extra} FROM {table}{named} GROUP BY {customer_col} ORDER BY total_sales DESC LIMIT {limit}"
 
         # 9. Top selling / best selling / most popular
         if any(kw in question_lower for kw in [
@@ -469,7 +489,9 @@ class NLToSQLSkill:
         if qty_col and any(kw in question_lower for kw in ["units sold", "units were sold", "how many units", "kitne unit", "kitni quantity", "total quantity"]):
             return f"SELECT SUM({qty_col}) AS units_sold FROM {table}{where_sql} LIMIT {limit}"
 
-        if any(kw in question_lower for kw in ["count", "how many", "number of", "kitne", "कितने"]):
+        if re.search(r"\bcount\b|how many|number of|\bkitne\b|कितने", question_lower):  # "discount" is not a count
+            if invoice_col and re.search(r"\b(?:bills?|invoices?|orders?)\b|बिल", question_lower):
+                return f"SELECT COUNT(DISTINCT {invoice_col}) AS bills FROM {table}{where_sql} LIMIT {limit}"
             return f"SELECT COUNT(*) AS total_count FROM {table}{where_sql} LIMIT {limit}"
 
         # 11d. Specific scalar Total sales / revenue (when user asks "kitni thi", "batao", "total revenue" without "by product")
@@ -477,6 +499,8 @@ class NLToSQLSkill:
             any(kw in question_lower for kw in ["total sales", "sum of sales", "revenue", "total revenue", "kul bikri", "bikri", "कुल बिक्री", "बिक्री"])
             or ("sale" in question_lower and any(k in question_lower for k in ("kitni", "kitna", "total", "today", "aaj", "kal", "yesterday", "last month", "pichle mahine")))
         ) and not any(k in question_lower for k in ("by product", "products", "items")):
+            if invoice_col:  # one bill has many lines, so lines are not orders
+                return f"SELECT SUM({amount_col}) AS total_sales, SUM({amount_col}) / NULLIF(COUNT(DISTINCT {invoice_col}), 0) AS avg_bill_value, COUNT(DISTINCT {invoice_col}) AS bills FROM {table}{where_sql} LIMIT {limit}"
             return f"SELECT SUM({amount_col}) AS total_sales, AVG({amount_col}) AS avg_sale, COUNT(*) AS orders FROM {table}{where_sql} LIMIT {limit}"
 
         # 11e. Specific Month / Year filter (e.g. "actual sales for January 2027" or "sales in 2025")
@@ -502,7 +526,7 @@ class NLToSQLSkill:
                 pass
 
         # 14. Explicit missing-column guard for out-of-domain concepts
-        missing_concepts = ("salary", "payroll", "attendance", "employee", "expiry", "expire", "warehouse", "supplier phone")
+        missing_concepts = ("salary", "payroll", "attendance", "employee", "expiry", "expire", "warehouse", "supplier phone", "discount")
         for concept in missing_concepts:
             if concept in question_lower and not any(concept.split()[0] in c.lower() for c in columns):
                 raise SQLValidationError(
@@ -699,6 +723,8 @@ class NLToSQLSkill:
             return "Low stock & reorder alerts"
         if "gst" in s_l and "sum(" in s_l:
             return f"GST & tax summary{date_suffix}"
+        if "total_profit" in s_l:
+            return f"Profit by product{date_suffix}"
         if "avg_margin" in s_l:
             return f"Product margin analysis{date_suffix}"
         if "group by month" in s_l:
@@ -708,6 +734,8 @@ class NLToSQLSkill:
             return f"{direction} products & sales{date_suffix}"
         if "sum(" in s_l and "total_sales" in s_l:
             return f"Total sales & revenue summary{date_suffix}"
+        if "count(distinct" in s_l and " as bills" in s_l and "total_sales" not in s_l:
+            return f"Number of bills{date_suffix}"
         if "count(*)" in s_l:
             return f"Total record count{date_suffix}"
         if date_suffix:

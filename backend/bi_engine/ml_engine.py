@@ -552,12 +552,8 @@ class LocalMLEngine:
 
             if bt_prod:
                 wape_pct = float(bt_prod.get("wapes", {}).get(best_meth, bt_prod.get("best_wape_pct", 25.0)))
-                confidence = max(0.45, min(0.95, 1.0 - wape_pct / 150.0))
             else:
                 wape_pct = None
-                confidence = 0.75 if has_seasonality else 0.60
-            if low_conf:
-                confidence = min(confidence, 0.55)
 
             lt_days = lead_times.get(str(prod), default_lt)
             daily_demand = pred_qty / 30.0
@@ -573,7 +569,6 @@ class LocalMLEngine:
             pred_u = round(pred_qty, 1)
             seas_u = round(seasonal_qty, 1)
             rec_u = round(recent_qty, 1)
-            conf_pct = round(confidence * 100, 1)
             conf_tag = f"low confidence (<12M history), {range_label}" if low_conf else range_label
             kyun = (
                 f"Method '{best_meth}'"
@@ -596,7 +591,6 @@ class LocalMLEngine:
                 "recent_3m_avg_units": rec_u,
                 "best_method": best_meth,
                 "wape_pct": wape_pct,
-                "confidence_pct": conf_pct,
                 "low_confidence": low_conf,
                 "confidence_tag": conf_tag,
                 "lead_time_days": lt_days,
@@ -614,7 +608,7 @@ class LocalMLEngine:
         summary = (
             f"Predicted #1 for {month_label}: {winner['product_name']} "
             f"(~{winner['predicted_units']:.0f} units, ~₹{winner['predicted_sales']:,.2f}, "
-            f"{winner['confidence_pct']}% confidence{' [Low confidence <12M history]' if low_conf_flag else ''} across {month_count} months of data)"
+            f"likely {winner['pred_low']:.0f} to {winner['pred_high']:.0f} units; {'early estimate, only ' if low_conf_flag else ''}{month_count} months of data)"
             if winner else "No predictions generated."
         )
         return {
@@ -1179,7 +1173,7 @@ class LocalMLEngine:
             return {"slabs": [], "totals": {}, "summary": "No sales amount column found for GST summary."}
 
         rate_col = _find_col(list(df.columns), ["gst_rate", "tax_rate"])
-        gst_col = _find_col(list(df.columns), ["gst_amount", "tax_amount", "gst", "tax"])
+        gst_col = _find_col([c for c in df.columns if not re.search(r"rate|pct|percent|taxable", c.lower())], ["gst_amount", "tax_amount", "gst", "tax"])  # rupees, never the rate
         if not rate_col and not gst_col:
             return {"slabs": [], "totals": {}, "summary": "No GST rate or GST amount columns found in this dataset."}
 
@@ -1209,7 +1203,7 @@ class LocalMLEngine:
                 tot_gross_p += gross_p
                 slabs.append({
                     "gst_rate_pct": rate_num,
-                    "invoices": int(len(grp)),
+                    "invoices": int(grp[m["invoice"]].nunique() if m["invoice"] else len(grp)),
                     "taxable_value": paise_to_rupees(taxable_p),
                     "cgst": paise_to_rupees(cgst_p),
                     "sgst": paise_to_rupees(sgst_p),
@@ -1224,7 +1218,7 @@ class LocalMLEngine:
             tot_taxable_p, tot_cgst_p, tot_sgst_p, tot_gst_p, tot_gross_p = taxable_p, cgst_p, sgst_p, gst_p, gross_p
             slabs.append({
                 "gst_rate_pct": 0.0,
-                "invoices": int(len(df)),
+                "invoices": int(df[m["invoice"]].nunique() if m["invoice"] else len(df)),
                 "taxable_value": paise_to_rupees(taxable_p),
                 "cgst": paise_to_rupees(cgst_p),
                 "sgst": paise_to_rupees(sgst_p),

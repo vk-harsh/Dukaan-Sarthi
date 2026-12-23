@@ -137,6 +137,11 @@ class InsightAndExportSkill:
                 if "due" in c.lower():
                     return c
 
+        if re.search(r"\bgst\b|\btax\b|जीएसटी|टैक्स", q_l):
+            preferred_order = ("total_gst", "gst_amount") + preferred_order
+        elif any(k in q_l for k in ("margin", "profit", "munafa", "मुनाफ", "लाभ")):
+            preferred_order = (("margin_pct", "avg_margin", "total_profit") if "margin" in q_l else ("total_profit", "profit_amount")) + preferred_order
+
         # Prefer non-zero columns matching preferred_order
         for pref in preferred_order:
             for c in num_cols:
@@ -328,6 +333,15 @@ class InsightAndExportSkill:
             }]
         }
 
+    @staticmethod
+    def _overall_margin(df: pd.DataFrame) -> Optional[float]:
+        """Profit as a share of the sales it came from. An average of each product's margin would count a ₹20 item like a ₹40,000 one."""
+        if not {"total_profit", "total_sales"} <= set(df.columns):
+            return None
+        known = df[df["total_profit"].notna()]
+        sold = float(known["total_sales"].sum())
+        return 100.0 * float(known["total_profit"].sum()) / sold if sold > 0 else None
+
     def _generate_kpi_cards(self, rows: List[Dict[str, Any]], currency: str = "INR") -> List[Dict[str, Any]]:
         if not rows:
             return []
@@ -345,11 +359,14 @@ class InsightAndExportSkill:
             avg = float(values.mean())
             count = len(values)
             col_lower = col.lower()
+            if "gst_rate" in col_lower or "tax_rate" in col_lower or col_lower == "invoices":
+                continue  # slabs have no useful average, and a bill with two slabs would be counted twice
 
             if self._is_percentage_column(col):
                 card_type, icon = "profit", "📈"
-                display_value = f"{avg:.1f}%"
-                subtitle = f"Average across {count} records"
+                overall = self._overall_margin(df) if "margin" in col_lower else None
+                display_value = f"{avg if overall is None else overall:.1f}%"
+                subtitle = f"Average across {count} records" if overall is None else f"Profit ÷ sales of {count} items"
             elif self._is_monetary_column(col):
                 if "gst" in col_lower or "tax" in col_lower:
                     card_type, icon = "tax", "🧾"
@@ -424,6 +441,7 @@ class InsightAndExportSkill:
                             break
                     return f" ({', '.join(details[:3])})" if details else ""
 
+                is_lowest_q = is_lowest_q or "low stock" in q_lower or "low-stock" in q_lower
                 if is_lowest_q:
                     min_idx = valid_series.idxmin()
                     min_item = df.loc[min_idx, cat_col]
@@ -437,28 +455,36 @@ class InsightAndExportSkill:
                 top_item = df.loc[top_idx, cat_col]
                 top_value = float(df.loc[top_idx, num_col])
                 total_sum = float(valid_series.sum())
-                share = f" ({(top_value / total_sum * 100):.1f}% of total)" if total_sum > 0 and len(df) > 1 else ""
+                share = f" ({(top_value / total_sum * 100):.1f}% of total)" if total_sum > 0 and len(df) > 1 and not self._is_percentage_column(num_col) else ""
                 formatted_top = self._format_metric_value(top_value, num_col, currency)
-                if len(df) == 1:
+                if is_lowest_q:
+                    pass
+                elif len(df) == 1:
                     insights.append(f"Summary: **{top_item}** — {num_col.replace('_', ' ')}: {formatted_top}{_build_detail_suffix(top_idx)}")
                 else:
                     prefix = "Direct Answer (Highest)" if any(k in q_lower for k in ["most", "top", "best", "highest", "expensive", "सबसे ज्यादा", "सबसे महंगा"]) else "Top performer"
                     insights.append(f"{prefix}: **{top_item}** with {formatted_top}{share}{_build_detail_suffix(top_idx)}")
 
-            stock_cols = [c for c in num_cols if "stock" in c.lower() or "qty" in c.lower() or "quantity" in c.lower()]
-            if stock_cols and "stock" in stock_cols[0].lower():
-                low_stock = df[df[stock_cols[0]] <= 10]
+            # The shelf count against the shop's own reorder level. "safety_stock" is not a shelf count, and 10 is not low for every item.
+            stock_col = next((c for c in num_cols if c.lower() in ("stock", "current_stock")), None)
+            if stock_col:
+                low_stock = df[df[stock_col] <= (df["reorder_level"] if "reorder_level" in df.columns else 0)]
                 if not low_stock.empty:
                     items = low_stock[cat_col].tolist()[:3]
-                    insights.append(f"Low stock alert: {len(low_stock)} items need reorder — {', '.join(map(str, items))}")
+                    insights.append(f"Low stock alert: {len(low_stock)} {'item needs' if len(low_stock) == 1 else 'items need'} reorder — {', '.join(map(str, items))}")
 
         margin_cols = [c for c in num_cols if ("margin" in c.lower() or "profit" in c.lower()) and "gst" not in c.lower() and "tax" not in c.lower()]
-        if margin_cols and not df[margin_cols[0]].dropna().empty:
+        margin_cols = [c for c in margin_cols if self._is_percentage_column(c)]  # rupees are never shown as a percentage
+        overall = self._overall_margin(df)
+        if overall is not None:
+            insights.append(f"Overall **margin: {overall:.1f}%** (profit ÷ sales of these {len(df)} items)")
+        elif margin_cols and not df[margin_cols[0]].dropna().empty:
             avg_margin = float(df[margin_cols[0]].dropna().mean())
             health = "healthy" if avg_margin > 20 else "moderate" if avg_margin > 10 else "low"
             insights.append(f"Average **margin: {avg_margin:.1f}%** ({health})")
 
-        gst_cols = [c for c in num_cols if ("gst" in c.lower() or "tax" in c.lower()) and not self._is_percentage_column(c)]
+        gst_cols = [c for c in num_cols if ("gst" in c.lower() or "tax" in c.lower()) and "taxable" not in c.lower() and not self._is_percentage_column(c)]
+        gst_cols.sort(key=lambda c: c.lower() != "total_gst")
         if gst_cols and not df[gst_cols[0]].dropna().empty:
             total_tax = float(df[gst_cols[0]].dropna().sum())
             insights.append(f"Total GST/Tax: {self._format_currency(total_tax, currency)}")
@@ -466,23 +492,31 @@ class InsightAndExportSkill:
         date_cols = [c for c in df.columns if "date" in c.lower() or "month" in c.lower()]
         # Only a plain time series has a trend. Products that happen to carry a date each do not.
         other_text = [c for c in cat_cols if c not in date_cols]
-        if date_cols and num_cols and not other_text and len(df) >= 4 and df[date_cols[0]].is_unique:
+        if date_cols and num_cols and not other_text and df[date_cols[0]].is_unique:
             df_sorted = df.sort_values(date_cols[0])
-            recent = float(df_sorted.tail(3)[num_cols[0]].mean())
-            older = float(df_sorted.head(3)[num_cols[0]].mean())
+            unit = "months" if "month" in date_cols[0].lower() else "days"
+            if unit == "months":
+                df_sorted = df_sorted.iloc[1:-1]  # the first and the running month are usually part months
+            span = 7 if len(df_sorted) >= 14 else 3 if len(df_sorted) >= 6 else 0  # two stretches that do not share a day
+            recent = float(df_sorted.tail(span)[num_cols[0]].mean()) if span else 0.0
+            older = float(df_sorted.head(span)[num_cols[0]].mean()) if span else 0.0
             if older > 0:
                 change = ((recent - older) / older) * 100
                 direction = "Growing" if change >= 0 else "Declining"
                 insights.append(
-                    f"{direction} **{abs(change):.1f}%** vs earlier period "
+                    f"{direction} **{abs(change):.1f}%**: last {span} {unit} against the first {span} "
                     f"(recent avg: {self._format_metric_value(recent, num_cols[0], currency)})"
                 )
 
         if not insights:
-            insights.append(f"Analyzed **{len(df)} records** from your dataset.")
+            if len(df) > 1:
+                insights.append(f"Analyzed **{len(df)} records** from your dataset.")
             if num_cols and not df[num_cols[0]].dropna().empty:
                 total_val = float(df[num_cols[0]].dropna().sum())
-                insights.append(f"Total {num_cols[0].replace('_', ' ')}: {self._format_metric_value(total_val, num_cols[0], currency)}")
+                label = num_cols[0].replace("_", " ")
+                if len(df) > 1 and not label.startswith("total "):
+                    label = f"total {label}"
+                insights.append(f"{label[0].upper()}{label[1:]}: {self._format_metric_value(total_val, num_cols[0], currency)}")
 
         return insights[:3]
 
