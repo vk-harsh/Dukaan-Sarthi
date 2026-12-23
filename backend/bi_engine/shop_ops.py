@@ -196,6 +196,8 @@ class ShopOperationsService:
         for k in ("shop_name", "address", "phone", "gstin", "bill_footer", "logo_data_url"):
             if k in payload and payload[k] is not None:
                 cur[k] = str(payload[k]).strip()[:200]
+        if not cur["shop_name"]:
+            raise ValueError("Shop name is required.")
         now = time.time()
         with self.op_store.transaction() as conn:
             conn.execute(

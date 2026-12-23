@@ -24,6 +24,7 @@
     --ds-good: #059669;
     --ds-warn: #d97706;
     --ds-danger: #dc2626;
+    --sarthi-dock: clamp(300px, 30vw, 380px); /* the open assistant, and the room the shop leaves for it */
   }
 
   .dark {
@@ -62,6 +63,19 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* With Sarthi's column open the shop is narrower than the window, so the window's own breakpoints promise too many columns. */
+@media (max-width: 1400px) {
+  .beside-sarthi .lg\:grid-cols-2,
+  .beside-sarthi .lg\:grid-cols-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beside-sarthi .lg\:grid-cols-4,
+  .beside-sarthi .xl\:grid-cols-4,
+  .beside-sarthi .sm\:grid-cols-3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   }
 }
 

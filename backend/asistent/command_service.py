@@ -166,9 +166,7 @@ def _match_safe_nav_clause(clause: str) -> Optional[Tuple[str, str, List[str], s
         return None
     for kws, screen, tid, roles, len_, lhl, lhi in _SAFE_NAV_TARGETS:
         if any(re.search(rf"\b{re.escape(k)}\b", cl) if k.isascii() else (k in clause) for k in kws):
-            tab = "daybook" if screen == "daybook" else None
-            if screen == "daybook":
-                tab = "khata"
+            tab = {"daybook": "khata", "Open Purchases": "purchase", "Open Suppliers": "suppliers"}.get(screen if screen == "daybook" else len_)
             return screen, tid, roles, len_, lhl, lhi, tab
     return None
 

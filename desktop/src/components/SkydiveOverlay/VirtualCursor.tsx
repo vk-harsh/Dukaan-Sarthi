@@ -317,7 +317,9 @@ export const VirtualCursor: React.FC<VirtualCursorProps> = ({
                 onClick={event => { if (event.isTrusted) onConfirmApproval(); }}
                 className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
-                {t('Haan, Save karein', 'हाँ, सेव करें', 'Approve & Save')}
+                {cursor.step?.risk === 'write_confirm'
+                  ? t('Haan, Save karein', 'हाँ, सेव करें', 'Approve & Save')
+                  : t('Haan, karein', 'हाँ, करें', 'Yes, do it')}
               </button>
               <button
                 type="button" style={{ minHeight: 44 }}

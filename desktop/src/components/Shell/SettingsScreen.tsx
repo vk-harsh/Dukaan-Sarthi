@@ -9,6 +9,7 @@ import { RestoreBackup } from './RestoreBackup';
 
 interface SettingsScreenProps {
   obsidian: ReturnType<typeof useObsidianSync>;
+  onShopName: (name: string) => void;
   uiLang: UILanguage;
   onLang: (lang: UILanguage) => void;
   onChangePin: () => void;
@@ -21,6 +22,7 @@ interface SettingsScreenProps {
 
 export function SettingsScreen({
   obsidian,
+  onShopName,
   uiLang,
   onLang,
   onChangePin,
@@ -47,7 +49,7 @@ export function SettingsScreen({
           {pick(uiLang, 'Dukaan aur bill', 'दुकान और बिल', 'Shop & business type')}
         </h2>
         <div className="grid gap-4 lg:grid-cols-2">
-          <ShopName uiLang={uiLang} />
+          <ShopName uiLang={uiLang} onSaved={onShopName} />
           <Backup uiLang={uiLang} />
         </div>
         <PackPicker uiLang={uiLang} />
@@ -134,7 +136,7 @@ interface ShopProfile {
   gstin: string;
 }
 
-function ShopName({ uiLang }: { uiLang: UILanguage }) {
+function ShopName({ uiLang, onSaved }: { uiLang: UILanguage; onSaved: (name: string) => void }) {
   const { request } = useApi();
   const [profile, setProfile] = useState<ShopProfile | null>(null);
   const [status, setStatus] = useState<{ kind: 'good' | 'error'; text: string } | null>(null);
@@ -151,7 +153,10 @@ function ShopName({ uiLang }: { uiLang: UILanguage }) {
     if (!profile) return;
     const { shop_name, address, phone, gstin } = profile;
     try {
-      await request('post', '/api/shop/profile', { shop_name, address, phone, gstin });
+      // The menu shows the name that was really kept, so a refused save changes nothing there.
+      const saved = await request<ShopProfile>('post', '/api/shop/profile', { shop_name, address, phone, gstin });
+      setProfile(saved);
+      onSaved(saved.shop_name);
       setStatus({ kind: 'good', text: t('Save ho gaya. Agle bill par yahi chhapega.', 'सेव हो गया। अगले बिल पर यही छपेगा।', 'Saved. This will print on the next bill.') });
     } catch (err) {
       setStatus({ kind: 'error', text: sanitizeUiError(err, uiLang) });

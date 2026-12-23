@@ -353,8 +353,8 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
       >
         <fieldset disabled={busy}>
           {tab === 'khata' ? (
-            <div className="khata-grid grid gap-4 md:grid-cols-[minmax(240px,1fr)_2fr]">
-              <Card title={t('Baaki hisaab', 'बाकी हिसाब', 'Open balances')}>
+            <div className="khata-grid flex flex-wrap items-start gap-4">
+              <Card className="min-w-0 grow basis-[19rem]" title={t('Baaki hisaab', 'बाकी हिसाब', 'Open balances')}>
                 <div className="space-y-2">
                   <Input
                     label={t('Grahak khojein', 'ग्राहक खोजें', 'Search customer')}
@@ -386,8 +386,9 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                     </Empty>
                   ) : (
                     ordered.map((r) => (
-                      <Button key={r.customer} className="mt-2 w-full justify-between" onClick={() => choose(r.customer)}>
-                        <span className="min-w-0 break-words text-left">
+                      <Button key={r.customer} data-testid="khata-due" className="mt-2 w-full flex-wrap justify-between py-2" onClick={() => choose(r.customer)}>
+                        {/* The whole name, on as many lines as it needs; the amount moves under it when there is no room beside it. */}
+                        <span className="min-w-0 grow basis-40 break-words text-left">
                           <span className="block font-semibold">{r.customer}</span>
                           <span className="block text-xs font-normal text-slate-600 dark:text-slate-400">
                             {t(`${r.oldest_due_days} din`, `${r.oldest_due_days} दिन`, plural(r.oldest_due_days, 'day'))}
@@ -399,17 +400,17 @@ export function KhataScreen({ uiLang, owner, billing }: { uiLang: UILanguage; ow
                   )}
                 </div>
               </Card>
-              <div className="khata-editor space-y-3">
+              <div className="khata-editor min-w-0 grow-[2] basis-[18.5rem] space-y-3">
                 <Card
                   data-sarthi-id="form.khata_add"
-                  title={customer || t('Nayi entry', 'नई एंट्री', 'New entry')}
+                  title={<span className="break-words">{customer || t('Nayi entry', 'नई एंट्री', 'New entry')}</span>}
                   action={
                     <Badge tone={credit ? 'good' : 'warning'}>
                       {credit ? payment : debit}
                     </Badge>
                   }
                 >
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] items-end gap-3">
                     <Input
                       label={t('Grahak', 'ग्राहक', 'Customer')}
                       data-testid="khata-customer-input"

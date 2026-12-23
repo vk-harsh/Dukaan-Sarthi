@@ -160,3 +160,11 @@ def test_a_sale_that_came_back_in_full_is_not_a_sale(shop):
     line = shop.store.conn.execute("SELECT line_no FROM bill_items WHERE invoice_no = ?", (bill,)).fetchone()[0]
     ReturnService(shop.ops).commit(bill, [{"line_no": line, "quantity": 1}], reason="wapas", confirmed=True)
     assert idle(shop) and shop.ops.inventory.stock_status()["counts"]["slow"] == 1
+
+
+@pytest.mark.parametrize("text,tab", [("suppliers kholo", "suppliers"), ("open suppliers", "suppliers"), ("supplier ko 5000 upi se diye", "suppliers"), ("open inventory", None)])
+def test_a_page_command_opens_the_right_part_of_inventory(text, tab):
+    from asistent.command_service import AssistantCommandService
+
+    out = AssistantCommandService().process(text, "owner", session_id="n12-tab", shop_id="s")
+    assert out.selected_action == "nav.maal" and out.arguments.get("tab") == tab, (out.message, out.arguments)

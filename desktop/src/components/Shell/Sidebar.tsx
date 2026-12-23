@@ -75,7 +75,7 @@ export function Sidebar(props: SidebarProps) {
           <div className="min-w-0">
             <p className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-50">Dukaan Sarthi</p>
             {shopName && (
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={shopName}>
+              <p data-testid="shop-name" className="line-clamp-2 break-words text-xs text-slate-500 dark:text-slate-400" title={shopName}>
                 {shopName}
               </p>
             )}

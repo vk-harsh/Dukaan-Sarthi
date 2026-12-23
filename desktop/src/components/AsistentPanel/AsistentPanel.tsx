@@ -144,6 +144,29 @@ function playWakeChime(): void {
   }
 }
 
+/** The box can be empty while a new number is typed. Only a real quantity reaches the list. */
+function DraftQuantity({ label, value, onChange }: { label: string; value: number; onChange: (qty: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    setText((now) => (Number(now) === value ? now : String(value)));
+  }, [value]);
+  return (
+    <input
+      type="number"
+      min="0.1"
+      step="any"
+      aria-label={label}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        if (Number(e.target.value) > 0) onChange(Number(e.target.value));
+      }}
+      onBlur={() => setText(String(value))}
+      className="min-h-[44px] w-16 rounded border border-slate-300 px-1 text-right text-sm dark:border-slate-600 dark:bg-slate-800"
+    />
+  );
+}
+
 export function AsistentPanel({
   open,
   onClose,
@@ -581,7 +604,12 @@ export function AsistentPanel({
       data-testid="assistant-panel"
       style={reviewDock ? { width: 360, bottom: `calc(${REVIEW_HEIGHT} + 16px)`, overflowY: 'auto' } : undefined}
       aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
-      className={`fixed inset-y-0 right-0 z-40 w-[380px] max-w-[calc(100vw-24px)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
+      onKeyDown={(e) => {
+        // Nothing running and nothing asked: Escape puts Sarthi away. What is typed stays in the box.
+        if (e.key !== 'Escape' || e.defaultPrevented || isBusyActive || awaitingReview || clarifications.length > 0) return;
+        handleClosePanel();
+      }}
+      className={`fixed inset-y-0 right-0 z-40 w-[var(--sarthi-dock)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${
         open ? 'flex' : 'hidden'
       }`}
     >
@@ -775,14 +803,14 @@ export function AsistentPanel({
           <div data-testid="purchase-draft-card" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 dark:border-blue-800 dark:bg-blue-950/30">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
-                {t('Unsaved Purchase Draft', 'असहेजी खरीद सूची', 'Unsaved Purchase Draft')}
+                {t('Kharid ki list (save nahi hui)', 'असहेजी खरीद सूची', 'Unsaved Purchase Draft')}
               </span>
               {onDiscardDraft && (
                 <button
                   type="button"
                   data-testid="purchase-draft-discard"
                   onClick={onDiscardDraft}
-                  className="text-xs text-red-700 underline dark:text-red-300"
+                  className="min-h-[44px] px-2 text-xs text-red-700 underline dark:text-red-300"
                 >
                   {t('Hatao', 'हटाओ', 'Discard')}
                 </button>
@@ -795,25 +823,21 @@ export function AsistentPanel({
                   data-testid={`draft-item-${it.product_id}`}
                   className="flex items-center gap-1.5 rounded border border-blue-100 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
                 >
-                  <span className="min-w-0 flex-1 truncate font-medium" title={it.product_name}>
+                  <span className="min-w-0 flex-1 break-words font-medium">
                     {it.product_name}
                   </span>
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="0.5"
-                    aria-label={`${it.product_name} qty`}
+                  <DraftQuantity
+                    label={t(`${it.product_name}: kitna`, `${it.product_name}: कितना`, `${it.product_name}: quantity`)}
                     value={it.suggested_qty}
-                    onChange={(e) => onUpdateDraftQty?.(it.product_id, parseFloat(e.target.value))}
-                    className="w-14 rounded border border-slate-300 px-1 py-0.5 text-right text-xs dark:border-slate-600 dark:bg-slate-800"
+                    onChange={(qty) => onUpdateDraftQty?.(it.product_id, qty)}
                   />
                   <span className="shrink-0 text-slate-600 dark:text-slate-400">{it.unit}</span>
                   {onRemoveDraftItem && (
                     <button
                       type="button"
-                      aria-label={`Remove ${it.product_name}`}
+                      aria-label={t(`${it.product_name} hatao`, `${it.product_name} हटाओ`, `Remove ${it.product_name}`)}
                       onClick={() => onRemoveDraftItem(it.product_id)}
-                      className="px-1 text-slate-500 hover:text-red-600"
+                      className="min-h-[44px] min-w-[28px] text-base text-slate-600 hover:text-red-600 dark:text-slate-300"
                     >
                       ×
                     </button>

@@ -238,6 +238,11 @@ function Shop() {
     window.scrollTo(0, 0);
   }, [view, advanced]);
   const reviewOpen = Boolean(sarthi.cursor.financialReview);
+  // The assistant never lies on top of the shop. Its column, or the strip under its small bar, is kept free on every width.
+  const beside = reviewOpen || (panelOpen && !panelMinimized);
+  const dock = `${reviewOpen ? 'mr-[360px]' : beside ? 'mr-[var(--sarthi-dock)]' : ''} ${
+    beside ? 'beside-sarthi max-[1280px]:[&_.khata-editor]:order-first' : panelOpen ? 'pb-24 [&_.sticky.bottom-0]:bottom-20 [&_button]:scroll-mb-24 [&_input]:scroll-mb-24' : ''}`;
+  const focusSoon = (selector: string) => window.setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), SCREEN_READY_MS);
   useEffect(() => sarthi.realignCursor(), [panelOpen, moreOpen, reviewOpen, panelMinimized]);
   useEffect(() => {
     if (!toast) return;
@@ -407,6 +412,7 @@ function Shop() {
         return (
           <SettingsScreen
             obsidian={obsidian}
+            onShopName={setShopName}
             uiLang={uiLang}
             onLang={setUiLang}
             onChangePin={() => setPinFor('change')}
@@ -453,13 +459,11 @@ function Shop() {
         assistantOpen={panelOpen}
         onAssistant={() => {
           setPanelOpen(!panelOpen);
-          if (!panelOpen) {
-            window.setTimeout(() => document.querySelector<HTMLElement>('[data-agent-id="asistent-chat-input"]')?.focus(), SCREEN_READY_MS);
-          }
+          if (!panelOpen) focusSoon('[data-agent-id="asistent-chat-input"]');
         }}
       />
 
-      <main data-sarthi-id="scroll.main" className={`ml-52 min-h-screen px-4 py-5 sm:px-6 ${reviewOpen ? 'mr-[360px] max-[1280px]:[&_.khata-grid]:grid-cols-1 max-[1280px]:[&_.khata-editor]:row-start-1' : panelOpen ? 'min-[1440px]:mr-80' : ''}`}>
+      <main data-sarthi-id="scroll.main" className={`ml-52 min-h-screen px-4 py-5 sm:px-6 ${dock}`}>
         {online ? (
           <>
             <span className="sr-only">Engine Online</span>
@@ -508,13 +512,20 @@ function Shop() {
       <AsistentPanel
         open={panelOpen}
         minimized={panelMinimized}
-        onMinimize={() => setPanelMinimized(true)}
-        onExpand={() => setPanelMinimized(false)}
+        onMinimize={() => {
+          setPanelMinimized(true);
+          focusSoon('[data-testid="assistant-expand-btn"]');
+        }}
+        onExpand={() => {
+          setPanelMinimized(false);
+          focusSoon('[data-agent-id="asistent-chat-input"]');
+        }}
         awaitingReview={sarthi.cursor.phase === 'waiting_approval'}
         reviewDock={reviewOpen}
         onClose={() => {
           setPanelMinimized(false);
           setPanelOpen(false);
+          focusSoon('[data-agent-id="asistent-toggle"]');
         }}
         uiLang={uiLang}
         mode={mode}

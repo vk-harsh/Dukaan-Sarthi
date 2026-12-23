@@ -18,6 +18,15 @@ export function MaalScreen({ role, uiLang, focus }: { role: 'owner' | 'staff'; u
   // Compared by value, so a parent that passes a fresh object on every render does not reset the tab.
   useEffect(() => setOpen(focus ?? {}), [focus?.tab, focus?.product_ids?.join()]);
 
+  useEffect(() => {
+    const openTab = (e: Event) => {
+      const wanted = TABS.find((item) => item.id === (e as CustomEvent<{ tab?: string }>).detail?.tab);
+      if (wanted) setOpen({ tab: wanted.id });
+    };
+    window.addEventListener('sarthi:shop-tab', openTab);
+    return () => window.removeEventListener('sarthi:shop-tab', openTab);
+  }, []);
+
   if (role === 'staff') {
     return (
       <div data-sarthi-id="maal.screen">
