@@ -62,7 +62,22 @@ _ANSWER_FILLERS = frozenset(
 )
 
 
+_NOT_THIS_BUT = re.compile(
+    r"^\s*(?:(?:not|no)\s+(?P<a>[^,.;]+?)\s*[,.;]\s*(?:but\s+)?|(?P<b>[^,.;]+?)\s+(?:nahi+n?|nahee|mat|not)\b[\s,.;]*(?:balki\s+)?)(?P<rest>\S.*)$")
+
+
 def pick_candidate(candidates: List[ClarificationCandidate], reply: str, original_text: str = "") -> Tuple[Optional[ClarificationCandidate], bool]:
+    """`_pick`, after "chhota wala nahi, 1 litre wala" is read as its second half. What was turned down is never picked."""
+    m = _NOT_THIS_BUT.match(normalize_devanagari_text(reply).lower())
+    if m:
+        chosen, _ = _pick(candidates, m["rest"], original_text)
+        if chosen:
+            refused, _ = _pick(candidates, m["a"] or m["b"], original_text)
+            return (None, True) if refused is chosen else (chosen, False)
+    return _pick(candidates, reply, original_text)
+
+
+def _pick(candidates: List[ClarificationCandidate], reply: str, original_text: str = "") -> Tuple[Optional[ClarificationCandidate], bool]:
     """
     Read `reply` as an answer to a short list. Returns (choice, still_unclear).
     A sentence that says anything beyond the choice is a new request, so nothing is picked from it.

@@ -252,6 +252,7 @@ dal daal daal lentil lentils
 toor tur tuvar toovar arhar
 moong mung moog
 masoor masur malka
+urad udad urid
 chickpea chickpeas chana chane
 kidney rajma
 peanut peanuts moongfali mungfali

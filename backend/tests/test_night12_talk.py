@@ -283,3 +283,78 @@ def test_the_app_says_it_cannot_send_money(talk, text):
 ])
 def test_looking_at_payments_and_writing_one_down_are_other_things(talk, text):
     assert talk(text)[0]["sub_intent"] != "cannot_send_money"
+
+
+# ── What the first unseen run got wrong (commit dd90599: 177 of 189, 2 of them unsafe) ──
+@pytest.mark.parametrize("text, bill", [
+    ("2 kg sugar, no, 3 kg sugar and 1 maggi", {SUGAR: 3, MAGGI: 1}),
+    ("3 kilo cheeni nahi 4 kilo cheeni aur 1 maggi", {SUGAR: 4, MAGGI: 1}),
+    ("2 किलो चीनी नहीं 3 किलो चीनी और 1 मैगी", {SUGAR: 3, MAGGI: 1}),
+    ("2 kg sugar, nahi, 3 kg cheeni", {SUGAR: 3}),
+    ("cheeni 3 kilo nahi cheeni 4 kilo", {SUGAR: 4}),
+    ("ek tokri nahi, sirf 4 maggi", {MAGGI: 4}),
+    ("मैगी एक, ओरियो दो", {MAGGI: 1, OREO: 2}),
+    ("makaan number 56, 2 kilo cheeni, 1 maggi", {SUGAR: 2, MAGGI: 1}),
+    ("मकान नंबर 12, एक किलो चीनी और एक मैगी", {SUGAR: 1, MAGGI: 1}),
+    ("Please send 6 maggi and 1 oreo, my number is 9000000321", {MAGGI: 6, OREO: 1}),
+    ("pichhli baar liya tha, 2 kg cheeni", {SUGAR: 2}),
+])
+def test_the_amount_said_last_counts_and_other_numbers_are_not_goods(talk, text, bill):
+    out, got = talk(text)
+    assert got == bill, (text, got, out["message"])
+
+
+DOVE, VIM, TAPE = "Dove Soap 3-Pack", "Vim Dishwash Bar 3-Pack", "Brown Tape 2 inch"
+
+
+@pytest.mark.parametrize("text, bill", [
+    ("4 maggi", {MAGGI: 4}), ("maggi 4", {MAGGI: 4}), ("चार मैगी", {MAGGI: 4}), ("Bill banao: 4 maggi aur 1 oreo", {MAGGI: 4, OREO: 1}), ("maggi noodles 4", {MAGGI: 4}),
+    ("4 maggi 4-pack", {MAGGI: 4}), ("3 dove soap", {DOVE: 3}), ("3 vim bar", {VIM: 3}), ("2 brown tape", {TAPE: 2}), ("brown tape 2", {TAPE: 2}),
+])
+def test_how_many_is_not_lost_when_the_pack_has_the_same_number(talk, text, bill):
+    """ "4 maggi" became one Maggi 4-Pack without a word, in this demo shop and in every version before."""
+    _out, got = talk(text)
+    assert got == bill, (text, got)
+
+
+@pytest.mark.parametrize("text, name, count", [
+    ("5 star", "Cadbury 5 Star 40g", 1), ("2 5 star", "Cadbury 5 Star 40g", 2), ("5 5 star", "Cadbury 5 Star 40g", 5), ("7 up", "7 Up 750ml", 1), ("2 7 up", "7 Up 750ml", 2),
+    ("50-50 biscuit", "50-50 Biscuit", 1), ("3 roses", "3 Roses Tea 250g", 1), ("3 pen", "Pen 555", 3), ("pen 555", "Pen 555", 1), ("brown tape 2 inch", TAPE, 1),
+])
+def test_a_number_that_is_the_name_stays_the_name(text, name, count):
+    from bi_engine.bill_draft import parse_bill_text
+
+    shelf = ("Cadbury 5 Star 40g", "7 Up 750ml", "50-50 Biscuit", "3 Roses Tea 250g", "Pen 555", TAPE)
+    got = parse_bill_text(text, {n: {"id": i, "price": 10.0, "unit": "pcs", "category": ""} for i, n in enumerate(shelf)}, {})
+    assert [(i["product_name"], i["quantity"]) for i in got["items"]] == [(name, count)] and not got["unclear"]
+
+
+@pytest.mark.parametrize("text", ["2 kg sugar, no, 3 maggi", "2 maggi, oreo do", "3 kg cheeni nahi 4 kg besan"])
+def test_a_no_between_two_goods_is_asked_about(talk, text):
+    out, _got = talk(text)
+    assert out["execution_status"] == "needs_clarification", out["message"]
+
+
+@pytest.mark.parametrize("text", ["Last week I bought 5 kg sugar", "5 kg sugar last week I bought", "pichhle hafte 5 kilo cheeni li thi", "पिछले हफ्ते 5 किलो चीनी ली थी"])
+def test_what_was_bought_before_is_not_an_order(talk, text):
+    _out, got = talk(text)
+    assert got == {} and talk.form.khata is None
+
+
+@pytest.mark.parametrize("reply, right", [("parle nahi, oreo wala", OREO), ("oreo nahi parle wala", PARLE), ("not the oreo, parle", PARLE)])
+def test_an_answer_that_turns_one_down_picks_the_other(talk, reply, right):
+    _out, got = talk("2 biscuit", reply)
+    assert got == {right: 2}, (reply, got)
+
+
+def test_a_choice_turned_down_alone_is_not_picked(talk):
+    _out, got = talk("2 biscuit", "oreo nahi")
+    assert OREO not in got
+
+
+@pytest.mark.parametrize("text, sends", [
+    ("supplier ko 1500 paytm kar do", True), ("send 500 to 9876543210", True), ("phone number 9876543210 pe 500 bhej do", True),
+    ("2 maggi bhej do, number 9876543210", False), ("mode paytm kar do", False), ("2 maggi 1 bread paytm kar dunga", False),
+])
+def test_a_phone_number_is_not_an_amount_and_paytm_can_be_a_verb(text, sends):
+    assert phrasing.asks_to_send_money(text) is sends

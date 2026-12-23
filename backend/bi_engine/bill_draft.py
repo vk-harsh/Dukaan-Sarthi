@@ -57,7 +57,7 @@ _HINDI_WORDS = devanagari_word_replacer({
     "गड्डी": "gaddi", "पैकेज": "packet", "पैक": "pack", "ट्रे": "tray", "पाउच": "pouch", "मिलीलीटर": "ml", "किग्रा": "kg", "केजी": "kg",
     "पत्ती": "patti", "गेहूं": "gehu", "देसी": "desi", "पाउडर": "powder", "बर्तन": "bartan", "धोने": "dhone", "नहाने": "nahane", "वॉशिंग": "washing", "डिटर्जेंट": "detergent",
     "टूथपेस्ट": "toothpaste", "पेस्ट": "paste", "लाल": "lal", "मिर्च": "mirch", "सरसों": "sarson",
-    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "baar", "गलती": "galti", "पिछला": "pichla",
+    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "bar", "मकान": "makan", "नंबर": "nambar", "नम्बर": "nambar", "फ्लैट": "flat", "गली": "gali", "मंजिल": "floor", "गलती": "galti", "पिछला": "pichla",
     "ग्रा": "gram", "अन्ना": "anna", "व": "aur", "कुछ": "kuch", "डबल रोटी": "bread", "मैं": "main", "मुझे": "mujhe", "मुझको": "mujhe", "हमें": "hume", "हमको": "hume", "लगेगा": "chahiye", "लगेंगे": "chahiye", "हूँ": "hoon", "हूं": "hoon", "दूंगा": "dunga", "दूंगी": "dunga", "लूंगा": "le lunga", "लूंगी": "le lunga",
 })
 # Never a product by themselves. A shop that sells "Uncle Chipps" or "Good Day" keeps those words: see `_quiet`.
@@ -77,11 +77,15 @@ _POLITE_PHRASE_RE = re.compile(
 _OTHER_NUMBERS_RE = re.compile(
     r"(?:\b(?:mera\s+|my\s+)?(?:number|nambar|mobile|phone|contact)\s*(?:no\.?|number)?\s*(?:is|hai|:)?\s*)?(?<!\d)\+?\d{10,12}(?!\d)(?:\s+(?:hai|pe|par|call))*"
     r"|\b(?:pichhl[iea]|pichl[iea]|purana)\s+hisa+b\b[^,]*|\b(?:(?:rate|price|daam|bhav)\s+)?\d+\s+(?:rupaye\s+)?hai\s+na?\b[^,]*|\bkal\s+\d+\s+wala\s+bill\b[^,]*"
-    r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:flat|gate|room|house|makan|gali|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe))?"
+    r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:flat|gate|room|house|maka+n|gali|dukaan\s+(?:no\.?|number|nambar)|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe))?"
     r"|\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,]*?\b(?:liya|liye|li|diya|diye|mangaya|mangwaya|took|bought|ordered)\b(?:\s+(?:tha|thi|the))?"
     r"|\b\d+\s+(?:ka\s+note|baje|log)\b[^,]*|\b\d+(?:st|nd|rd|th)\b[^,]*"
     r"|\b(?:shop|street|lane|plot|block|building|galli)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*\d+[a-z]?\b(?!\s*(?:kilo|kg|gram|litre|packet|pack))"
 )
+# "Last week I bought 5 kg sugar" tells what happened. "Pichhli baar liya tha, 2 kg chini" points back and then orders: a pause stands between.
+_ALREADY_RE = re.compile(
+    r"\b(?:pichhl[iea]|pichl[iea]|last|kal|yesterday|us\s+din)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered|purchased|kharid\w*)\b(?:\s+(?:tha|thi|the)\b)?(?!\s+(?:tha|thi|the)\b)(?=\s+[^\s,.;])"
+    rf"|{_NUM}[^,.;]*\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered)\b")
 _WRONG = r"(?:nahi+n?|nahee|nai|sorry|oops|galti(?:\s+se)?|galat|(?:written\s+)?by\s+mistake|mistake|i\s+mean|matlab|balki|actually|make\s+(?:it|that))"
 _BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|that|to|is|was|bas|please|sirf|only|kar\s+do|karo)"
 
@@ -334,6 +338,20 @@ class _Shop:
             self._seen[said] = names, sure
         return self._seen[said]
 
+    def number_is_name(self, said: str) -> bool:
+        """
+        "5 star" and "7 up" are names. In "4 maggi" the 4 is how many, though the shop's packet is called "Maggi 4-Pack".
+        The number belongs to the name only where it stands in the name just as it was said, and is not how many are in the pack.
+        """
+        words = _tokens(said)
+        numbers = [i for i, w in enumerate(words) if w.isdigit()]
+        for name in self.match(said)[0]:
+            own = _tokens(re.sub(rf"\d+[\s-]*(?:{_PACKS})\b", " ", name.lower()))
+            pairs = set(zip(own, own[1:]))
+            if not all((words[i], words[i + 1]) in pairs if i + 1 < len(words) else i and own[-2:] == words[i - 1:] for i in numbers):
+                return False
+        return True
+
     def keep_names(self, text: str) -> str:
         for pair in self._joined:
             text = pair.sub(lambda m: re.sub(r"\s*(?:\band\b|\baur\b|&|\+|\bn\b|\bplus\b)\s*", " ", m.group(0), count=1), text)
@@ -428,6 +446,11 @@ def _tidy(text: str, either: List[Dict[str, Any]]) -> str:
     one = rf"(?<![\d.])({_NUM})(?:\s*({_UNIT}|{_PACKS})\b)?"
     q = re.sub(rf"{one}[\s,]+not\s+{one}", lambda m: f"{m[1]} {m[2] or m[4] or ''}", q)  # 6 packets, not 9
     gap = r"[\s,.…:–-]*"
+    # "3 kilo aloo nahi 4 kilo aloo": the same words again with another amount, so only the second one is meant.
+    name = r"([a-z\u0900-\u097f][^\d,.]*?)"
+    back = rf"{gap}(?:{_BETWEEN}\b{gap})*\b(?:{_WRONG}|no)\b{gap}(?:(?:{_BETWEEN}|{_WRONG})\b{gap})*"
+    q = re.sub(rf"{one}\s+{name}{back}{one}\s+\3(?![\w\u0900-\u097f])(?!\s+{_WRONG})", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]}", q)
+    q = re.sub(rf"(?<![\w\u0900-\u097f]){name}\s+{one}{back}\1\s+{one}(?!\s+{_WRONG})", lambda m: f"{m[1]} {m[4]} {m[5] or m[3] or ''}", q)
     return re.sub(
         rf"{one}{gap}(?:{_BETWEEN}\b{gap})*\b{_WRONG}\b{gap}(?:(?:{_BETWEEN}|{_WRONG})\b{gap})*{one}(?!\s+{_WRONG})",
         lambda m: f"{m[3]} {m[4] or m[2] or ''}", q)
@@ -541,6 +564,15 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             seg = seg[:-3]
         doubt = bool(wrong.search(seg)) and not set(wrong.search(seg).group(0).split()) <= shop.words
         turned_down = bool(re.search(rf"\d\s*(?:(?:{_UNIT}|{_PACKS})\s*)?{_WRONG}\s*$", seg))  # "3 kilo, 5 nahi"
+        if lines and re.fullmatch(rf"(?:(?:{_BETWEEN}|{_WRONG})\s+)*(?:{_WRONG}|no)(?:\s+(?:{_BETWEEN}|{_WRONG}))*", seg):
+            lines[-1].update(doubt=True, retold=True)  # "2 kg sugar, no, …": the line before was wrong
+            continue
+        refused = re.fullmatch(rf"(.*\S)\s+{_WRONG}", seg)
+        if refused and not turned_down and not re.search(r"[,;]", refused.group(1)):
+            name = _split_quantity(refused.group(1))[2]
+            if words_of(name) and not shop.match(name)[0] and not shop.suggest(name):  # "ek peti nahi, sirf 4 frooti"
+                skipped.append(seg)
+                continue
         if doubt:
             seg = re.sub(r"\s+", " ", wrong.sub(" ", seg)).strip()
         if re.fullmatch(rf"not\s+{_NUM}(?:\s*(?:{_UNIT}|{_PACKS}))?", seg):  # "3 packet maggi, not 5"
@@ -578,7 +610,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                 want, said = {"rupees": float(after.group(2) or after.group(3))}, after.group(1).strip()
             elif price_first:
                 want, said = {"rupees": float(price_first.group(1))}, price_first.group(2).strip()
-            elif shop.match(part)[1] and not sizes_of(part):  # "Seven Up": the number is in the name
+            elif shop.match(part)[1] and not sizes_of(part) and shop.number_is_name(part):  # "Seven Up": the number is in the name
                 want, said, stated = {"quantity": 1.0, "measure": None}, part, False
             else:
                 priced = re.search(rf"(?:(?<![\d.])({_NUM})\s*(?:{_RUPEES})\b|(?:\brs|₹|\binr)\s*({_NUM}))(?:\s+wal[aie]\b)?", part)
@@ -592,7 +624,9 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             if not stated and waiting:
                 want, stated = waiting, True
             waiting = None
-            if not stated and said.endswith(" do") and shop.match(said[:-3])[0]:
+            if not stated and said.endswith(" do") and shop.match(said[:-3])[0] and lines and lines[-1]["count_last"]:
+                want, said, stated = _want(2.0, None, either), said[:-3], True  # "Ghadi ek, Rin do": counting, not asking
+            elif not stated and said.endswith(" do") and shop.match(said[:-3])[0]:
                 said, unsure = said[:-3], True  # "maggi do": two, or "give Maggi"
             elif not stated and not shop.match(said)[0] and re.search(rf"\b(?:{_UNIT}|{_PACKS})\b", said):
                 unsure = True  # "naalu packet biscuit": an item, with a number that is not known here
@@ -602,12 +636,17 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             if words_of(said):
                 for n, two in enumerate(either, _EITHER + 1):
                     heard_as = heard_as.replace(str(n), two["said"])
-                lines.append({"said": said, "either": heard_as if two_amounts else "", "want": want, "stated": stated, "doubt": unsure, "tag": tag, "heard": heard_as})
+                lines.append({"said": said, "either": heard_as if two_amounts else "", "want": want, "stated": stated, "doubt": unsure, "tag": tag, "heard": heard_as, "retold": False,
+                              "count_last": bool(re.search(rf"\D\s(?:{_NUM}|{'|'.join(_START_NUMBER)})$", heard_as))})
 
     items: List[Dict[str, Any]] = []
     unclear: List[Dict[str, Any]] = []
     read: List[Dict[str, Any]] = []
-    for entry in lines:
+    for entry, after in zip(lines, [*lines[1:], None]):
+        if entry["retold"] and after and after["stated"] and not after["doubt"]:
+            again = shop.find(after["said"], after["want"])
+            if again[1] and shop.find(entry["said"], entry["want"])[:2] == again[:2]:
+                continue  # said again with the right amount
         said = entry["said"]
         names, sure, want = shop.find(said, entry["want"])
         label = " ".join(words_of(said)).title()
@@ -691,7 +730,7 @@ def plain_order(
     said = _ORDER_HEAD_RE.sub(" ", re.sub(rf"{_NUM}[^,]{{0,40}}?\b(?:nahi+n?|no|not)\b[\s,.]*(?={_NUM})", " ", _OTHER_NUMBERS_RE.sub(" , ", said)))
     said = _POLITE_PHRASE_RE.sub(" ", _AROUND_ORDER_RE.sub(" ", said))
     wants = bool(_WANTS_RE.search(_tidy(text, [])))
-    if _NOT_AN_ORDER_RE.search(said) or re.search(r"\bkal\b", said) and not wants:
+    if _ALREADY_RE.search(_tidy(text, [])) or _NOT_AN_ORDER_RE.search(said) or re.search(r"\bkal\b", said) and not wants:
         return None
     # The customer list is read only when somebody may be named.
     named = re.search(r"\d", said) and re.search(r"\bfor\b|\bke\s+liye\b|\bko\b|^[^\d]+[:,-]", said)

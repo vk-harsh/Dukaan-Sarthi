@@ -273,7 +273,7 @@ def says_keep(text: str) -> bool:
 # ── Moving money ──────────────────────────────────────────────────────
 _MONEY_WORD = r"(?:rs\.?|₹|rupaye|rupay|rupees?|inr|paisa|paise|money|amount|payment|cash|/-)"
 _BY = r"(?:upi|gpay|google\s+pay|phonepe|paytm|bhim|neft|imps|rtgs|net\s*banking|bank(?:\s+transfer)?|card|qr)"
-_SEND = r"(?:transfer|send|remit|pay|bhej(?:o|na|iye|\s+(?:do|dena|dijiye|de))?|(?:transfer|pay|payment)\s+(?:kar\w*))"
+_SEND = r"(?:transfer|send|remit|pay|bhej(?:o|na|iye|\s+(?:do|dena|dijiye|de))?|(?:transfer|pay|payment|upi|gpay|g\s*pay|google\s+pay|phone\s?pe|paytm|neft|imps|rtgs)\s+(?:kar\w*))"
 _NOT_SENDING = re.compile(
     r"\b(?:sent|transferred|paid|bhej[ae]|bhejiy\w*|diy[ae]|kiy[ae]|kar\s+di|gay[aei]|mil[aei]|received|got|aay[aei]|likh\w*|record|write|entry|note|likho|how|kitn\w*|kya|kaun\w*|kis\w*|what|which|who|when|did"
     r"|show|dikha\w*|total|totals|report|list|history|reminder|receipt|link|message|sms|whatsapp|request|forecast|sales|bikri|udhaar|jama|khat[ae]|mode|later|baad|dunga|dungi|denge|karunga|karungi)\b")
@@ -290,6 +290,10 @@ def paid_a_supplier(text: str) -> bool:
 def asks_to_send_money(text: str) -> bool:
     """ "Transfer 5000 to my supplier by UPI". Not a payment that already happened, not a question, not goods to be sent."""
     s = re.sub(r"(?<=\d),(?=\d{2,3})", "", text.lower())
+    # "…, my number is 98…": where to call, not how much.
+    s = re.sub(r"\b(?:number|nambar|mobile|phone|contact|whatsapp)\s*(?:no\.?|number)?\s*(?:is|hai|:|par|pe|on)?\s*\+?\d{10,12}\b", " ", s)
+    if re.search(r"\d", re.sub(r"(?<!\d)\+?\d{10,12}(?!\d)", " ", s)):
+        s = re.sub(r"(?<!\d)\+?\d{10,12}(?!\d)", " ", s)
     if not re.search(rf"\b{_SEND}\b", s) or _NOT_SENDING.search(s):
         return False
     goods = (rf"\d\s*(?:kilo|kgs?|kilos|g|gm|gms|gram|grams|l|ltr|litres?|liters?|ml|dozen|darjan|packets?|packs?|pkts?|pcs?|pieces?|bottles?|box(?:es)?|bags?)\b"
