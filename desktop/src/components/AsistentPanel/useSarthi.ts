@@ -29,6 +29,8 @@ const IDLE: Omit<VirtualCursorState, 'mode'> = {
 // A menu, panel or lazily loaded screen may still be opening, so keep looking for its controls for two seconds.
 const RETRY_MS = 50;
 const RETRIES = 40;
+/** Longer than any answer worked out on this computer, short enough that a stuck one does not block the shop. */
+const SLOW_REPLY_MS = 1500;
 // The command service names a preference; these are the buttons that set it.
 const PREFERENCE_BUTTON: Record<string, string> = {
   'font.large': 'text.large', 'theme.light': 'theme.dark', 'home.mode.detailed': 'home.mode.pro',
@@ -96,6 +98,10 @@ export function useSarthi({
   });
   const opSeq = useRef(0);
   const cancelSeq = useRef(0);
+  /** The sentence being worked on, named here so that Stop reaches it even if it gets to the server first. */
+  const sentence = useRef<string>();
+  /** Settles when the sentence before this one has been dealt with. */
+  const turn = useRef<Promise<void>>(Promise.resolve());
   const askSeq = useRef(0);
   const confirmingRef = useRef(false);
   const reviewing = cursor.phase === 'waiting_approval' && cursor.step?.risk === 'write_confirm' &&
@@ -331,7 +337,7 @@ export function useSarthi({
     cancelSeq.current += 1;
     setAssistantStatus('idle');
     setClarifications([]);
-    void api.cancelAssistant({ clear_memory: false }).catch(() => {});
+    void api.cancelAssistant({ clear_memory: false, operation_id: sentence.current }).catch(() => {});
     resetCursor();
     reply(confirmingRef.current
       ? t('Pehle record dekhein.', 'पहले रिकॉर्ड देखें।', 'Check recent records for the save result.')
@@ -343,7 +349,7 @@ export function useSarthi({
     cancelSeq.current += 1;
     setAssistantStatus('idle');
     setClarifications([]);
-    void api.cancelAssistant({ clear_memory: false }).catch(() => {});
+    void api.cancelAssistant({ clear_memory: false, operation_id: sentence.current }).catch(() => {});
     resetCursor();
     reply(t('Sarthi turant ruk gaya. Baaki kaam cancel hai.', 'सारथी तुरंत रुक गया। बाकी काम कैंसल है।', 'Sarthi stopped immediately. Remaining steps cancelled.'));
   };
@@ -395,16 +401,35 @@ export function useSarthi({
     inputSource: 'typed' | 'microphone' | 'wake_word' | 'shortcut' = 'typed',
   ): Promise<{ handled: boolean; allowAiFallback: boolean }> => {
     const myCancel = cancelSeq.current;
-    const mine = ++askSeq.current;
+    // Two corrections typed quickly are both done, in order. A reply that never comes holds the next one up only briefly.
+    const before = turn.current;
+    let finish = () => {};
+    turn.current = new Promise((resolve) => { finish = resolve; });
     setAssistantStatus('working');
+    await Promise.race([before, new Promise((resolve) => window.setTimeout(resolve, SLOW_REPLY_MS))]);
+    if (myCancel !== cancelSeq.current) {
+      finish();
+      return { handled: true, allowAiFallback: false };
+    }
+    const mine = ++askSeq.current;
+    const name = `op_${crypto.randomUUID()}`;
+    sentence.current = name;
     try {
-      const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang, planner_mode: 'bounded' });
+      const routed = await api.routeIntent(text, { input_source: inputSource, lang: uiLang, planner_mode: 'bounded', operation_id: name });
+      if (sentence.current === name) sentence.current = undefined;
       if (myCancel !== cancelSeq.current) {
         return { handled: true, allowAiFallback: false };
       }
       if (mine !== askSeq.current) {
         // A newer sentence is already being handled. A late answer may still be read, but nothing late may act.
         if (routed.tool_name && routed.execution_status === 'succeeded' && routed.message) reply(routed.message);
+        else if (!routed.cancelled) {
+          reply(t(
+            `"${text}" nahi kiya, kyunki uske baad naya message aa gaya. Zaroorat ho to dobara likhein.`,
+            `"${text}" नहीं किया, क्योंकि उसके बाद नया संदेश आ गया। ज़रूरत हो तो दोबारा लिखें।`,
+            `I did not do "${text}", because a newer message came after it. Write it again if you still need it.`,
+          ));
+        }
         return { handled: true, allowAiFallback: false };
       }
       setLastSource(routed.ai_used === 'gemini' ? 'gemini' : routed.ai_used === 'ollama' ? 'ollama' : 'local');
@@ -581,6 +606,8 @@ export function useSarthi({
         return { handled: true, allowAiFallback: false };
       }
       return { handled: false, allowAiFallback: false };
+    } finally {
+      finish();
     }
   };
 

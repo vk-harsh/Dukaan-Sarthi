@@ -413,6 +413,7 @@ export function AsistentPanel({
     onStop?.();
   };
 
+  const lastEscape = useRef(-Infinity);
   const handleClosePanel = () => {
     // Closing MUST stop active mic capture and prevent invisible pending approvals.
     if (listening || voiceState !== 'idle') {
@@ -605,8 +606,12 @@ export function AsistentPanel({
       style={reviewDock ? { width: 360, bottom: `calc(${REVIEW_HEIGHT} + 16px)`, overflowY: 'auto' } : undefined}
       aria-label={t('Sarthi se baat', 'सारथी से बात', 'Talk to Sarthi')}
       onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
         // Nothing running and nothing asked: Escape puts Sarthi away. What is typed stays in the box.
-        if (e.key !== 'Escape' || e.defaultPrevented || isBusyActive || awaitingReview || clarifications.length > 0) return;
+        // The second Escape of "Esc twice" means stop, and its answer must stay in view.
+        const again = e.timeStamp - lastEscape.current < 1000;
+        lastEscape.current = e.timeStamp;
+        if (again || e.defaultPrevented || isBusyActive || awaitingReview || clarifications.length > 0) return;
         handleClosePanel();
       }}
       className={`fixed inset-y-0 right-0 z-40 w-[var(--sarthi-dock)] flex-col border-l border-slate-200 bg-white text-base text-slate-900 shadow-xl transition-transform duration-150 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${

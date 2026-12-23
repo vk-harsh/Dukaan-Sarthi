@@ -28,7 +28,8 @@ RUNS: dict[str, tuple[str, dict[str, str]]] = {
     )},
     **{f"english:{g}": ("english_e2e.mjs", {"NIGHT2_GROUP": g}) for g in ("flows", "responsive")},
     **{f"home_modes:{g}": ("home_modes_e2e.mjs", {"NIGHT1_GROUP": g}) for g in ("flows", "layout")},
-    **{name: (f"{name}_e2e.mjs", SEEDED) for name in ("conversation", "assistant_foundation", "local_provider")},
+    **{name: (f"{name}_e2e.mjs", SEEDED) for name in ("conversation", "assistant_foundation")},
+    "local_provider": ("local_provider_e2e.mjs", {**SEEDED, "SUBMISSION_MODE": "0"}),
     "predictive:empty": ("predictive_e2e.mjs", {"NIGHT4_MODE": "empty"}),
     "predictive:demo": ("predictive_e2e.mjs", {"NIGHT4_MODE": "demo", **SEEDED}),
     "night8_demo": ("night8_demo_e2e.mjs", SEEDED),
@@ -40,7 +41,7 @@ RUNS: dict[str, tuple[str, dict[str, str]]] = {
 def once(name: str, out: Path) -> dict:
     script, extra = RUNS[name]
     out.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "E2E_OUT": str(out), "PYTHONIOENCODING": "utf-8", **extra}
+    env = {"E2E_PYTHON": sys.executable, **os.environ, "E2E_OUT": str(out), "PYTHONIOENCODING": "utf-8", **extra}
     began = time.monotonic()
     done = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts" / "run_playwright_e2e.py"), script],
                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)

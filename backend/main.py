@@ -1273,7 +1273,8 @@ async def cancel_assistant_operation(http_req: Request, payload: Dict[str, Any] 
     session_id = str(payload.get("session_id") or "default")
     clear_memory = bool(payload.get("clear_memory", False))
     shop_id = _assistant_shop_id()
-    info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role, shop_id=shop_id, clear_memory=clear_memory)
+    stopped = str(payload.get("operation_id") or "")[:64] or None
+    info = DEFAULT_COMMAND_SERVICE.context.cancel_all(session_id, role, shop_id=shop_id, clear_memory=clear_memory, operation_id=stopped)
     return {"success": True, **info}
 
 

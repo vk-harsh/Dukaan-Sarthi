@@ -158,6 +158,27 @@ try {
   const due = (await call('GET', '/api/khata/balances')).balances.map((b) => `${b.customer} ${b.balance}`).join();
   check('L5 only Ramesh owes money, once', due === 'Ramesh Gupta 80', due);
 
+  // D: two corrections typed without waiting are both done, in order
+  await ask('रमेश के 90 उधार लिख दो');
+  if ((await answers()).length) await press(/Ramesh/);
+  await page.waitForFunction(() => document.querySelector('[data-testid="khata-amount-input"]').value === '90');
+  await type('credit kar do');
+  await type('60 kar do');
+  const form = () => page.evaluate(() => [document.querySelector('[data-testid="khata-amount-input"]').value, [...document.querySelectorAll('select')].map((s) => s.value).find((v) => /udhaar_debit|payment_credit/.test(v))].join());
+  await page.waitForFunction(() => document.querySelector('[data-testid="khata-amount-input"]').value === '60');
+  check('D both quick corrections are in the form', (await form()) === '60,payment_credit', await form());
+  // D: a correction that had to be skipped is named, never lost without a word
+  let let_go;
+  const stuck = new Promise((r) => { let_go = r; });
+  await page.route('**/api/intent/route', async (r) => { if (r.request().postDataJSON().text === 'udhaar kar do') await stuck; await r.continue().catch(() => {}); });
+  await type('udhaar kar do');
+  await ask('70 kar do');
+  let_go();
+  await page.getByText(/"udhaar kar do" (nahi kiya|नहीं किया)|I did not do "udhaar kar do"/).waitFor();
+  check('D a skipped correction is named and changes nothing', (await form()) === '70,payment_credit', await form());
+  await page.unroute('**/api/intent/route');
+  if (await tid('sarthi-cancel-btn').isVisible()) await tid('sarthi-cancel-btn').click();
+
   // L6
   const before = await books();
   await at('nav.more').click();

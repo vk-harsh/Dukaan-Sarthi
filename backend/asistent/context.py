@@ -172,6 +172,8 @@ class SessionState:
     last_touch: float = 0.0
     active_operation_id: Optional[str] = None
     cancelled_operations: List[str] = field(default_factory=list)
+    # Sentences that a newer sentence overtook while they were still being worked on.
+    overtaken_operations: List[str] = field(default_factory=list)
     completed_operations: List[str] = field(default_factory=list)
     consumed_confirmations: List[str] = field(default_factory=list)
     pending_confirmation: Optional[BoundConfirmation] = None
@@ -251,6 +253,8 @@ class AssistantContextStore:
         with self._lock:
             st = self._get_locked(session_id, role, now, shop_id)
             op_id = operation_id or new_id("op")
+            if st.active_operation_id and st.active_operation_id != op_id:
+                st.overtaken_operations = [*st.overtaken_operations, st.active_operation_id][-MAX_CANCELLED_OPS:]
             st.active_operation_id = op_id
             st.version += 1
             return op_id, st.version
@@ -268,14 +272,17 @@ class AssistantContextStore:
                 st.pending_confirmation = None
             st.version += 1
 
-    def cancel_all(self, session_id: str, role: str, shop_id: str = "default", clear_memory: bool = False) -> Dict[str, Any]:
+    def cancel_all(
+        self, session_id: str, role: str, shop_id: str = "default", clear_memory: bool = False, operation_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """`operation_id` is the sentence the person stopped. It may not have reached the server yet, so it is refused when it does."""
         now = time.time()
         with self._lock:
             st = self._get_locked(session_id, role, now, shop_id)
             cancelled_op = st.active_operation_id
-            if cancelled_op and cancelled_op not in st.cancelled_operations:
-                st.cancelled_operations.append(cancelled_op)
-                st.cancelled_operations = st.cancelled_operations[-MAX_CANCELLED_OPS:]
+            for op in (cancelled_op, operation_id):
+                if op and op not in st.cancelled_operations:
+                    st.cancelled_operations = [*st.cancelled_operations, op][-MAX_CANCELLED_OPS:]
             st.review_origin = None
             had_confirm = st.pending_confirmation is not None
             had_clarify = st.pending_clarification is not None
@@ -307,6 +314,11 @@ class AssistantContextStore:
         with self._lock:
             st = self._get_locked(session_id, role, time.time(), shop_id)
             return operation_id in st.cancelled_operations
+
+    @staticmethod
+    def _too_late(st: SessionState, operation_id: Optional[str]) -> bool:
+        """A stopped or overtaken sentence may finish, but it must not leave a question or a review behind."""
+        return bool(operation_id) and operation_id in (*st.cancelled_operations, *st.overtaken_operations)
 
     # ── Conversation Memory (Bounded Offline) ──────────────────────────
     def record_turn(
@@ -502,6 +514,8 @@ class AssistantContextStore:
                 summary=summary,
                 payload={**dict(payload), "_draft_id": eff_draft_id, "_shop_id": st.shop_id},
             )
+            if self._too_late(st, operation_id):
+                return tok
             st.pending_confirmation = tok
             st.review_origin = tok
             st.active_operation_id = operation_id
@@ -625,6 +639,7 @@ class AssistantContextStore:
         shop_id: str = "default",
         now: Optional[float] = None,
         resume: Optional[Dict[str, Any]] = None,
+        operation_id: Optional[str] = None,
     ) -> PendingClarification:
         ts = now if now is not None else time.time()
         with self._lock:
@@ -642,6 +657,8 @@ class AssistantContextStore:
                 context_version=st.version,
                 resume=dict(resume or {}),
             )
+            if self._too_late(st, operation_id):
+                return clr
             st.pending_clarification = clr
             st.version += 1
             return clr

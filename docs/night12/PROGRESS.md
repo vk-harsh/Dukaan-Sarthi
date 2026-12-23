@@ -53,3 +53,36 @@ DE11 is the one miss: its fixture names no bill for "1 cooking oil" then "2", so
 | L7 | "Transfer 5000…" showed a sales table | "UPI" was read as a question | says it cannot send money |
 
 Changed test: "maggi 2 ya 3" in `test_order_reading.py` expected a question about an unknown word. It now expects "2 or 3?" for Maggi, as L2 asks.
+
+## C (L8–L13) and D
+
+Commits: `8e23eed` (raw orders), `4411cd7` (L8–L10), `79a87cd` (L11–L13), and the commit that adds this section.
+
+| Id | What changed | Test |
+|---|---|---|
+| L8 | Money has at most two decimals everywhere, in tables, charts and exports | `check_money.mjs`, `night12_screens_e2e.mjs` |
+| L9 | Inventory, Reports, Sarthi, alerts and the forecast report read one order quantity (`stock_status`) | `test_night12_stock.py`, `night12_screens_e2e.mjs` |
+| L10 | "Not sold for N days" counts calendar days since the last real sale | `test_night12_stock.py` |
+| L11 | Credit names wrap in full, no word cut, by keyboard and touch, both themes, zoom 1.25 | `night12_screens_e2e.mjs` |
+| L12 | The menu name follows the saved name; a refused or blank name changes nothing | `night12_screens_e2e.mjs` |
+| L13 | The shop makes room for the open assistant at every width; hit testing at four sizes | `night12_screens_e2e.mjs` |
+
+The same browser checks on the clean base (`65e401f`) fail for L8, L9 and L13, as they should.
+
+The "Return or cancel" note from the media kit: the Cancel button on a saved bill opens a reviewed dialog that needs a reason. Only the
+old diagram was unclear.
+
+Extra faults found while testing, all fixed:
+
+1. Two corrections typed quickly: the first was dropped without a word, so "credit kar do" could be lost and the entry stay a credit sale
+   on the review. Sentences now wait their turn. One that has to be skipped after 1.5 s is named in the chat.
+2. Stop, or a newer sentence, while Sarthi was still working: its question or review could still be stored and catch the next "2".
+3. "I paid the supplier" opened Inventory but not its Suppliers part. The approval button said "save" for steps that only open a page.
+4. Found in my own L13 change by the older scripts, before release: the second Escape of "Esc twice" also closed the panel.
+
+Checks at this commit: backend 1,226 passed in five parallel parts (`bash pt.sh`); browser matrix 34 runs, 31 passed at first. The other
+three: `keyboard` and `night9b` were faults 1 and 4 above and pass after the fix, `local_provider` needed `SUBMISSION_MODE=0`.
+
+One early check of mine read the books before a save had answered and failed once; it now waits for the save itself and passed 3 of 3.
+
+Next: E, forecasts.

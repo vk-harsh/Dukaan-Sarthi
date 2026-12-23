@@ -312,7 +312,7 @@ class DraftingMixin:
         self, base: Base, who: Who, kind: str, prompt: str, cands: List[ClarificationCandidate], resume: Dict[str, Any], original: str,
     ) -> AssistantCommand:
         session, role, shop = who
-        self.context.set_clarification(session, role, f"{kind}_ambiguity", prompt, cands, original_text=original, shop_id=shop, resume=resume)
+        self.context.set_clarification(session, role, f"{kind}_ambiguity", prompt, cands, original_text=original, shop_id=shop, resume=resume, operation_id=base["operation_id"])
         cmd = self._ask_what(base, prompt, f"clarify_{kind}")
         cmd.clarification_options = cands
         cmd.error_code = {"customer": ErrorCode.CUSTOMER_AMBIGUOUS, "product": ErrorCode.PRODUCT_NOT_FOUND}.get(kind)

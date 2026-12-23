@@ -324,6 +324,7 @@ export function useAsistent() {
       fallback_reason?: string;
       operation_id?: string;
       execution_status?: string;
+      cancelled?: boolean;
       command_class?: string;
       risk_category?: number;
       error_code?: string | null;
@@ -372,7 +373,7 @@ export function useAsistent() {
     }>('post', '/api/intent/route', { text, planner_mode: 'bounded', session_id: getWindowSessionId(), ...(opts || {}) });
   }, [request]);
 
-  const cancelAssistant = useCallback(async (opts?: { session_id?: string; clear_memory?: boolean }) => {
+  const cancelAssistant = useCallback(async (opts?: { session_id?: string; clear_memory?: boolean; operation_id?: string }) => {
     return request<{ success: boolean }>('post', '/api/assistant/cancel', { session_id: getWindowSessionId(), ...(opts || {}) });
   }, [request]);
 

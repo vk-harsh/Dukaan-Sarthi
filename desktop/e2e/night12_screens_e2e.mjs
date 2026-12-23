@@ -152,6 +152,7 @@ const shopName = async () => {
   check('L12 a blank name is not kept', (await menu.innerText()) === long && (await call('GET', '/api/shop/profile')).shop_name === long);
   await page.reload({ waitUntil: 'networkidle' });
   check('L12 and it is still there after a reload', (await menu.innerText()) === long);
+  check('English is still chosen after opening again, on screen and for Sarthi', (await page.evaluate(() => document.documentElement.lang)) === 'en' && !/[\u0900-\u097F]/.test(await page.locator('main').innerText()));
   await context.close();
 };
 

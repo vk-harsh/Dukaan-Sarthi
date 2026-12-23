@@ -505,6 +505,13 @@ class AssistantCommandService(DraftingMixin):
 
         base = {"request_id": req_id, "operation_id": op_id, "input_source": src, "language": lk, "context_version": ctx_ver}
         who = (session_id, safe_role, safe_shop)
+        if self.context.is_cancelled(session_id, safe_role, op_id, shop_id=safe_shop):
+            return AssistantCommand(
+                **base, normalized_intent="cancel_pending", command_class=CommandClass.CANCELLATION, risk_category=RiskCategory.SAFE_READ_NAV,
+                status=ExecutionStatus.CANCELLED, cancelled=True, allow_ai_fallback=False,
+                message=_msg(lk, "Stopped. Nothing was changed.", "रोक दिया। कुछ बदला नहीं गया।", "Rok diya. Kuch badla nahi gaya."),
+                legacy_payload={"intent_type": "CONTROL", "sub_intent": "cancel_pending"},
+            )
 
         # 2. Pending clarification resolution (amount correction before choice, then ordinals / name)
         if asked is not None and phrasing.says_keep(said):
@@ -742,7 +749,7 @@ class AssistantCommandService(DraftingMixin):
                 ),
             ]
             prompt = localized_error(ErrorCode.AMBIGUOUS_TIME_REFERENCE, lk)
-            self.context.set_clarification(session_id, safe_role, "kal_tense", prompt, cands, original_text=raw_input, shop_id=safe_shop)
+            self.context.set_clarification(session_id, safe_role, "kal_tense", prompt, cands, original_text=raw_input, shop_id=safe_shop, operation_id=op_id)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent="clarify_kal_tense", command_class=CommandClass.CLARIFICATION,
@@ -893,7 +900,7 @@ class AssistantCommandService(DraftingMixin):
                 resume = {"kind": "bill", "legacy": self._blank_write("bill"), "state": {"items": [], "unclear": []}, "want": {"quantity": 1.0, "measure": None}, "at": 0}
             else:
                 resume = {"kind": "stock"}
-            self.context.set_clarification(session_id, safe_role, f"{ent_kind}_ambiguity", prompt, cands, original_text=ent_q, shop_id=safe_shop, resume=resume)
+            self.context.set_clarification(session_id, safe_role, f"{ent_kind}_ambiguity", prompt, cands, original_text=ent_q, shop_id=safe_shop, resume=resume, operation_id=op_id)
             return AssistantCommand(
                 request_id=req_id, operation_id=op_id, input_source=src, language=lk,
                 normalized_intent=f"clarify_{ent_kind}", command_class=CommandClass.CLARIFICATION,
