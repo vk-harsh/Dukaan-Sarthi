@@ -1,0 +1,29 @@
+{
+ "folder": "Dukaan-Sarthi-Media-2026-12-23-e14d848-Night12",
+ "source": "e14d848c98b9e5b08d14e055db6b5fde8d2c25d5",
+ "pictures": {
+  "all": 239,
+  "screens": 195,
+  "closeups": 44,
+  "new_captures": 239,
+  "reused": 0,
+  "old_ids_kept": 211,
+  "new_ids": 28
+ },
+ "claims": 39,
+ "small_zip": {
+  "bytes": 22509970,
+  "sha256": "0924659240d26371df80270e43b5b4603c33beffd4d4c663b29223ec72c35037",
+  "files": 217,
+  "pictures": 136,
+  "audit_problems": 0
+ },
+ "complete_zip": {
+  "bytes": 45793454,
+  "sha256": "a27818becd2c2132fdb9de69711de0211c58c636e1c6c3abc7a4bdad03f8bb5a",
+  "files": 337,
+  "audit_problems": 0,
+  "same_as_folder": true
+ },
+ "recapture_from_new_shop": "15 numbered scripts and the packaged one passed"
+}

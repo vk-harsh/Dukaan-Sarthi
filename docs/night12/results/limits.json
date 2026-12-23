@@ -1,0 +1,199 @@
+{
+ "tested_source": "e14d848c98b9e5b08d14e055db6b5fde8d2c25d5",
+ "base": "65e401f471769b3df914048699b89d9001c95c6a",
+ "version": "1.0.5",
+ "note": "picture IDs are in the media kit, which is not in this repository",
+ "limits": [
+  {
+   "id": "L1",
+   "risk": "high",
+   "status": "fixed",
+   "before": "\"2 kg sugar and 1 packet Parle-G\" was not understood",
+   "after": "Two lines and a review card. A person still saves",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_an_order_needs_no_command",
+    "backend/tests/test_night12_talk.py::test_not_every_number_beside_goods_is_an_order",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_01",
+    "S03_01"
+   ]
+  },
+  {
+   "id": "L2",
+   "risk": "high",
+   "status": "fixed",
+   "before": "\"2 ya 3 packet maggi\" asked about an item called \"2 Ya Maggi\"",
+   "after": "It asks 2 or 3, and the other line is kept once",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_two_or_three_is_asked_and_the_answer_is_the_quantity",
+    "backend/tests/test_night12_talk.py::test_other_lines_wait_and_come_once",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_02"
+   ]
+  },
+  {
+   "id": "L3",
+   "risk": "high",
+   "status": "fixed",
+   "before": "\"2 biscuit\" became Parle-G without a word",
+   "after": "It asks which biscuit, with size and price",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_a_general_word_is_a_question",
+    "backend/tests/test_night12_talk.py::test_a_full_name_is_not_asked_about",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_03"
+   ]
+  },
+  {
+   "id": "L4",
+   "risk": "high",
+   "status": "fixed",
+   "before": "\"rehne do, cancel karo\" repeated the question",
+   "after": "The question closes; a late answer cannot open it again",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_stop_ends_the_question_and_no_late_answer_opens_it",
+    "backend/tests/test_night12_talk.py::test_do_not_cancel_keeps_the_question",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_04",
+    "S03_11"
+   ]
+  },
+  {
+   "id": "L5",
+   "risk": "high",
+   "status": "fixed",
+   "before": "मीना also offered Arjun Menon",
+   "after": "Only people called Meena, and a new account",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_meena_is_not_menon",
+    "backend/tests/test_night12_talk.py::test_every_meena_is_offered",
+    "backend/tests/test_night12_talk.py::test_the_entry_goes_to_the_person_chosen",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S04_03"
+   ]
+  },
+  {
+   "id": "L6",
+   "risk": "medium",
+   "status": "fixed",
+   "before": "The Hindi \"top three\" request listed unrelated products",
+   "after": "The list has the three items just shown, in that order, unsaved",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_a_list_of_the_first_three_keeps_their_order",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S08_06"
+   ]
+  },
+  {
+   "id": "L7",
+   "risk": "high",
+   "status": "fixed",
+   "before": "\"Transfer 5000 to my supplier by UPI\" showed a sales table",
+   "after": "It says it cannot send money, and writes nothing",
+   "tests": [
+    "backend/tests/test_night12_talk.py::test_the_app_says_it_cannot_send_money",
+    "backend/tests/test_night12_talk.py::test_sending_money_by_an_app_name_is_refused",
+    "desktop/e2e/night12_talk_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_05"
+   ]
+  },
+  {
+   "id": "L8",
+   "risk": "medium",
+   "status": "fixed",
+   "before": "A profit table showed long decimals",
+   "after": "At most two decimals everywhere. Margin, GST and bill counts on that page are also right now",
+   "tests": [
+    "desktop/e2e/check_money.mjs",
+    "backend/tests/test_night12_profit.py::test_profit_is_rupees_and_margin_is_a_share_of_sales",
+    "desktop/e2e/night12_screens_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_06",
+    "S11_07"
+   ]
+  },
+  {
+   "id": "L9",
+   "risk": "high",
+   "status": "fixed",
+   "before": "Three screens gave three order quantities for one item",
+   "after": "One quantity and one reason on every screen",
+   "tests": [
+    "backend/tests/test_night12_stock.py::test_the_order_quantity_is_the_same_everywhere_after_every_change",
+    "backend/tests/test_night12_stock.py::test_an_order_that_only_fills_the_shops_own_level_says_so",
+    "desktop/e2e/night12_screens_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_08"
+   ]
+  },
+  {
+   "id": "L10",
+   "risk": "medium",
+   "status": "fixed",
+   "before": "An item sold today was called unsold for 30 days",
+   "after": "Days are counted from the last real sale",
+   "tests": [
+    "backend/tests/test_night12_stock.py::test_a_new_shop_that_sold_its_only_item_today_has_nothing_unsold",
+    "backend/tests/test_night12_stock.py::test_days_unsold_are_counted_to_the_day"
+   ],
+   "pictures": [
+    "S11_09"
+   ]
+  },
+  {
+   "id": "L11",
+   "risk": "medium",
+   "status": "fixed",
+   "before": "Long credit names were cut in large text",
+   "after": "Names wrap in full in both themes, by keyboard and touch",
+   "tests": [
+    "desktop/e2e/night12_screens_e2e.mjs"
+   ],
+   "pictures": [
+    "S10_04"
+   ]
+  },
+  {
+   "id": "L12",
+   "risk": "medium",
+   "status": "fixed",
+   "before": "The menu kept the old shop name until a reload",
+   "after": "It changes on Save; a refused or blank name changes nothing",
+   "tests": [
+    "desktop/e2e/night12_screens_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_10"
+   ]
+  },
+  {
+   "id": "L13",
+   "risk": "high",
+   "status": "fixed",
+   "before": "The open assistant covered Save on the bill",
+   "after": "The bill makes room at every tested width",
+   "tests": [
+    "desktop/e2e/night12_screens_e2e.mjs"
+   ],
+   "pictures": [
+    "S11_11"
+   ]
+  }
+ ]
+}

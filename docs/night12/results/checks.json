@@ -1,0 +1,98 @@
+{
+ "tested_source": "e14d848c98b9e5b08d14e055db6b5fde8d2c25d5",
+ "version": "1.0.5",
+ "checks": {
+  "date": "2026-12-23",
+  "source": "e14d848c98b9e5b08d14e055db6b5fde8d2c25d5",
+  "version": "1.0.5",
+  "backend_tests": {
+   "passed": 1370,
+   "failed": 0,
+   "skipped": 0,
+   "warnings": 13,
+   "seconds": 279,
+   "how": "one run of backend/tests in a git checkout"
+  },
+  "browser_checks": {
+   "suites": 34,
+   "passed": 732,
+   "failed": 0,
+   "by_suite": {
+    "night11_assistant": 12,
+    "order_reading": 11,
+    "assistant_ui": 14,
+    "shopkeeper_demo": 13,
+    "night11_saves": 30,
+    "billing": 46,
+    "keyboard": 0,
+    "maal": 46,
+    "uncertain_saves": 17,
+    "professional_ui": 27,
+    "home": 57,
+    "wave3": 8,
+    "night8_language": 14,
+    "night8_saves": 22,
+    "night8_restore": 29,
+    "night7a": 26,
+    "night9c": 17,
+    "night9b": 17,
+    "night10_counter": 11,
+    "night10_assistant": 13,
+    "night10_saves": 30,
+    "english:responsive": 4,
+    "night12_talk": 38,
+    "english:flows": 20,
+    "home_modes:layout": 6,
+    "conversation": 7,
+    "assistant_foundation": 9,
+    "predictive:empty": 0,
+    "local_provider": 10,
+    "predictive:demo": 6,
+    "home_modes:flows": 36,
+    "night8_demo": 13,
+    "night10_looks": 63,
+    "night12_screens": 60
+   },
+   "note": "a suite with 0 prints its result as one verdict and has no counted checks"
+  },
+  "riskiest_eight_suites_three_times": {
+   "passed_runs": 24,
+   "failed_runs": 0
+  },
+  "static": {
+   "type_check": "clean",
+   "lint": "clean",
+   "translations": "no missing text in 88 files",
+   "money_format": "32 of 32 values",
+   "git_diff_check": "clean"
+  },
+  "first_failures_on_earlier_commits": [
+   "night12_talk failed 1 of 4 runs at the suppliers page: a real race, reproduced and fixed before 4e1adf1",
+   "three suites failed at first on 79a87cd: two were real faults and were fixed, one needed its documented setting",
+   "b331869 passed everything, but its pictures showed a wrong reason beside two order quantities; fixed in e14d848 and everything was run again"
+  ]
+ },
+ "package": {
+  "date": "2026-12-23",
+  "source": "e14d848c98b9e5b08d14e055db6b5fde8d2c25d5",
+  "version": "1.0.5",
+  "installer": {
+   "file": "Dukaan Sarthi Setup 1.0.5.exe",
+   "bytes": 383657221,
+   "sha256": "E0617B68AD6C157FECDE3B91C9E0AA03E344BAAC156801E6187BB753B4B33736",
+   "signature": "not signed",
+   "folder": "release/final-1.0.5 of the main checkout (not in git)"
+  },
+  "three_separate_kinds_of_proof": {
+   "unpacked_app_opened": "yes: 28 checks and a 17-check demo passed on throwaway shops; the window shows the shop in 2.2 to 2.6 s; about 614 MB in all",
+   "installer_unpacked_and_compared": "yes: 3,198 files, all identical to the tested app",
+   "installed_on_windows": "NOT DONE: clean installation, update over an older version, desktop shortcut and uninstall need a spare computer"
+  },
+  "backend_program": {
+   "killed_during_saves": "2 kills in 60 saves: every confirmed bill was there, sending all again made no copies",
+   "restore": "a damaged backup and a wrong PIN were refused; a good backup came back",
+   "offline_speech": "the bundled model heard one synthetic recording with no network, first answer 1.6 s; this is not an accuracy test"
+  },
+  "scan": "no secrets, databases, logs or personal paths found in the package"
+ }
+}

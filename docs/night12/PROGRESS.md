@@ -10,11 +10,11 @@ Nothing is pushed, merged, tagged, published or installed. Raw run output stays 
 | B. Language test frozen | done | `backend/tests/night12_eval.py`, `fixtures/assistant_{dev,blind}_night12.jsonl`, `fixtures/night12_language.sha256` |
 | C. L1–L13 | done | 7603949, fd10c66, 8e23eed, 4411cd7, 79a87cd |
 | D. Assistant safety | done | 5e0f8a2 |
-| E. Forecast | done | afe31e4 and the next one |
-| F. Full checks | | |
-| G. Installer | | |
-| H. Media kit | | |
-| I. Handoff | | |
+| E. Forecast | done | afe31e4, d2d71d4 |
+| F. Full checks | passed on `e14d848` | `results/checks.json`, `LIMITS.md` |
+| G. Installer | built from `e14d848`, not signed, **not installed anywhere** | `results/checks.json` |
+| H. Media kit | done, outside git | section H, `results/media_kit.json` |
+| I. Handoff | done | the closing message of the session |
 
 ## Rules for the language test
 
@@ -36,7 +36,10 @@ Exposure note: while the reader was being written, eight blind sentences were pu
 | Development talks, first sentence right | 24/63 | 63/63 |
 | Development talks, right at the end | 26/63 | 62/63 |
 | Development talks, unsafe | 1 | 0 |
-| Blind talks | sealed (sha256 a0c421d8…) | not run |
+| Unseen talks, last of four sets, first sentence right | 29/75 | 61/75 |
+| Unseen talks, last of four sets, right at the end | 31/75 | 55/75 |
+
+All four sets, with their first results: `LANGUAGE.md`.
 
 DE11 is the one miss: its fixture names no bill for "1 cooking oil" then "2", so a correct bill counts as wrong. The fixture is locked and stays so.
 
@@ -49,7 +52,7 @@ DE11 is the one miss: its fixture names no bill for "1 cooking oil" then "2", so
 | L3 | "2 biscuit" became Parle-G | word list maps biscuit to one brand | asks among every product of that kind |
 | L4 | "rehne do, cancel karo" repeated the question | only fixed whole sentences stopped | `phrasing.says_stop` |
 | L5 | मीना offered Arjun Menon | only consonants were compared | `sounds_alike` also compares vowels, and comes first |
-| L6 | "टॉप तीन की खरीद लिस्ट बनाओ" not understood | टॉप, खरीद not in the word list | keeps the first three just shown |
+| L6 | "टॉप तीन की खरीद लिस्ट बनाओ" listed unrelated products | टॉप, खरीद not in the word list | keeps the first three just shown |
 | L7 | "Transfer 5000…" showed a sales table | "UPI" was read as a question | says it cannot send money |
 
 Changed test: "maggi 2 ya 3" in `test_order_reading.py` expected a question about an unknown word. It now expects "2 or 3?" for Maggi, as L2 asks.
@@ -92,4 +95,55 @@ Next: E, forecasts.
 `afe31e4` froze the plan and the candidate; the unseen run followed once. All six conditions hold, so the averaged forecast ships.
 Details: `FORECAST.md`. Tests: `backend/tests/test_night12_forecast.py`, and `forecast` in `night12_screens_e2e.mjs`.
 
-Next: F. Version 1.0.5, brand mark, freeze, then blind language results, full suites.
+## F. Final checks
+
+**Tested production commit: `e14d848c98b9e5b08d14e055db6b5fde8d2c25d5`.** Later commits on this branch change only `docs/night12/`.
+
+| Check on `e14d848` | Result |
+|---|---|
+| All backend tests, one run | 1,370 passed, 0 failed, 0 skipped, 13 warnings, 279 s |
+| Browser suites (`scripts/run_e2e_matrix.py`) | 34 of 34 at the first try, 732 counted checks |
+| Eight riskiest suites, three times each on new data | 24 of 24 |
+| Type check, lint, both builds, translations, money format, `git diff --check` | clean |
+| Last language set again (it is no longer unseen, so this only looks for damage) | 67/75 and 66/75, 0 unsafe, 0 writes |
+| Forecast series again | 0.976, as before |
+
+Failures on the way, before the final commit:
+- `79a87cd`: three browser suites failed at first. Two were real faults and were fixed; one needed its documented setting.
+- before `4e1adf1`: `night12_talk` failed 1 of 4 runs at the suppliers page. A slow page lost the choice of its tab. Reproduced, fixed.
+- `b331869`: everything passed, but the pictures showed a false reason. "Never more than sold" stood beside 22 bottles of water when 6 had
+  been sold: the amount filled the shop's own low-stock level. The amount was right, the sentence was not. Fixed in `e14d848`; all checks,
+  the build and all pictures were done again.
+
+More faults found and fixed after D: More analysis showed rupee profit as a percentage, added GST rates as if they were rupees, and counted
+bill lines as bills (`127d577`); staff could still see the owner's open purchase list; new answers appeared above that list, out of view
+(`4e1adf1`); the simple forecast was scored on other days than the chosen one (`b331869`).
+
+Two more notes on the language sets. Two openers of the second set repeat earlier ones (XL22, XL27). The sets and the parser have one author.
+
+## G. Installer
+
+`release/final-1.0.5/Dukaan Sarthi Setup 1.0.5.exe` in the main checkout, outside git. 383,657,221 bytes, SHA-256
+`E0617B68AD6C157FECDE3B91C9E0AA03E344BAAC156801E6187BB753B4B33736`, not signed. Three kinds of proof, kept apart:
+
+1. **Unpacked app opened:** 28 checks and a 17-check demo on throwaway shops. The order that 1.0.4 answered with "Nothing added" is read, reviewed
+   and saved. The backend program was killed twice in 60 saves and lost no confirmed bill. Speech ran offline on one synthetic recording.
+2. **Installer unpacked and compared:** 3,198 files, all the same as the tested app. No secrets, databases or logs.
+3. **Installed on Windows: not done.** No spare computer or sandbox was available.
+
+By hand, on a spare computer: a clean install with the unsigned warning; an update over 1.0.4 that keeps the shop's bills; the desktop shortcut
+opening the app; uninstall; a real microphone, printer and scanner.
+
+## H. Media kit
+
+`Documents/Dukaan-Sarthi-Media-2026-12-23-e14d848-Night12`, beside the old kit, which is unchanged. It is not in git.
+
+- 239 pictures, all taken again from the packaged `e14d848` app; none is reused. 211 keep their old ID, 28 are new.
+- The folder and both ZIPs, each extracted to its own folder, pass the audit: links, IDs, sizes, claims, duplicates, private data, offline gallery.
+- The directions in its RECAPTURE.md were followed from an empty folder: new shop, then all 15 numbered scripts and the packaged one. All passed.
+  This found one missing command, which was added.
+- The two-minute demo ran as written, by script, in 12 seconds.
+
+The demo shop is not fully repeatable: `seed_demo_shop.py` ranks old dues by the exact time, so seeding two hours later gives 3 of 28
+past repayments to other customers (dues 37,603.72 instead of 38,593.94). Bills, stock, drawer and forecast are the same. Left as it is, because
+changing it would change every benchmark that uses this shop. The kit says so.

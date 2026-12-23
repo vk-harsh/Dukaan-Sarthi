@@ -44,6 +44,11 @@ Against simple rules, on the same error (1 = Night 11 app, higher is worse): las
 Night 10's own scorer, unchanged except for the call that predicts: seven-day wins against the best simple rule *known afterwards* went
 from 1/12 and 4/12 to 5/12 and 7/12. 324 swaps of the future changed no earlier prediction.
 
+## The same series on the final code
+
+Run again on the final forecast code: 0.976 (0.957–0.994), pooled WAPE 23.84%, 33 better and 22 worse. 53 of the 55 series are identical. The other
+two come from the seeded demo shop, whose last day depends on the hour it is made.
+
 ## Limits
 
 - 14 and 30-day answers follow the same path. On development series their total is about 4% better than before and single days about 2% worse.
