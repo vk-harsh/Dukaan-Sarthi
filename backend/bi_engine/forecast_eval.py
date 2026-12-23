@@ -523,6 +523,7 @@ def evaluate_and_select(
 
     # Final unbiased held-out evaluation (ONLY evaluated on the untouched tail!)
     holdout_metrics: Optional[Dict[str, Any]] = None
+    base_seen: Dict[str, Any] = best_base
     interval_coverage_pct: Optional[float] = None
     if holdout_days > 0 and n > holdout_days:
         train_tail = sales[:n - holdout_days]
@@ -531,6 +532,8 @@ def evaluate_and_select(
         pred_tail = predict_with(methods, train_tail, len(actual_tail))
         naive_scale = float(np.mean(np.abs(train_tail[WEEK:] - train_tail[:-WEEK]))) if len(train_tail) > WEEK else None
         hm = compute_metrics(actual_tail, pred_tail, naive_scale=naive_scale)
+        # The simple rule is scored on the same days. Its error on earlier, easier days beside ours looked like a win for it.
+        base_seen = compute_metrics(actual_tail, predict_with([best_base["model"]], train_tail, len(actual_tail)), naive_scale=naive_scale)
         holdout_metrics = {
             "evaluation_set": "held_out",
             "requested_horizon": req_h,
@@ -578,8 +581,9 @@ def evaluate_and_select(
         "evaluation": eval_summary,
         "baseline_comparison": {
             "best_baseline": best_base["model"],
-            "best_baseline_mae": best_base["mae"],
-            "best_baseline_wape": best_base["wape"],
+            "best_baseline_name": MODEL_DISPLAY_NAMES[best_base["model"]].replace(" (baseline)", ""),
+            "best_baseline_mae": base_seen["mae"],
+            "best_baseline_wape": base_seen["wape"],
         },
         "interval_coverage_pct": interval_coverage_pct,
         "candidates": candidates,

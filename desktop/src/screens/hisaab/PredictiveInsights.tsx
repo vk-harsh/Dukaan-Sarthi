@@ -41,7 +41,7 @@ interface ForecastEvalResponse {
   interval_method?: string;
   interval_coverage_pct: number | null;
   evaluation: EvalSummary | null;
-  baseline_comparison: { best_baseline: string; best_baseline_mae: number; best_baseline_wape: number | null } | null;
+  baseline_comparison: { best_baseline: string; best_baseline_name: string; best_baseline_mae: number; best_baseline_wape: number | null } | null;
   evaluated_at: string;
   tomorrow: { business_date: string; expected: number; low: number | null; high: number | null } | null;
   week: ForecastWeek | null;
@@ -281,7 +281,11 @@ export function PredictiveInsights({
                     </dl>
                     {evalData.baseline_comparison && (
                       <p className="mt-2 text-xs text-slate-500">
-                        Baseline: <span className="font-mono">{evalData.baseline_comparison.best_baseline}</span> (MAE {rupees(evalData.baseline_comparison.best_baseline_mae)})
+                        {t(
+                          `Baseline, unhi dinon par sabse achha simple tareeka (${evalData.baseline_comparison.best_baseline_name}): MAE ${rupees(evalData.baseline_comparison.best_baseline_mae)}`,
+                          `Baseline, उन्हीं दिनों पर सबसे अच्छा सरल तरीका (${evalData.baseline_comparison.best_baseline_name}): MAE ${rupees(evalData.baseline_comparison.best_baseline_mae)}`,
+                          `Baseline, the best simple method on the same days (${evalData.baseline_comparison.best_baseline_name}): MAE ${rupees(evalData.baseline_comparison.best_baseline_mae)}`
+                        )}
                       </p>
                     )}
                     <p className="mt-1 text-xs text-slate-500">{evalData.selection_reason}</p>

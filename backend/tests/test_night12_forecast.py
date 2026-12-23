@@ -162,3 +162,10 @@ def test_no_range_is_shown_until_there_is_one(lang):
     without = _message([{**day, "interval_available": False}], date(2026, 12, 23), 8, True, lang)
     assert without.count("₹") == 1 and "(" not in without, without
     assert _message([{**day, "low": 2100.0, "high": 3500.0, "interval_available": True}], date(2026, 12, 23), 8, True, lang).count("₹") == 3
+
+
+def test_the_simple_method_is_scored_on_the_same_days_as_ours():
+    sales = np.concatenate([np.full(60, 100.0), np.full(7, 300.0)])  # calm days first, then a jump nobody could see coming
+    got = fe.evaluate_and_select(sales, horizon=7)
+    assert got["evaluation"]["evaluation_set"] == "held_out"
+    assert got["evaluation"]["mae"] == 200 and got["baseline_comparison"]["best_baseline_mae"] == 200  # not the 0 of the calm days
