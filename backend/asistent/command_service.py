@@ -61,6 +61,8 @@ from bi_engine.intent_router import khata_party, normalize_hinglish_spoken_numbe
 
 # ── Patterns ───────────────────────────────────────────────────────────
 
+# Something said may be taken back in the same sentence. Only a quick look: `settled` decides.
+_TAKEN_BACK = re.compile(r"\b(?:nahi+n?|nahee|nai|no|sorry|oops|galti|galat|mistake|mean|matlab|balki|actually)\b|नही|सॉरी|माफ|गलत|मतलब|बल्कि", re.I)
 _QUOTED_CMD_RE = re.compile(
     r"""^\s*(?:he|she|they|someone|customer|usne|kisi\s+ne)?\s*(?:said|asked|told|bol\s+raha|bola|kaha)\s+["'](.+?)["']""",
     flags=re.IGNORECASE,
@@ -479,6 +481,9 @@ class AssistantCommandService(DraftingMixin):
                 legacy_payload={"intent_type": "UNKNOWN", "sub_intent": "invalid_input"},
             )
 
+        if services_ctx is not None and _TAKEN_BACK.search(raw_input):
+            # Before anything else reads it: "make it 3" is part of this order, not a change to an open one.
+            raw_input = services_ctx.shop_ops.settled(raw_input) or raw_input
         raw, ql, prefix_stripped = _normalize_text(raw_input, assistant_name)
         said = normalize_devanagari_text(raw).lower().replace("’", "'")  # roman letters, nothing dropped
 
@@ -1002,8 +1007,11 @@ class AssistantCommandService(DraftingMixin):
         no_entry = sub == "write_khata" and not (legacy.get("customer_hint") and legacy.get("amount_hint"))  # "… khate mein likh lo" after goods
         if services_ctx is not None and (legacy.get("intent_type") in ("UNKNOWN", "READ") or no_entry or sub in ("update_khata_draft", "write_daybook")):
             order = services_ctx.shop_ops.plain_order_draft(raw)  # "2 kg sugar and 1 Parle-G", with nothing said about a bill
-            if order and sub == "write_daybook" and order["goods"] < 2:
-                order = None  # "chai 50 rupaye": the shop's own expense
+            if sub == "write_daybook" and not (order and order["goods"] >= 2):
+                # "Chai 50 rupaye" is the shop's own expense. "2 Tetley chai" counts packets, and no money was named.
+                counted = re.match(r"\W*(?:\d|(?:ek|do|teen|char|chaar|paanch|chhe|saat|aath|nau|das|one|two|three|four|five|six)\b)", said)
+                if order and not (counted and not phrasing.names_money(said)):
+                    order = None
             if order:
                 legacy = self._blank_write("bill")
         if legacy.get("sub_intent") in ("write_khata", "write_daybook"):

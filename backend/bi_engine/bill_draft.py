@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set
 from bi_engine.hinglish_lexicon import (
     devanagari_word_replacer, join_digit_groups, normalize_devanagari_text, normalize_indian_numbers_and_units,
 )
-from bi_engine.spoken import SMALL, goods_phrase, is_hindi, misspelt_goods, same_goods, sounds_same, spoken_numbers
+from bi_engine.spoken import SMALL, brands_of, goods_phrase, is_hindi, misspelt_goods, same_goods, sounds_same, spoken_numbers
 
 _MEASURES: Dict[str, Tuple[str, float]] = {
     **{u: ("g", 1000.0) for u in ("kg", "kgs", "kilo", "kilos", "kilogram")},
@@ -57,7 +57,7 @@ _HINDI_WORDS = devanagari_word_replacer({
     "गड्डी": "gaddi", "पैकेज": "packet", "पैक": "pack", "ट्रे": "tray", "पाउच": "pouch", "मिलीलीटर": "ml", "किग्रा": "kg", "केजी": "kg",
     "पत्ती": "patti", "गेहूं": "gehu", "देसी": "desi", "पाउडर": "powder", "बर्तन": "bartan", "धोने": "dhone", "नहाने": "nahane", "वॉशिंग": "washing", "डिटर्जेंट": "detergent",
     "टूथपेस्ट": "toothpaste", "पेस्ट": "paste", "लाल": "lal", "मिर्च": "mirch", "सरसों": "sarson",
-    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "bar", "मकान": "makan", "नंबर": "nambar", "नम्बर": "nambar", "फ्लैट": "flat", "गली": "gali", "मंजिल": "floor", "गलती": "galti", "पिछला": "pichla",
+    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "bar", "मकान": "makan", "अरे": "arre", "रुको": "ruko", "रुकिए": "rukiye", "यार": "yaar", "हाँ": "haan", "हां": "haan", "नंबर": "nambar", "नम्बर": "nambar", "फ्लैट": "flat", "गली": "gali", "मंजिल": "floor", "गलती": "galti", "पिछला": "pichla",
     "ग्रा": "gram", "अन्ना": "anna", "व": "aur", "कुछ": "kuch", "डबल रोटी": "bread", "मैं": "main", "मुझे": "mujhe", "मुझको": "mujhe", "हमें": "hume", "हमको": "hume", "लगेगा": "chahiye", "लगेंगे": "chahiye", "हूँ": "hoon", "हूं": "hoon", "दूंगा": "dunga", "दूंगी": "dunga", "लूंगा": "le lunga", "लूंगी": "le lunga",
 })
 # Never a product by themselves. A shop that sells "Uncle Chipps" or "Good Day" keeps those words: see `_quiet`.
@@ -77,17 +77,22 @@ _POLITE_PHRASE_RE = re.compile(
 _OTHER_NUMBERS_RE = re.compile(
     r"(?:\b(?:mera\s+|my\s+)?(?:number|nambar|mobile|phone|contact)\s*(?:no\.?|number)?\s*(?:is|hai|:)?\s*)?(?<!\d)\+?\d{10,12}(?!\d)(?:\s+(?:hai|pe|par|call))*"
     r"|\b(?:pichhl[iea]|pichl[iea]|purana)\s+hisa+b\b[^,]*|\b(?:(?:rate|price|daam|bhav)\s+)?\d+\s+(?:rupaye\s+)?hai\s+na?\b[^,]*|\bkal\s+\d+\s+wala\s+bill\b[^,]*"
-    r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:flat|gate|room|house|maka+n|gali|dukaan\s+(?:no\.?|number|nambar)|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe))?"
+    r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:(?:my|mera|meri|hamara|our)\s+)?(?:flat|gate|room|house|maka+n|ghar\s+(?:ka\s+)?(?:no\.?|number|nambar)|gali|dukaan\s+(?:ka\s+)?(?:no\.?|number|nambar)|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*(?:is\s+|hai\s+)?[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe|hai))?"
     r"|\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,]*?\b(?:liya|liye|li|diya|diye|mangaya|mangwaya|took|bought|ordered)\b(?:\s+(?:tha|thi|the))?"
     r"|\b\d+\s+(?:ka\s+note|baje|log)\b[^,]*|\b\d+(?:st|nd|rd|th)\b[^,]*"
     r"|\b(?:shop|street|lane|plot|block|building|galli)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*\d+[a-z]?\b(?!\s*(?:kilo|kg|gram|litre|packet|pack))"
 )
+def without_other_numbers(text: str) -> str:
+    """`text` without phone, flat and house numbers."""
+    return _OTHER_NUMBERS_RE.sub(" ", _HINDI_WORDS(text))
+
+
 # "Last week I bought 5 kg sugar" tells what happened. "Pichhli baar liya tha, 2 kg chini" points back and then orders: a pause stands between.
 _ALREADY_RE = re.compile(
     r"\b(?:pichhl[iea]|pichl[iea]|last|kal|yesterday|us\s+din)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered|purchased|kharid\w*)\b(?:\s+(?:tha|thi|the)\b)?(?!\s+(?:tha|thi|the)\b)(?=\s+[^\s,.;])"
     rf"|{_NUM}[^,.;]*\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered)\b")
 _WRONG = r"(?:nahi+n?|nahee|nai|sorry|oops|galti(?:\s+se)?|galat|(?:written\s+)?by\s+mistake|mistake|i\s+mean|matlab|balki|actually|make\s+(?:it|that))"
-_BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|that|to|is|was|bas|please|sirf|only|kar\s+do|karo)"
+_BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|that|to|is|was|bas|please|sirf|only|kar\s+do|karo|wait|oh|ohh|oho|ruko|rukiye|hold\s+on|ek\s+minute|one\s+(?:minute|second|sec)|haan|yaar|just|i|said|bola|matlab)"
 
 
 @lru_cache(maxsize=30000)  # every product name is read again for every line of an order
@@ -188,6 +193,9 @@ def match_products(
         for w in every:
             near[w] = frozenset(difflib.get_close_matches(w, shop_words, n=len(shop_words) or 1, cutoff=0.75))
     close = [n for n in catalog if all(near[w] & _name_words(n) for w in words) and sizes <= sizes_of(n)]
+    if not close:
+        makers = [brands_of(w) for w in re.sub(r"\b(?:cold|soft) drinks?\b", "colddrink", " ".join(words)).split()]
+        close = [n for n in catalog if all(m & _name_words(n) for m in makers) and sizes <= sizes_of(n)]
     return close, False
 
 
@@ -426,7 +434,34 @@ class _Shop:
 _UNKNOWN: Dict[str, Any] = {"quantity": 0.0, "measure": None}  # asks for the quantity: nothing is sold in zeros
 
 
-def _tidy(text: str, either: List[Dict[str, Any]]) -> str:
+def _said_last(q: str, sells: Callable[[str], bool] = lambda _name: True) -> str:
+    """
+    "3 kilo aloo nahi 4 kilo aloo" and "2 chai, nahi 3 kar do" are 4 kilo aloo and 3 chai. `q` is tidy text.
+    It needs a word that takes the first amount back, and the same goods or none after the second amount.
+    """
+    gap = r"[\s,.…:–-]*"
+    one = rf"(?<![\d.])({_NUM})(?:\s*({_UNIT}|{_PACKS})\b)?"
+    name, end = r"([a-z\u0900-\u097f][^\d,.]*?)", r"(?![\w\u0900-\u097f])"
+    back = rf"{end}{gap}(?:{_BETWEEN}\b{gap})*\b(?:{_WRONG}|no)\b{gap}(?:(?:{_BETWEEN}|{_WRONG})\b{gap})*"
+    verb = r"(?=\s*(?:$|[,.]|(?:(?:kar|rakh|likh|bana|de|bhej)\s+(?:do|dena|lo|dijiye|dijiyega)|karo|kardo|rakho|likho|please|pls|only|hi)\b))"
+    q = re.sub(rf"{one}\s+{name}{back}{one}\s+\3{end}(?!\s+{_WRONG})", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]}" if sells(m[3]) else m[0], q)
+    q = re.sub(rf"(?<![\w\u0900-\u097f]){name}\s+{one}{back}\1\s+{one}(?!\s+{_WRONG})", lambda m: f"{m[1]} {m[4]} {m[5] or m[3] or ''}" if sells(m[1]) else m[0], q)
+    # "to house no 9" is a number, not a change of mind.
+    back = back.replace("|no)", r"|(?<=[,.…–-]\s)no|no(?!\s*\d))", 1)
+    return re.sub(rf"{one}\s+{name}{back}{one}{verb}", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]} " if sells(m[3]) else m[0], q)
+
+
+def settled(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str]) -> Optional[str]:
+    """`text` with an amount of goods that was taken back replaced by the one said after it. None when nothing was taken back."""
+    said = _tidy(text, [], settle=False)
+    if not re.search(rf"\b(?:{_WRONG}|no)\b", said) or len(re.findall(_NUM, said)) < 2:
+        return None
+    shop = _Shop(catalog, aliases)
+    last = _said_last(said, lambda name: bool(shop.match(shop.quiet(name))[0]))
+    return re.sub(r"\s+", " ", last).strip() if last != said else None
+
+
+def _tidy(text: str, either: List[Dict[str, Any]], settle: bool = True) -> str:
     """One line in roman letters, numbers as digits, and "3 kilo, nahi 2 kilo" as 2 kilo. Amounts not settled yet go to `either`."""
     q = re.sub(r"(?m)^\s*\d{1,2}[.)]\s+", "", str(text))  # a numbered list
     q = re.sub(r"[\n\r;।]+", " , ", re.sub("[‘’`]", "'", q))
@@ -446,11 +481,9 @@ def _tidy(text: str, either: List[Dict[str, Any]]) -> str:
     one = rf"(?<![\d.])({_NUM})(?:\s*({_UNIT}|{_PACKS})\b)?"
     q = re.sub(rf"{one}[\s,]+not\s+{one}", lambda m: f"{m[1]} {m[2] or m[4] or ''}", q)  # 6 packets, not 9
     gap = r"[\s,.…:–-]*"
-    # "3 kilo aloo nahi 4 kilo aloo": the same words again with another amount, so only the second one is meant.
-    name = r"([a-z\u0900-\u097f][^\d,.]*?)"
-    back = rf"{gap}(?:{_BETWEEN}\b{gap})*\b(?:{_WRONG}|no)\b{gap}(?:(?:{_BETWEEN}|{_WRONG})\b{gap})*"
-    q = re.sub(rf"{one}\s+{name}{back}{one}\s+\3(?![\w\u0900-\u097f])(?!\s+{_WRONG})", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]}", q)
-    q = re.sub(rf"(?<![\w\u0900-\u097f]){name}\s+{one}{back}\1\s+{one}(?!\s+{_WRONG})", lambda m: f"{m[1]} {m[4]} {m[5] or m[3] or ''}", q)
+    if not settle:
+        return q
+    q = _said_last(q)
     return re.sub(
         rf"{one}{gap}(?:{_BETWEEN}\b{gap})*\b{_WRONG}\b{gap}(?:(?:{_BETWEEN}|{_WRONG})\b{gap})*{one}(?!\s+{_WRONG})",
         lambda m: f"{m[3]} {m[4] or m[2] or ''}", q)
@@ -564,7 +597,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             seg = seg[:-3]
         doubt = bool(wrong.search(seg)) and not set(wrong.search(seg).group(0).split()) <= shop.words
         turned_down = bool(re.search(rf"\d\s*(?:(?:{_UNIT}|{_PACKS})\s*)?{_WRONG}\s*$", seg))  # "3 kilo, 5 nahi"
-        if lines and re.fullmatch(rf"(?:(?:{_BETWEEN}|{_WRONG})\s+)*(?:{_WRONG}|no)(?:\s+(?:{_BETWEEN}|{_WRONG}))*", seg):
+        if lines and re.search(rf"\b(?:{_WRONG}|no)\b", seg) and not re.search(r"\d", seg) and not shop.match(re.sub(rf"\b(?:{_WRONG}|no)\b", " ", seg).strip())[0]:
             lines[-1].update(doubt=True, retold=True)  # "2 kg sugar, no, …": the line before was wrong
             continue
         refused = re.fullmatch(rf"(.*\S)\s+{_WRONG}", seg)

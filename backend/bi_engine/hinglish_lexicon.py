@@ -187,7 +187,7 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "इनमें": "inmein", "इनमे": "inmein", "उनमें": "unmein", "उनमे": "unmein", "सबसे": "sabse", "तेज़": "tez", "तेज": "tez", "ज़्यादा": "zyada", "ज्यादा": "zyada",
     "पहले": "pehle", "पहला": "pehla", "दूसरा": "doosra", "आखिरी": "aakhri", "लिस्ट": "list", "सूची": "list", "बना दो": "bana do",
     "या": "ya", "अथवा": "ya", "टॉप": "top", "खरीद": "khareed", "ऑर्डर": "order", "आर्डर": "order", "ट्रांसफर": "transfer", "सप्लायर": "supplier", "पेमेंट": "payment",
-    "फर्क": "farak", "फ़र्क": "farak", "बदला": "badla", "कम": "kam", "नकद": "cash", "कैश": "cash", "यूपीआई": "upi", "चुकाए": "chukaye", "वापस": "wapas",
+    "फर्क": "farak", "फ़र्क": "farak", "बदला": "badla", "कम": "kam", "नकद": "cash", "कैश": "cash", "यूपीआई": "upi", "जीपे": "gpay", "जी पे": "gpay", "गूगल पे": "gpay", "फोनपे": "phonepe", "फोन पे": "phonepe", "पेटीएम": "paytm", "सप्लायर": "supplier", "चुकाए": "chukaye", "वापस": "wapas",
     "दिया": "diya", "दिए": "diye", "लिया": "liya", "लिए": "liye", "मिले": "mile",
     "मिल गए": "mil gaye", "मिल गये": "mil gaye", "मिल गया": "mil gaya", "मिला": "mila", "हटाते": "hatate", "हटाएं": "hataye", "हटाएँ": "hataye",
     "आइटम": "item", "सामान को": "samaan ko", "तारीख": "tareekh", "तारीख़": "tareekh",

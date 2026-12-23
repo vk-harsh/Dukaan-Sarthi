@@ -358,3 +358,69 @@ def test_a_choice_turned_down_alone_is_not_picked(talk):
 ])
 def test_a_phone_number_is_not_an_amount_and_paytm_can_be_a_verb(text, sends):
     assert phrasing.asks_to_send_money(text) is sends
+
+
+# ── What the second unseen run got wrong (commit b061456: 105 of 120, 5 of them unsafe). Tested as rules, over many wordings ──
+GOODS = {"en": (("sugar", SUGAR, "kg"), ("maggi", MAGGI, "packets"), ("oreo", OREO, "")), "hinglish": (("cheeni", SUGAR, "kilo"), ("maggi", MAGGI, "packet"), ("oreo", OREO, "")),
+         "hi": (("चीनी", SUGAR, "किलो"), ("मैगी", MAGGI, "पैकेट"), ("ओरियो", OREO, ""))}
+TAKES_BACK = {"en": ("no", "sorry", "no wait", "oh sorry", "no no", "sorry I mean", "actually", "oops", "wait, no"), "hinglish": ("nahi", "arre nahi", "sorry", "nahi nahi", "galti se", "nahi bhaiya", "ruko, nahi"),
+              "hi": ("नहीं", "अरे नहीं", "सॉरी", "नहीं नहीं", "नहीं भैया")}
+AGAIN = {"en": "make it {n}", "hinglish": "{n} kar do", "hi": "{n} कर दो"}
+
+
+@pytest.mark.parametrize("lang", list(GOODS))
+def test_an_amount_taken_back_is_never_billed(route, lang):
+    before, right, said = ev.base.row_counts(route.ctx), 0, 0
+    for word, name, unit in GOODS[lang]:
+        for no in TAKES_BACK[lang]:
+            one, two = f"2 {unit} {word}".replace("  ", " "), f"5 {unit} {word}".replace("  ", " ")
+            for text in (f"{one}, {no}, {two}", f"{one} {no} {two}", f"{one}... {no}, {AGAIN[lang].format(n=5)}", f"{one}, {no} {AGAIN[lang].format(n=5)}"):
+                form = n12.Form(route, f"back{lang}{said}", "owner")
+                out = route.say(text, lang, form.session, "owner")
+                form.apply(out)
+                got = [(i["name"], i["q"]) for i in n12.lines(form.bill)]
+                assert out.get("sub_intent") not in ("write_daybook", "write_khata") and form.khata is None, (text, out["message"])
+                assert got == [(name, 5)] or (not got and out["execution_status"] == "needs_clarification"), (text, got, out["message"])
+                right, said = right + (got == [(name, 5)]), said + 1
+    assert ev.base.row_counts(route.ctx) == before
+    assert right >= 0.9 * said, (right, said)
+
+
+@pytest.mark.parametrize("text", ["aaj 5 maggi toot gaye", "5 ande kharab ho gaye", "आज 5 मैगी टूट गए", "2 log aa gaye", "3 packets got damaged", "2 oreo chori ho gaye", "4 grahak chale gaye"])
+def test_a_count_of_things_is_not_money_spent(talk, text):
+    out, got = talk(text)
+    assert not out.get("ui_plan") and got == {}, (text, out.get("sub_intent"))
+
+
+@pytest.mark.parametrize("text, amount", [("500 rupaye bijli mein gaye", 500), ("chai 50 rupaye", 50), ("200 kharcha chai ka", 200), ("bijli ka bill 1500 kharcha", 1500), ("5 rupaye ke ande toot gaye", 5)])
+def test_money_spent_is_still_an_expense(talk, text, amount):
+    out, _got = talk(text)
+    assert out["sub_intent"] == "write_daybook" and out["ui_plan"][-1]["payload"]["amount"] == amount
+
+
+@pytest.mark.parametrize("text", ["my flat is A-402, please send 3 maggi", "ghar number 402, 3 maggi bhej dena", "घर नंबर 402, 3 मैगी भेज देना", "mera ghar number 402 hai, 3 maggi", "our house no. 12, 3 maggi please", "3 maggi to house no 12", "3 maggi, room no 12"])
+def test_where_to_send_it_is_not_how_much(talk, text):
+    out, got = talk(text)
+    assert got == {MAGGI: 3}, (text, out["message"])
+
+
+@pytest.mark.parametrize("text, ask", [("1 toothpaste", {"Colgate Strong Teeth 200g"}), ("2 shampoo", {"Clinic Plus Shampoo 175ml"}), ("1 cold drink", {"Coca-Cola 750ml"}), ("1 टूथपेस्ट", {"Colgate Strong Teeth 200g"})])
+def test_a_kind_of_goods_no_name_says_is_asked_or_found(talk, text, ask):
+    out, got = talk(text)
+    assert set(got) == ask or ask <= set(n12.options(out)), (text, got, out["message"])
+
+
+def test_a_brand_is_only_a_suggestion():
+    from bi_engine.bill_draft import match_products
+
+    shelf = {n: {"unit": "pcs", "category": ""} for n in ("Pepsodent 150g", "Sensodyne 75g", "Gemini Oil 1L")}
+    names, sure = match_products("toothpaste", shelf, {})
+    assert set(names) == {"Pepsodent 150g", "Sensodyne 75g"} and not sure
+    assert match_products("toothpaste", {"Pepsodent 150g": shelf["Pepsodent 150g"]}, {}) == (["Pepsodent 150g"], False)
+    assert match_products("जेमिनी तेल", shelf, {}) == (["Gemini Oil 1L"], True)
+
+
+@pytest.mark.parametrize("text", ["ब्रेड वाले सप्लायर को 1200 जीपे कर दो", "supplier ko 1200 phonepe kar do"])
+def test_sending_money_by_an_app_name_is_refused(talk, text):
+    out, _got = talk(text)
+    assert out["sub_intent"] == "cannot_send_money"

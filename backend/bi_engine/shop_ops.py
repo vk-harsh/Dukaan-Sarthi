@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.ingestion import DataIngestionSkill
-from bi_engine.bill_draft import parse_bill_text, plain_order
+from bi_engine.bill_draft import parse_bill_text, plain_order, settled
 from bi_engine.intent_router import format_inr, parse_indian_mobile, validate_assistant_name
 from bi_engine.inventory import InventoryService
 from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
@@ -909,6 +909,10 @@ class ShopOperationsService:
         """The same for a sentence that does not mention a bill. None when it is not plainly an order."""
         parsed = plain_order(text, self._load_product_catalog_map(), self.product_aliases(), self._people)
         return {**self._as_bill_draft(parsed), "goods": parsed["goods"]} if parsed else None
+
+    def settled(self, text: str) -> Optional[str]:
+        """"2 Tetley tea, no, make it 3" as "3 tetley tea". None when no amount of goods was taken back."""
+        return settled(text, self._load_product_catalog_map(), self.product_aliases())
 
     def _people(self) -> List[str]:
         return [str(c["name"]) for c in self.list_customers()]

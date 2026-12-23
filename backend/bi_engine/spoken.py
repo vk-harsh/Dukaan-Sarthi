@@ -206,7 +206,8 @@ def sounds_same(a: str, b: str) -> bool:
         return a == b
     hindi, latin = (a, b) if is_hindi(a) else (b, a)
     # The य between two vowels is often only the way from one to the other: ओरियो and Oreo, but प्रिया and Priya.
-    return any(_same_sound(_sound_hindi(w), _sound_latin(latin)) for w in {hindi, re.sub("[िीे]य(?=[ािीुूेैोौ])", "", hindi)})
+    # A Latin g before e or i has two sounds: Gemini is जेमिनी, and gehu is गेहूं.
+    return any(_same_sound(_sound_hindi(w), _sound_latin(l)) for w in {hindi, re.sub("[िीे]य(?=[ािीुूेैोौ])", "", hindi)} for l in {latin, re.sub("g(?=[eiy])", "j", latin)})
 
 
 def _same_sound(one: Sound, two: Sound) -> bool:
@@ -282,6 +283,29 @@ def same_goods(word: str) -> FrozenSet[str]:
         if word in group or (is_hindi(word) and any(sounds_same(word, w) for w in group)):
             out |= group
     return frozenset(out)
+
+
+# Kinds of goods that packets seldom name. Only good enough to ask "which one?", never to put one on a bill.
+_BRANDS: Tuple[Tuple[FrozenSet[str], FrozenSet[str]], ...] = tuple((frozenset(a.split()), frozenset(b.split())) for a, b in (
+    ("toothpaste manjan", "colgate pepsodent closeup sensodyne dabur meswak patanjali himalaya vicco babool"),
+    ("soap sabun saabun", "lux lifebuoy dettol santoor cinthol dove pears margo hamam medimix rexona liril godrej"),
+    ("shampoo", "clinic sunsilk dove head pantene tresemme himalaya chik"),
+    ("detergent surf", "surf ariel tide wheel ghadi nirma rin henko"),
+    ("biscuit biscuits", "parle oreo marie krackjack monaco bourbon tiger britannia unibic sunfeast hide good"),
+    ("chips wafers", "lays kurkure bingo uncle balaji haldiram pringles"),
+    ("chocolate chocolates", "kitkat dairy munch perk snickers amul gems star"),
+    ("colddrink", "coca coke pepsi sprite thums fanta limca mirinda maaza frooti slice up"),
+    ("noodles noodle", "maggi yippee ramen wai knorr"),
+    ("coffee", "nescafe bru sunrise continental"),
+    ("tea chai", "tata red taj wagh society tetley lipton brooke"),
+    ("water pani paani", "bisleri kinley aquafina bailley"),
+))
+
+
+@lru_cache(maxsize=4096)
+def brands_of(word: str) -> FrozenSet[str]:
+    """Makers of the kind of goods `word` names, in either script."""
+    return frozenset().union(*(brands for kinds, brands in _BRANDS if word in kinds or (is_hindi(word) and any(sounds_same(word, k) for k in kinds))))
 
 
 # Two or three words that name one kind of goods. The right side is in the words above, so it still has to match a product.

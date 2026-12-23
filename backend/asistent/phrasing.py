@@ -11,6 +11,8 @@ import unicodedata
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from bi_engine.bill_draft import without_other_numbers
+
 _NUMBER_WORDS = {
     "ek": 1, "one": 1, "do": 2, "two": 2, "teen": 3, "three": 3, "char": 4, "chaar": 4, "four": 4, "paanch": 5, "panch": 5,
     "five": 5, "chhe": 6, "six": 6, "saat": 7, "seven": 7, "aath": 8, "eight": 8, "nau": 9, "nine": 9, "das": 10, "ten": 10,
@@ -279,6 +281,11 @@ _NOT_SENDING = re.compile(
     r"|show|dikha\w*|total|totals|report|list|history|reminder|receipt|link|message|sms|whatsapp|request|forecast|sales|bikri|udhaar|jama|khat[ae]|mode|later|baad|dunga|dungi|denge|karunga|karungi)\b")
 
 
+def names_money(text: str) -> bool:
+    """Whether the sentence says that its number is money, or is about spending."""
+    return bool(re.search(rf"\b{_MONEY_WORD}(?!\w)|₹|\b(?:kharch\w*|expenses?|bijli|rent|salary|bhada|kiraya)\b", text))
+
+
 def paid_a_supplier(text: str) -> bool:
     """ "Supplier ko 5000 diye", "record 5000 paid to my supplier": money already given, to be written down."""
     return bool(
@@ -290,7 +297,9 @@ def paid_a_supplier(text: str) -> bool:
 def asks_to_send_money(text: str) -> bool:
     """ "Transfer 5000 to my supplier by UPI". Not a payment that already happened, not a question, not goods to be sent."""
     s = re.sub(r"(?<=\d),(?=\d{2,3})", "", text.lower())
-    # "…, my number is 98…": where to call, not how much.
+    # A flat or phone number says where, not how much.
+    placed = without_other_numbers(s)
+    s = placed if re.search(r"\d", placed) else s
     s = re.sub(r"\b(?:number|nambar|mobile|phone|contact|whatsapp)\s*(?:no\.?|number)?\s*(?:is|hai|:|par|pe|on)?\s*\+?\d{10,12}\b", " ", s)
     if re.search(r"\d", re.sub(r"(?<!\d)\+?\d{10,12}(?!\d)", " ", s)):
         s = re.sub(r"(?<!\d)\+?\d{10,12}(?!\d)", " ", s)
