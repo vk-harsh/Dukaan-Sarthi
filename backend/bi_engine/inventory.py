@@ -347,10 +347,11 @@ class InventoryService:
                 status = "slow"
             else:
                 status = "ok"
-            suggested = 0
+            suggested, fills_level = 0, False
             if status in ("out", "low"):
-                cover = min(per_day * REORDER_COVER_DAYS, sold)
-                suggested = max(math.ceil(cover - stock), math.ceil(item["reorder_level"] - stock), 1)
+                by_sales = math.ceil(min(per_day * REORDER_COVER_DAYS, sold) - stock)
+                by_level = math.ceil(item["reorder_level"] - stock)
+                suggested, fills_level = max(by_sales, by_level, 1), by_level > max(by_sales, 0)
             item.update(
                 avg_daily_sales=round(per_day, 2),
                 days_left=days_left,
@@ -358,6 +359,7 @@ class InventoryService:
                 idle_days=idle_days,
                 status=status,
                 suggested_order_qty=suggested,
+                order_fills_level=fills_level,  # the shop's own low-stock level asked for more than recent sales did
             )
             items.append(item)
             counts[status] += 1

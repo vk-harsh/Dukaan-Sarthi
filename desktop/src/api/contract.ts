@@ -30,6 +30,7 @@ export interface StockItem extends Product {
   idle_days: number; // whole days since the last sale, or since it was added or refilled
   status: StockState;
   suggested_order_qty: number;
+  order_fills_level: boolean;
 }
 
 export interface StockStatus {

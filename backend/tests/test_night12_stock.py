@@ -168,3 +168,24 @@ def test_a_page_command_opens_the_right_part_of_inventory(text, tab):
 
     out = AssistantCommandService().process(text, "owner", session_id="n12-tab", shop_id="s")
     assert out.selected_action == "nav.maal" and out.arguments.get("tab") == tab, (out.message, out.arguments)
+
+
+@pytest.mark.parametrize("lang, by_level, by_sales, rule", [
+    ("en", "low-stock level of 24 btl", "for up to 21 days", "fills up to that level"),
+    ("hinglish", "Aapne 24 btl par", "21 din tak ke liye", "us seema tak"),
+    ("hi", "आपने 24 btl पर", "21 दिन तक के लिए", "उस सीमा तक"),
+])
+def test_an_order_that_only_fills_the_shops_own_level_says_so(shop, lang, by_level, by_sales, rule):
+    """6 bottles sold, 22 suggested: only the owner's level of 24 can be the reason, never '21 days of sales'."""
+    ids = []
+    for name, level in (("Water", 24), ("Oil", 3)):
+        pid = shop.add(name, stock=8, days_ago=40, reorder_level=level, unit="btl")
+        ids.append(pid)
+        for d in (20, 10, 1):
+            shop.sell(pid, 2, days_ago=d)
+    shop.store.conn.commit()
+    out = compute_product_demand(shop.store, now=shop.now, lang=lang)
+    water, oil = (next(i for i in out["items"] if i["product_id"] == p) for p in ids)
+    assert water["suggested_order_qty"] == 22 and by_level in water["explanation"] and by_sales not in water["explanation"], water["explanation"]
+    assert 0 < oil["suggested_order_qty"] <= 6 and by_sales in oil["explanation"], oil["explanation"]
+    assert rule in out["lead_time_note"]

@@ -125,7 +125,9 @@ def _explain(
     suggested: float,
     cover_days: int,
     lang: str,
+    level: Optional[float] = None,
 ) -> str:
+    """Why this quantity. `level` is the shop's own low-stock level, given only when that, not sales, set the order."""
     d_txt = f"{daily:.2f}" if daily < 0.1 else f"{daily:.1f}" if daily < 10 else f"{round(daily)}"
     if stock is None:
         if lang == "hi":
@@ -146,6 +148,21 @@ def _explain(
             return f"Haal mein {name} ki koi bikri nahi hui. Maujooda stock: {stock:g} {unit}."
         return f"No recent sales for {name}. Current stock: {stock:g} {unit}."
     days_s = f"{days_left:.0f}" if days_left is not None and days_left >= 1 else "<1"
+    if suggested > 0 and level is not None:
+        if lang == "hi":
+            return (
+                f"हालिया बिक्री के हिसाब से रोज़ लगभग {d_txt} {unit} बिकता है। बचा स्टॉक: {stock:g} {unit} (करीब {days_s} दिन)। "
+                f"आपने {level:g} {unit} पर \"कम\" मानना तय किया है; उतना भरने के लिए {suggested:g} {unit} मँगाएँ।"
+            )
+        if lang == "hinglish":
+            return (
+                f"Haaliya bikri ke hisaab se roz lagbhag {d_txt} {unit} bikta hai. Bacha stock: {stock:g} {unit} (karib {days_s} din). "
+                f"Aapne {level:g} {unit} par \"kam\" maanna tay kiya hai; utna bharne ke liye {suggested:g} {unit} mangwaayein."
+            )
+        return (
+            f"Based on recent sales, you sell around {d_txt} {unit}/day. There are {stock:g} {unit} remaining (~{days_s} days). "
+            f"Order {suggested:g} {unit} to get back to the low-stock level of {level:g} {unit} you set; recent sales alone need less."
+        )
     if suggested > 0:
         if lang == "hi":
             return (
@@ -169,16 +186,20 @@ def _explain(
 
 
 def _order_rule(lead_time: Optional[int], cover: int, lang: str) -> str:
-    """How the suggested order was worked out, in one sentence."""
+    """How the suggested orders were worked out."""
+    level = {
+        "hi": " जहाँ आपकी तय \"कम माल\" की सीमा इससे ज़्यादा है, वहाँ उस सीमा तक।",
+        "hinglish": " Jahan aapki tay \"kam maal\" ki seema isse zyada hai, wahan us seema tak.",
+    }.get(lang, " If the low-stock level you set is higher, it fills up to that level.")
     if lead_time is not None:
         return {
             "hi": f"{lead_time} दिन डिलीवरी और {cover} दिन के स्टॉक के हिसाब से।",
             "hinglish": f"{lead_time} din delivery aur {cover} din ke stock ke hisaab se.",
-        }.get(lang, f"Allows {lead_time} days for delivery and {cover} days of stock.")
+        }.get(lang, f"Allows {lead_time} days for delivery and {cover} days of stock.") + level
     return {
         "hi": f"पिछले {VELOCITY_WINDOW_DAYS} दिन की बिक्री के हिसाब से {cover} दिन तक का माल; जितना इन दिनों में बिका, उससे ज़्यादा नहीं।",
         "hinglish": f"Pichhle {VELOCITY_WINDOW_DAYS} din ki bikri ke hisaab se {cover} din tak ka maal; jitna in dinon mein bika, usse zyada nahi.",
-    }.get(lang, f"Enough for up to {cover} days at the pace of the last {VELOCITY_WINDOW_DAYS} days, and never more than sold in that time.")
+    }.get(lang, f"Enough for up to {cover} days at the pace of the last {VELOCITY_WINDOW_DAYS} days, and never more than sold in that time.") + level
 
 
 def compute_product_demand(
@@ -245,11 +266,12 @@ def compute_product_demand(
             depletion_date = (today + timedelta(days=int(math.floor(days_left)))).isoformat()
 
         needs_reorder = shelf["status"] in ("out", "low")
-        suggested_qty = float(shelf["suggested_order_qty"])
+        suggested_qty, fills_level = float(shelf["suggested_order_qty"]), shelf["order_fills_level"]
         safety_stock = round(SAFETY_Z * std_est * math.sqrt(lead_t), 2) if daily_est > 0 else 0.0
         reorder_point = max(float(math.ceil(daily_est * lead_t + safety_stock)) if daily_est > 0 else 0.0, reorder_cfg)
         if asked and stock is not None:
-            target = max(per_day * (lead_t + cover_d) + safety_stock, reorder_cfg)
+            by_sales = per_day * (lead_t + cover_d) + safety_stock
+            target, fills_level = max(by_sales, reorder_cfg), reorder_cfg > by_sales
             suggested_qty = _round_order_qty(max(0.0, target - stock), unit) if needs_reorder or stock <= reorder_point else 0.0
             needs_reorder = suggested_qty > 0
         if needs_reorder and suggested_qty > 0:
@@ -295,7 +317,7 @@ def compute_product_demand(
             "explanation": (
                 _empty_shelf(name, unit, stock, daily_est, int(info.get("stockout_days") or 0), lang)
                 if daily_est <= 0 and per_day <= 0 and info.get("stockout_days")
-                else _explain(name, unit, per_day, stock, days_left, suggested_qty, cover_d, lang)
+                else _explain(name, unit, per_day, stock, days_left, suggested_qty, cover_d, lang, reorder_cfg if fills_level else None)
                 + _empty_shelf(name, unit, stock, per_day or daily_est, int(info.get("stockout_days") or 0), lang)
             ),
         })
