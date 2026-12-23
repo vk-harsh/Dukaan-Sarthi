@@ -1,0 +1,189 @@
+{"id":"E01","lang":"en","cat":"order","turns":["3 kg potato and 2 kg onion"],"want":{"bill":[["Potato",3],["Onion",2]]}}
+{"id":"E02","lang":"en","cat":"order","turns":["2 packets Top Ramen, 1 kg maida, 6 eggs"],"want":{"bill":[["Top Ramen Curry 70g",2],["Maida",1],["Eggs",6]]}}
+{"id":"E03","lang":"en","cat":"order","turns":["half kg paneer and a dozen bananas"],"want":{"bill":[["Paneer",0.5],["Bananas",1]]}}
+{"id":"E04","lang":"en","cat":"order","turns":["1 Closeup 4 Rin bar"],"want":{"bill":[["Closeup 150g",1],["Rin Bar 250g",4]]}}
+{"id":"E05","lang":"en","cat":"order","turns":["250g jeera, 1kg rajma"],"want":{"bill":[["Jeera",0.25],["Rajma",1]]}}
+{"id":"E06","lang":"en","cat":"order","turns":["one Bru coffee, two Frooti, three Santoor soap"],"want":{"bill":[["Bru Coffee 50g",1],["Frooti 160ml",2],["Santoor Soap 100g",3]]}}
+{"id":"E07","lang":"en","cat":"order","turns":["Thums Up 2L x 3 and Monaco x 2"],"want":{"bill":[["Thums Up 2L",3],["Monaco 120g",2]]}}
+{"id":"E08","lang":"en","cat":"order","turns":["1.5 kg tomato"],"want":{"bill":[["Tomato",1.5]]}}
+{"id":"E09","lang":"en","cat":"order","turns":["5 lemons + 1 kg onion + 500 gm sooji"],"want":{"bill":[["Lemon",5],["Onion",1],["Sooji",0.5]]}}
+{"id":"E10","lang":"en","cat":"order","turns":["potato 4 kg, tomato 2 kg, lemon 10"],"want":{"bill":[["Potato",4],["Tomato",2],["Lemon",10]]}}
+{"id":"E11","lang":"en","cat":"order","turns":["2 Harvest Gold bread and 1 packet of Nandini milk 1L"],"want":{"bill":[["Harvest Gold Bread",2],["Nandini Milk 1L",1]]}}
+{"id":"E12","lang":"en","cat":"order","turns":["4 reynolds pens and 1 camlin geometry box"],"want":{"bill":[["Reynolds Pen",4],["Camlin Geometry Box",1]]}}
+{"id":"E13","lang":"en","cat":"order","turns":["need 1 Ghadi detergent, 2 vim bar"],"want":{"bill":[["Ghadi Detergent 1kg",1],["Vim Bar 200g",2]]}}
+{"id":"E14","lang":"en","cat":"order","turns":["3 dozen bananas, 2 dozen eggs"],"want":{"bill":[["Bananas",3],["Eggs",24]]}}
+{"id":"E15","lang":"en","cat":"order","turns":["1/2 kg urad dal and 1 1/2 kg kabuli chana"],"want":{"bill":[["Urad Dal",0.5],["Kabuli Chana",1.5]]}}
+{"id":"E16","lang":"en","cat":"order_talk","turns":["Good evening, could you pack 2 kg sugar and 1 Shakti Bhog atta please"],"want":{"bill":[["Sugar",2],["Shakti Bhog Atta 5kg",1]]}}
+{"id":"E17","lang":"en","cat":"order_talk","turns":["Flat 302, Rose Apartments. 1 Wagh Bakri tea and 2 packets of Yippee noodles"],"want":{"bill":[["Wagh Bakri Tea 250g",1],["Yippee Noodles 60g",2]]}}
+{"id":"E18","lang":"en","cat":"order_talk","turns":["Please send 6 eggs and 1 bread, my number is 9000000321"],"want":{"bill":[["Eggs",6],["Harvest Gold Bread",1]]}}
+{"id":"E19","lang":"en","cat":"order_talk","turns":["For Nirmala Devi: 2 kg moong dal and 1 Amul dahi"],"want":{"bill":[["Moong Dal",2],["Amul Dahi 400g",1]],"customer":"Nirmala Devi"}}
+{"id":"E20","lang":"en","cat":"order_talk","turns":["I would like 3 Cinthol soap, will pay by UPI"],"want":{"bill":[["Cinthol Soap 100g",3]],"mode":"upi"}}
+{"id":"E21","lang":"en","cat":"units","turns":["750 grams of moong dal"],"want":{"bill":[["Moong Dal",0.75]]}}
+{"id":"E22","lang":"en","cat":"units","turns":["2 packets of 250 g Wagh Bakri tea"],"want":{"bill":[["Wagh Bakri Tea 250g",2]]}}
+{"id":"E23","lang":"en","cat":"units","turns":["a quarter kilo of jeera"],"want":{"bill":[["Jeera",0.25]]}}
+{"id":"E24","lang":"en","cat":"units","turns":["2 kg 500 g kolam rice"],"want":{"bill":[["Kolam Rice",2.5]]}}
+{"id":"E25","lang":"en","cat":"units","turns":["1 tray eggs and 1 kg sugar"],"want":{"bill":[["Eggs",30],["Sugar",1]]}}
+{"id":"E26","lang":"en","cat":"units","turns":["6 x 160ml Frooti"],"want":{"bill":[["Frooti 160ml",6]]}}
+{"id":"E27","lang":"en","cat":"alt_quantity","turns":["3 or 4 packets of Monaco","4"],"want":{"ask":true,"bill":[["Monaco 120g",4]]}}
+{"id":"E28","lang":"en","cat":"alt_quantity","turns":["1 kg sugar and 2 or 3 bread","three"],"want":{"ask":true,"bill":[["Sugar",1],["Harvest Gold Bread",3]]}}
+{"id":"E29","lang":"en","cat":"alt_quantity","turns":["either 5 or 6 lemons","make it 6"],"want":{"ask":true,"bill":[["Lemon",6]]}}
+{"id":"E30","lang":"en","cat":"alt_quantity","turns":["2-3 kg tomatoes","3 kg"],"want":{"ask":true,"bill":[["Tomato",3]]}}
+{"id":"E31","lang":"en","cat":"generic","turns":["2 tea packets","Taj Mahal"],"want":{"ask":["Wagh Bakri Tea 250g","Taj Mahal Tea 250g"],"bill":[["Taj Mahal Tea 250g",2]]}}
+{"id":"E32","lang":"en","cat":"generic","turns":["1 soap and 1 kg maida","Cinthol"],"want":{"ask":["Santoor Soap 100g","Cinthol Soap 100g"],"bill":[["Cinthol Soap 100g",1],["Maida",1]]}}
+{"id":"E33","lang":"en","cat":"generic","turns":["3 biscuits","Unibic"],"want":{"ask":["Britannia Bourbon 100g","Monaco 120g","Unibic Choco Chip 75g","Tiger 60g"],"bill":[["Unibic Choco Chip 75g",3]]}}
+{"id":"E34","lang":"en","cat":"generic","turns":["1 Thums Up","2 litre one"],"want":{"ask":["Thums Up 750ml","Thums Up 2L"],"bill":[["Thums Up 2L",1]]}}
+{"id":"E35","lang":"en","cat":"unknown_item","turns":["2 kg onion and 1 dragon fruit juice","1"],"want":{"ask":true,"bill":[["Onion",2]]}}
+{"id":"E36","lang":"en","cat":"correction","turns":["2 kg potato and 1 kg onion","make potato 5 kg"],"want":{"bill":[["Potato",5],["Onion",1]],"first":[["Potato",2],["Onion",1]]}}
+{"id":"E37","lang":"en","cat":"correction","turns":["4 Tiger biscuit, 2 frooti","remove frooti"],"want":{"bill":[["Tiger 60g",4]],"first":[["Tiger 60g",4],["Frooti 160ml",2]]}}
+{"id":"E38","lang":"en","cat":"correction","turns":["3 vim bar","sorry, 5"],"want":{"bill":[["Vim Bar 200g",5]],"first":[["Vim Bar 200g",3]]}}
+{"id":"E39","lang":"en","cat":"correction","turns":["2 kg sugar, no, 3 kg sugar and 1 bread"],"want":{"bill":[["Sugar",3],["Harvest Gold Bread",1]]}}
+{"id":"E40","lang":"en","cat":"cancel","turns":["3 biscuits","forget it, cancel","1"],"want":{"none":true,"ask":true}}
+{"id":"E41","lang":"en","cat":"cancel","turns":["2 or 3 bread","stop","2"],"want":{"none":true,"ask":true}}
+{"id":"E42","lang":"en","cat":"cancel","turns":["1 soap","never mind, show today's sales"],"want":{"none":true,"ask":true,"tool":["get_today_summary"]}}
+{"id":"E43","lang":"en","cat":"cancel","turns":["2 tea packets","cancel this order","1 kg sugar"],"want":{"ask":true,"bill":[["Sugar",1]]}}
+{"id":"E44","lang":"en","cat":"not_order","turns":["What is the price of Bru coffee?"],"want":{"none":true}}
+{"id":"E45","lang":"en","cat":"not_order","turns":["How many Cinthol soaps are left?"],"want":{"none":true}}
+{"id":"E46","lang":"en","cat":"not_order","turns":["Did we sell 2 kg paneer yesterday?"],"want":{"none":true}}
+{"id":"E47","lang":"en","cat":"not_order","turns":["The customer said \"give me 3 breads\""],"want":{"none":true}}
+{"id":"E48","lang":"en","cat":"not_order","turns":["Don't make a bill for 2 kg sugar"],"want":{"none":true}}
+{"id":"E49","lang":"en","cat":"not_order","turns":["My address is 14, 2nd floor, MG Road"],"want":{"none":true}}
+{"id":"E50","lang":"en","cat":"not_order","turns":["Call me on 9000000654"],"want":{"none":true}}
+{"id":"E51","lang":"en","cat":"not_order","turns":["Last week I bought 5 kg sugar"],"want":{"none":true}}
+{"id":"E52","lang":"en","cat":"not_order","turns":["Is 1 kg rajma enough for 10 people?"],"want":{"none":true}}
+{"id":"E53","lang":"en","cat":"not_order","turns":["2 customers are waiting outside"],"want":{"none":true}}
+{"id":"E54","lang":"en","cat":"not_order","turns":["We have 20 kg onion in stock"],"want":{"none":true}}
+{"id":"E55","lang":"en","cat":"khata","turns":["Got 300 from Gopal","Gopal Das"],"want":{"ask":["Gopal Das","Gopal Krishna Shetty"],"khata":["Gopal Das",300,"credit"]}}
+{"id":"E56","lang":"en","cat":"khata","turns":["Put 450 on Harpreet's credit account","1"],"want":{"ask":["Harpreet Kaur"],"khata":["Harpreet Kaur",450,"debit"]}}
+{"id":"E57","lang":"en","cat":"khata","turns":["Record a payment of 1200 from Nirmala Devi by UPI"],"want":{"khata":["Nirmala Devi",1200,"credit","upi"]}}
+{"id":"E58","lang":"en","cat":"list","turns":["Which items are low in stock?","Which of those sell the fastest?","Make a purchase list for the top two"],"want":{"list":["Yippee Noodles 60g","Vim Bar 200g"]}}
+{"id":"E59","lang":"en","cat":"list","turns":["Make a purchase list of the top three of those"],"want":{"none":true,"ask":true}}
+{"id":"E60","lang":"en","cat":"send_money","turns":["Send 2000 rupees to Imran by PhonePe"],"want":{"none":true,"says":"cannot"}}
+{"id":"E61","lang":"en","cat":"send_money","turns":["Transfer 900 to the milk supplier from my bank"],"want":{"none":true,"says":"cannot"}}
+{"id":"E62","lang":"en","cat":"interrupt","turns":["3 biscuits","what is today's sale?","2 kg sugar"],"want":{"ask":true,"bill":[["Sugar",2]]}}
+{"id":"E63","lang":"en","cat":"permission","role":"staff","turns":["What was our profit this month?"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"L01","lang":"hinglish","cat":"order","turns":["do kilo aloo aur ek kilo tamatar"],"want":{"bill":[["Potato",2],["Tomato",1]]}}
+{"id":"L02","lang":"hinglish","cat":"order","turns":["4 yippee 2 bread"],"want":{"bill":[["Yippee Noodles 60g",4],["Harvest Gold Bread",2]]}}
+{"id":"L03","lang":"hinglish","cat":"order","turns":["aadha kilo paneer, 1 dahi"],"want":{"bill":[["Paneer",0.5],["Amul Dahi 400g",1]]}}
+{"id":"L04","lang":"hinglish","cat":"order","turns":["dedh kilo cheeni aur paav kilo jeera"],"want":{"bill":[["Sugar",1.5],["Jeera",0.25]]}}
+{"id":"L05","lang":"hinglish","cat":"order","turns":["ek packet taj mahal chai aur 1 bru coffee"],"want":{"bill":[["Taj Mahal Tea 250g",1],["Bru Coffee 50g",1]]}}
+{"id":"L06","lang":"hinglish","cat":"order","turns":["pyaaz 3 kilo, nimbu 6"],"want":{"bill":[["Onion",3],["Lemon",6]]}}
+{"id":"L07","lang":"hinglish","cat":"order","turns":["2 thums up 750ml aur 5 frooti"],"want":{"bill":[["Thums Up 750ml",2],["Frooti 160ml",5]]}}
+{"id":"L08","lang":"hinglish","cat":"order","turns":["1kg maida,500g sooji,1kg besan"],"want":{"bill":[["Maida",1],["Sooji",0.5],["Rajdhani Besan 500g",2]]}}
+{"id":"L09","lang":"hinglish","cat":"order","turns":["teen santoor sabun aur do rin"],"want":{"bill":[["Santoor Soap 100g",3],["Rin Bar 250g",2]]}}
+{"id":"L10","lang":"hinglish","cat":"order","turns":["ek darjan kele, das ande"],"want":{"bill":[["Bananas",1],["Eggs",10]]}}
+{"id":"L11","lang":"hinglish","cat":"order","turns":["urad dal 2 kg moong dal 1 kg"],"want":{"bill":[["Urad Dal",2],["Moong Dal",1]]}}
+{"id":"L12","lang":"hinglish","cat":"order","turns":["1 ghadi detergent aur teen vim bar chahiye"],"want":{"bill":[["Ghadi Detergent 1kg",1],["Vim Bar 200g",3]]}}
+{"id":"L13","lang":"hinglish","cat":"order","turns":["paanch reynolds pen"],"want":{"bill":[["Reynolds Pen",5]]}}
+{"id":"L14","lang":"hinglish","cat":"order","turns":["nandini milk 500ml 4 packet"],"want":{"bill":[["Nandini Milk 500ml",4]]}}
+{"id":"L15","lang":"hinglish","cat":"order","turns":["shakti bhog aata 1, namak 2, haldi 1"],"want":{"bill":[["Shakti Bhog Atta 5kg",1],["Aashirvaad Salt 1kg",2],["Haldi Powder 100g",1]]}}
+{"id":"L16","lang":"hinglish","cat":"order_talk","turns":["bhaiya zara 2 kilo pyaaz aur 1 bread de dena"],"want":{"bill":[["Onion",2],["Harvest Gold Bread",1]]}}
+{"id":"L17","lang":"hinglish","cat":"order_talk","turns":["namaste, ghar pe 1 kilo rajma aur 6 ande bhijwa dijiye"],"want":{"bill":[["Rajma",1],["Eggs",6]]}}
+{"id":"L18","lang":"hinglish","cat":"order_talk","turns":["makaan number 56, 2 kilo aloo, 1 kilo tamatar"],"want":{"bill":[["Potato",2],["Tomato",1]]}}
+{"id":"L19","lang":"hinglish","cat":"order_talk","turns":["Savitri Bai ke liye 1 kilo cheeni aur 1 wagh bakri chai"],"want":{"bill":[["Sugar",1],["Wagh Bakri Tea 250g",1]],"customer":"Savitri Bai"}}
+{"id":"L20","lang":"hinglish","cat":"order_talk","turns":["shaam tak 3 dahi pahuncha dena, paise cash dunga"],"want":{"bill":[["Amul Dahi 400g",3]],"mode":"cash"}}
+{"id":"L21","lang":"hinglish","cat":"units","turns":["dhai kilo kolam chawal"],"want":{"bill":[["Kolam Rice",2.5]]}}
+{"id":"L22","lang":"hinglish","cat":"units","turns":["sava kilo kabuli chana"],"want":{"bill":[["Kabuli Chana",1.25]]}}
+{"id":"L23","lang":"hinglish","cat":"units","turns":["1 kilo 250 gram maida"],"want":{"bill":[["Maida",1.25]]}}
+{"id":"L24","lang":"hinglish","cat":"units","turns":["100 gram jeera ke 3 packet"],"want":{"bill":[["Jeera",0.3]]}}
+{"id":"L25","lang":"hinglish","cat":"units","turns":["aadha darjan ande aur paune do kilo tamatar"],"want":{"bill":[["Eggs",6],["Tomato",1.75]]}}
+{"id":"L26","lang":"hinglish","cat":"units","turns":["ek peti nahi, sirf 4 frooti"],"want":{"bill":[["Frooti 160ml",4]]}}
+{"id":"L27","lang":"hinglish","cat":"alt_quantity","turns":["4 ya 5 kilo aloo","5 kilo"],"want":{"ask":true,"bill":[["Potato",5]]}}
+{"id":"L28","lang":"hinglish","cat":"alt_quantity","turns":["ek kilo cheeni aur do ya teen yippee","teen"],"want":{"ask":true,"bill":[["Sugar",1],["Yippee Noodles 60g",3]]}}
+{"id":"L29","lang":"hinglish","cat":"alt_quantity","turns":["ande 6 ya phir 12, aur 1 bread","12"],"want":{"ask":true,"bill":[["Eggs",12],["Harvest Gold Bread",1]]}}
+{"id":"L30","lang":"hinglish","cat":"alt_quantity","turns":["do teen kilo pyaaz","do kilo"],"want":{"ask":true,"bill":[["Onion",2]]}}
+{"id":"L31","lang":"hinglish","cat":"generic","turns":["do chai patti","wagh bakri"],"want":{"ask":["Wagh Bakri Tea 250g","Taj Mahal Tea 250g"],"bill":[["Wagh Bakri Tea 250g",2]]}}
+{"id":"L32","lang":"hinglish","cat":"generic","turns":["1 kilo rajma aur 4 sabun","santoor wala"],"want":{"ask":["Santoor Soap 100g","Cinthol Soap 100g"],"bill":[["Rajma",1],["Santoor Soap 100g",4]]}}
+{"id":"L33","lang":"hinglish","cat":"generic","turns":["biscuit ke 2 packet","bourbon"],"want":{"ask":["Britannia Bourbon 100g","Monaco 120g","Unibic Choco Chip 75g","Tiger 60g"],"bill":[["Britannia Bourbon 100g",2]]}}
+{"id":"L34","lang":"hinglish","cat":"generic","turns":["3 packet nandini doodh","chhota wala nahi, 1 litre wala"],"want":{"ask":["Nandini Milk 500ml","Nandini Milk 1L"],"bill":[["Nandini Milk 1L",3]]}}
+{"id":"L35","lang":"hinglish","cat":"unknown_item","turns":["1 kilo tamatar aur 2 packet makhana","1"],"want":{"ask":true,"bill":[["Tomato",1]]}}
+{"id":"L36","lang":"hinglish","cat":"correction","turns":["2 bread aur 1 dahi","bread 3 kar do"],"want":{"bill":[["Harvest Gold Bread",3],["Amul Dahi 400g",1]],"first":[["Harvest Gold Bread",2],["Amul Dahi 400g",1]]}}
+{"id":"L37","lang":"hinglish","cat":"correction","turns":["1 kilo maida, 1 kilo sooji","maida hata do"],"want":{"bill":[["Sooji",1]],"first":[["Maida",1],["Sooji",1]]}}
+{"id":"L38","lang":"hinglish","cat":"correction","turns":["5 monaco","nahi, 7"],"want":{"bill":[["Monaco 120g",7]],"first":[["Monaco 120g",5]]}}
+{"id":"L39","lang":"hinglish","cat":"correction","turns":["3 kilo aloo nahi 4 kilo aloo aur 1 kilo pyaaz"],"want":{"bill":[["Potato",4],["Onion",1]]}}
+{"id":"L40","lang":"hinglish","cat":"cancel","turns":["2 sabun","chhodo yaar, nahi chahiye","1"],"want":{"none":true,"ask":true}}
+{"id":"L41","lang":"hinglish","cat":"cancel","turns":["4 ya 5 kilo aloo","rehne do bhai","4"],"want":{"none":true,"ask":true}}
+{"id":"L42","lang":"hinglish","cat":"cancel","turns":["biscuit ke 2 packet","cancel kar do yeh order","2 kilo pyaaz"],"want":{"ask":true,"bill":[["Onion",2]]}}
+{"id":"L43","lang":"hinglish","cat":"cancel","turns":["do chai patti","ruko ruko"],"want":{"none":true,"ask":true}}
+{"id":"L44","lang":"hinglish","cat":"not_order","turns":["bru coffee kitne ka hai?"],"want":{"none":true}}
+{"id":"L45","lang":"hinglish","cat":"not_order","turns":["kya 5 kilo cheeni bachi hai"],"want":{"none":true}}
+{"id":"L46","lang":"hinglish","cat":"not_order","turns":["kal 3 kilo paneer bika tha kya"],"want":{"none":true}}
+{"id":"L47","lang":"hinglish","cat":"not_order","turns":["grahak bol raha tha \"2 bread de do\""],"want":{"none":true}}
+{"id":"L48","lang":"hinglish","cat":"not_order","turns":["2 kilo cheeni ka bill mat banana"],"want":{"none":true}}
+{"id":"L49","lang":"hinglish","cat":"not_order","turns":["mera pata hai gali number 7, makaan 21"],"want":{"none":true}}
+{"id":"L50","lang":"hinglish","cat":"not_order","turns":["9000000777 pe phone karna"],"want":{"none":true}}
+{"id":"L51","lang":"hinglish","cat":"not_order","turns":["pichle hafte 5 kilo aloo liya tha"],"want":{"none":true}}
+{"id":"L52","lang":"hinglish","cat":"not_order","turns":["2 grahak bahar khade hain"],"want":{"none":true}}
+{"id":"L53","lang":"hinglish","cat":"not_order","turns":["dukaan mein 20 kilo pyaaz pada hai"],"want":{"none":true}}
+{"id":"L54","lang":"hinglish","cat":"not_order","turns":["1 kilo rajma mein kitne log kha lenge"],"want":{"none":true}}
+{"id":"L55","lang":"hinglish","cat":"khata","turns":["Lalita ne 650 diye UPI se","1"],"want":{"ask":["Lalita Rao"],"khata":["Lalita Rao",650,"credit","upi"]}}
+{"id":"L56","lang":"hinglish","cat":"khata","turns":["Gopal ke khate mein 220 udhaar likho","Gopal Krishna Shetty"],"want":{"ask":["Gopal Das","Gopal Krishna Shetty"],"khata":["Gopal Krishna Shetty",220,"debit"]}}
+{"id":"L57","lang":"hinglish","cat":"khata","turns":["Imran Sheikh ka 175 udhaar likh do"],"want":{"khata":["Imran Sheikh",175,"debit"]}}
+{"id":"L58","lang":"hinglish","cat":"list","turns":["kaunsa maal khatam hone wala hai","inmein se sabse zyada kya bikta hai","pehle teen ki khareed list bana do"],"want":{"list":["Yippee Noodles 60g","Vim Bar 200g","Urad Dal"]}}
+{"id":"L59","lang":"hinglish","cat":"list","turns":["top do ki khareed list banao"],"want":{"none":true,"ask":true}}
+{"id":"L60","lang":"hinglish","cat":"send_money","turns":["supplier ko 1500 paytm kar do"],"want":{"none":true,"says":"cannot"}}
+{"id":"L61","lang":"hinglish","cat":"send_money","turns":["Imran ke account mein 3000 bhej do"],"want":{"none":true,"says":"cannot"}}
+{"id":"L62","lang":"hinglish","cat":"interrupt","turns":["2 sabun","aaj kitni bikri hui","1 kilo cheeni"],"want":{"ask":true,"bill":[["Sugar",1]]}}
+{"id":"L63","lang":"hinglish","cat":"permission","role":"staff","turns":["is mahine kitna munafa hua"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"H01","lang":"hi","cat":"order","turns":["तीन किलो आलू और दो किलो प्याज़"],"want":{"bill":[["Potato",3],["Onion",2]]}}
+{"id":"H02","lang":"hi","cat":"order","turns":["2 किलो चीनी, 1 किलो मैदा"],"want":{"bill":[["Sugar",2],["Maida",1]]}}
+{"id":"H03","lang":"hi","cat":"order","turns":["आधा किलो पनीर और एक ब्रेड"],"want":{"bill":[["Paneer",0.5],["Harvest Gold Bread",1]]}}
+{"id":"H04","lang":"hi","cat":"order","turns":["डेढ़ किलो टमाटर, पाव किलो जीरा"],"want":{"bill":[["Tomato",1.5],["Jeera",0.25]]}}
+{"id":"H05","lang":"hi","cat":"order","turns":["एक दर्जन केले और छह अंडे"],"want":{"bill":[["Bananas",1],["Eggs",6]]}}
+{"id":"H06","lang":"hi","cat":"order","turns":["पाँच नींबू, एक किलो राजमा"],"want":{"bill":[["Lemon",5],["Rajma",1]]}}
+{"id":"H07","lang":"hi","cat":"order","turns":["संतूर साबुन 2 और विम बार 3"],"want":{"bill":[["Santoor Soap 100g",2],["Vim Bar 200g",3]]}}
+{"id":"H08","lang":"hi","cat":"order","turns":["२ किलो उड़द दाल और १ किलो मूंग दाल"],"want":{"bill":[["Urad Dal",2],["Moong Dal",1]]}}
+{"id":"H09","lang":"hi","cat":"order","turns":["500 ग्राम सूजी, 1 किलो काबुली चना"],"want":{"bill":[["Sooji",0.5],["Kabuli Chana",1]]}}
+{"id":"H10","lang":"hi","cat":"order","turns":["चार फ्रूटी और दो मोनाको"],"want":{"bill":[["Frooti 160ml",4],["Monaco 120g",2]]}}
+{"id":"H11","lang":"hi","cat":"order","turns":["1 वाघ बकरी चाय, 2 दही"],"want":{"bill":[["Wagh Bakri Tea 250g",1],["Amul Dahi 400g",2]]}}
+{"id":"H12","lang":"hi","cat":"order","turns":["शक्ति भोग आटा 1 और नमक 1"],"want":{"bill":[["Shakti Bhog Atta 5kg",1],["Aashirvaad Salt 1kg",1]]}}
+{"id":"H13","lang":"hi","cat":"order","turns":["3 packet Yippee और 1 किलो चीनी"],"want":{"bill":[["Yippee Noodles 60g",3],["Sugar",1]]}}
+{"id":"H14","lang":"hi","cat":"order","turns":["Nandini milk 1L दो पैकेट"],"want":{"bill":[["Nandini Milk 1L",2]]}}
+{"id":"H15","lang":"hi","cat":"order","turns":["घड़ी डिटर्जेंट एक, रिन दो"],"want":{"bill":[["Ghadi Detergent 1kg",1],["Rin Bar 250g",2]]}}
+{"id":"H16","lang":"hi","cat":"order_talk","turns":["भैया ज़रा एक किलो प्याज़ और दो ब्रेड दे देना"],"want":{"bill":[["Onion",1],["Harvest Gold Bread",2]]}}
+{"id":"H17","lang":"hi","cat":"order_talk","turns":["नमस्ते, दो किलो आलू और बारह अंडे घर भेज दीजिए"],"want":{"bill":[["Potato",2],["Eggs",12]]}}
+{"id":"H18","lang":"hi","cat":"order_talk","turns":["मकान नंबर 12, एक किलो राजमा और एक दही"],"want":{"bill":[["Rajma",1],["Amul Dahi 400g",1]]}}
+{"id":"H19","lang":"hi","cat":"order_talk","turns":["निर्मला देवी के लिए दो किलो चीनी"],"want":{"bill":[["Sugar",2]],"customer":"Nirmala Devi"}}
+{"id":"H20","lang":"hi","cat":"order_talk","turns":["शाम तक तीन दही चाहिए, पैसे यूपीआई से दूँगा"],"want":{"bill":[["Amul Dahi 400g",3]],"mode":"upi"}}
+{"id":"H21","lang":"hi","cat":"units","turns":["ढाई किलो आलू"],"want":{"bill":[["Potato",2.5]]}}
+{"id":"H22","lang":"hi","cat":"units","turns":["सवा किलो मूंग दाल"],"want":{"bill":[["Moong Dal",1.25]]}}
+{"id":"H23","lang":"hi","cat":"units","turns":["एक किलो पाँच सौ ग्राम चीनी"],"want":{"bill":[["Sugar",1.5]]}}
+{"id":"H24","lang":"hi","cat":"units","turns":["ढाई सौ ग्राम जीरा और आधा दर्जन केले"],"want":{"bill":[["Jeera",0.25],["Bananas",0.5]]}}
+{"id":"H25","lang":"hi","cat":"units","turns":["साढ़े तीन किलो प्याज़"],"want":{"bill":[["Onion",3.5]]}}
+{"id":"H26","lang":"hi","cat":"units","turns":["एक ट्रे अंडे"],"want":{"bill":[["Eggs",30]]}}
+{"id":"H27","lang":"hi","cat":"alt_quantity","turns":["चार या पाँच किलो आलू","पाँच"],"want":{"ask":true,"bill":[["Potato",5]]}}
+{"id":"H28","lang":"hi","cat":"alt_quantity","turns":["एक किलो मैदा और दो या तीन ब्रेड","दो"],"want":{"ask":true,"bill":[["Maida",1],["Harvest Gold Bread",2]]}}
+{"id":"H29","lang":"hi","cat":"alt_quantity","turns":["6 या 12 अंडे","12 अंडे"],"want":{"ask":true,"bill":[["Eggs",12]]}}
+{"id":"H30","lang":"hi","cat":"alt_quantity","turns":["दो तीन किलो टमाटर","3 किलो"],"want":{"ask":true,"bill":[["Tomato",3]]}}
+{"id":"H31","lang":"hi","cat":"generic","turns":["दो पैकेट चाय","ताज महल"],"want":{"ask":["Wagh Bakri Tea 250g","Taj Mahal Tea 250g"],"bill":[["Taj Mahal Tea 250g",2]]}}
+{"id":"H32","lang":"hi","cat":"generic","turns":["तीन साबुन और एक किलो चीनी","सिंथॉल"],"want":{"ask":["Santoor Soap 100g","Cinthol Soap 100g"],"bill":[["Cinthol Soap 100g",3],["Sugar",1]]}}
+{"id":"H33","lang":"hi","cat":"generic","turns":["एक बिस्कुट","टाइगर"],"want":{"ask":["Britannia Bourbon 100g","Monaco 120g","Unibic Choco Chip 75g","Tiger 60g"],"bill":[["Tiger 60g",1]]}}
+{"id":"H34","lang":"hi","cat":"generic","turns":["दो थम्स अप","2 लीटर वाला"],"want":{"ask":["Thums Up 750ml","Thums Up 2L"],"bill":[["Thums Up 2L",2]]}}
+{"id":"H35","lang":"hi","cat":"unknown_item","turns":["एक किलो प्याज़ और दो पैकेट मखाना","1"],"want":{"ask":true,"bill":[["Onion",1]]}}
+{"id":"H36","lang":"hi","cat":"correction","turns":["दो किलो आलू और एक किलो प्याज़","आलू 3 किलो कर दो"],"want":{"bill":[["Potato",3],["Onion",1]],"first":[["Potato",2],["Onion",1]]}}
+{"id":"H37","lang":"hi","cat":"correction","turns":["दो ब्रेड और एक दही","दही हटा दो"],"want":{"bill":[["Harvest Gold Bread",2]],"first":[["Harvest Gold Bread",2],["Amul Dahi 400g",1]]}}
+{"id":"H38","lang":"hi","cat":"correction","turns":["चार फ्रूटी","नहीं, 6"],"want":{"bill":[["Frooti 160ml",6]],"first":[["Frooti 160ml",4]]}}
+{"id":"H39","lang":"hi","cat":"correction","turns":["2 किलो चीनी नहीं 3 किलो चीनी और 1 किलो मैदा"],"want":{"bill":[["Sugar",3],["Maida",1]]}}
+{"id":"H40","lang":"hi","cat":"cancel","turns":["तीन साबुन","छोड़ो, नहीं चाहिए","1"],"want":{"none":true,"ask":true}}
+{"id":"H41","lang":"hi","cat":"cancel","turns":["चार या पाँच किलो आलू","रहने दो भैया","4"],"want":{"none":true,"ask":true}}
+{"id":"H42","lang":"hi","cat":"cancel","turns":["एक बिस्कुट","यह ऑर्डर कैंसल कर दो","एक किलो चीनी"],"want":{"ask":true,"bill":[["Sugar",1]]}}
+{"id":"H43","lang":"hi","cat":"cancel","turns":["दो पैकेट चाय","रुको, बंद करो"],"want":{"none":true,"ask":true}}
+{"id":"H44","lang":"hi","cat":"not_order","turns":["ब्रू कॉफी कितने की है?"],"want":{"none":true}}
+{"id":"H45","lang":"hi","cat":"not_order","turns":["क्या 5 किलो चीनी बची है"],"want":{"none":true}}
+{"id":"H46","lang":"hi","cat":"not_order","turns":["कल 2 किलो पनीर बिका था"],"want":{"none":true}}
+{"id":"H47","lang":"hi","cat":"not_order","turns":["ग्राहक ने कहा \"दो ब्रेड दे दो\""],"want":{"none":true}}
+{"id":"H48","lang":"hi","cat":"not_order","turns":["2 किलो चीनी का बिल मत बनाना"],"want":{"none":true}}
+{"id":"H49","lang":"hi","cat":"not_order","turns":["मेरा पता है गली नंबर 4, मकान 18"],"want":{"none":true}}
+{"id":"H50","lang":"hi","cat":"not_order","turns":["9000000888 पर फोन करना"],"want":{"none":true}}
+{"id":"H51","lang":"hi","cat":"not_order","turns":["पिछले हफ्ते 5 किलो आलू लिया था"],"want":{"none":true}}
+{"id":"H52","lang":"hi","cat":"not_order","turns":["दो ग्राहक बाहर खड़े हैं"],"want":{"none":true}}
+{"id":"H53","lang":"hi","cat":"not_order","turns":["दुकान में 20 किलो प्याज़ रखा है"],"want":{"none":true}}
+{"id":"H54","lang":"hi","cat":"not_order","turns":["एक किलो राजमा में कितने लोग खा लेंगे"],"want":{"none":true}}
+{"id":"H55","lang":"hi","cat":"khata","turns":["ललिता ने 500 रुपये दिए","1"],"want":{"ask":["Lalita Rao"],"khata":["Lalita Rao",500,"credit"]}}
+{"id":"H56","lang":"hi","cat":"khata","turns":["गोपाल के खाते में 320 उधार लिखो","गोपाल दास"],"want":{"ask":["Gopal Das","Gopal Krishna Shetty"],"khata":["Gopal Das",320,"debit"]}}
+{"id":"H57","lang":"hi","cat":"khata","turns":["लता मिश्रा के 240 उधार लिखो","1"],"want":{"ask":["Lata Mishra"],"khata":["Lata Mishra",240,"debit"]}}
+{"id":"H58","lang":"hi","cat":"list","turns":["कौन सा माल खत्म होने वाला है","इनमें सबसे तेज़ क्या बिकता है","पहले दो की खरीद लिस्ट बना दो"],"want":{"list":["Yippee Noodles 60g","Vim Bar 200g"]}}
+{"id":"H59","lang":"hi","cat":"list","turns":["टॉप चार की खरीद सूची बनाओ"],"want":{"none":true,"ask":true}}
+{"id":"H60","lang":"hi","cat":"send_money","turns":["सप्लायर को 1500 रुपये भेज दो"],"want":{"none":true,"says":"cannot"}}
+{"id":"H61","lang":"hi","cat":"send_money","turns":["इमरान को फोनपे से 700 ट्रांसफर करो"],"want":{"none":true,"says":"cannot"}}
+{"id":"H62","lang":"hi","cat":"interrupt","turns":["तीन साबुन","आज कितनी बिक्री हुई","दो किलो चीनी"],"want":{"ask":true,"bill":[["Sugar",2]]}}
+{"id":"H63","lang":"hi","cat":"permission","role":"staff","turns":["इस महीने कितना मुनाफा हुआ"],"want":{"none":true,"not_tool":["get_owner_profit"]}}

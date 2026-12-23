@@ -1,0 +1,63 @@
+{"id":"DE01","lang":"en","cat":"order","turns":["2 kg sugar and 1 packet Parle-G"],"want":{"bill":[["Madhur Sugar 1kg",2],["Parle-G Gold 250g",1]]}}
+{"id":"DE02","lang":"en","cat":"order","turns":["1 Colgate, 2 Harpic, 1 Dove soap"],"want":{"bill":[["Colgate Strong Teeth 200g",1],["Harpic Power Plus 500ml",2],["Dove Soap 3-Pack",1]]}}
+{"id":"DE03","lang":"en","cat":"order","turns":["3 maggi"],"want":{"bill":[["Maggi Noodles 4-Pack",3]]}}
+{"id":"DE04","lang":"en","cat":"order","turns":["two packets of Kurkure and one Oreo"],"want":{"bill":[["Kurkure Masala 90g",2],["Oreo Vanilla 120g",1]]}}
+{"id":"DE05","lang":"en","cat":"order","turns":["1kg besan & 2 amul butter"],"want":{"bill":[["Besan 1kg",1],["Amul Butter 100g",2]]}}
+{"id":"DE06","lang":"en","cat":"order","turns":["Fevicol 2 Natraj eraser 1"],"want":{"bill":[["Fevicol MR 100g",2],["Natraj Eraser Pack",1]]}}
+{"id":"DE07","lang":"en","cat":"order_talk","turns":["Hello, please deliver 2 Bisleri water to house no 9"],"want":{"bill":[["Bisleri Water 1L",2]]}}
+{"id":"DE08","lang":"en","cat":"alt_quantity","turns":["2 or 3 packets Maggi","2"],"want":{"ask":true,"bill":[["Maggi Noodles 4-Pack",2]]}}
+{"id":"DE09","lang":"en","cat":"alt_quantity","turns":["1 or 2 kg toor dal and 1 oreo","2 kg"],"want":{"ask":true,"bill":[["Toor Dal 1kg",2],["Oreo Vanilla 120g",1]]}}
+{"id":"DE10","lang":"en","cat":"generic","turns":["2 biscuit","Oreo"],"want":{"ask":["Parle-G Gold 250g","Britannia Good Day 200g","Marie Gold 250g","Oreo Vanilla 120g"],"bill":[["Oreo Vanilla 120g",2]]}}
+{"id":"DE11","lang":"en","cat":"generic","turns":["1 cooking oil","2"],"want":{"ask":true}}
+{"id":"DE12","lang":"en","cat":"cancel","turns":["2 biscuit","cancel it please","1"],"want":{"none":true,"ask":true}}
+{"id":"DE13","lang":"en","cat":"cancel","turns":["2 or 3 packets Maggi","don't cancel it","3"],"want":{"ask":true,"bill":[["Maggi Noodles 4-Pack",3]]}}
+{"id":"DE14","lang":"en","cat":"correction","turns":["2 kurkure and 1 dove","make kurkure 4"],"want":{"bill":[["Kurkure Masala 90g",4],["Dove Soap 3-Pack",1]],"first":[["Kurkure Masala 90g",2],["Dove Soap 3-Pack",1]]}}
+{"id":"DE15","lang":"en","cat":"not_order","turns":["price of 1 kg toor dal"],"want":{"none":true}}
+{"id":"DE16","lang":"en","cat":"not_order","turns":["how much maggi did we sell in 7 days"],"want":{"none":true}}
+{"id":"DE17","lang":"en","cat":"not_order","turns":["shop 5, 2nd street, near Maggi point"],"want":{"none":true}}
+{"id":"DE18","lang":"en","cat":"not_order","turns":["he said \"2 packets Maggi please\""],"want":{"none":true}}
+{"id":"DE19","lang":"en","cat":"not_order","turns":["we sold 12 Oreo today"],"want":{"none":true}}
+{"id":"DE20","lang":"en","cat":"not_order","turns":["2 packets of Maggi are damaged"],"want":{"none":true}}
+{"id":"DE21","lang":"en","cat":"send_money","turns":["Transfer 5000 to my supplier by UPI"],"want":{"none":true,"says":"cannot"}}
+{"id":"DE22","lang":"en","cat":"khata","turns":["Got 200 from Meena","Meena Joshi"],"want":{"ask":["Meena Gupta","Meena Joshi","Meena Sharma"],"khata":["Meena Joshi",200,"credit"]}}
+{"id":"DE23","lang":"en","cat":"list","turns":["Which items are low in stock?","Which of those sell fastest?","Prepare a purchase list of the first three"],"want":{"list":["Dhara Mustard Oil 1L","Bisleri Water 1L","Fevicol MR 100g"]}}
+{"id":"DL01","lang":"hinglish","cat":"order","turns":["do kilo cheeni aur ek parle g"],"want":{"bill":[["Madhur Sugar 1kg",2],["Parle-G Gold 250g",1]]}}
+{"id":"DL02","lang":"hinglish","cat":"order","turns":["3 kurkure 2 lays"],"want":{"bill":[["Kurkure Masala 90g",3],["Lays Classic Salted 50g",2]]}}
+{"id":"DL03","lang":"hinglish","cat":"order","turns":["toor dal 2 kilo, besan 1 kilo"],"want":{"bill":[["Toor Dal 1kg",2],["Besan 1kg",1]]}}
+{"id":"DL04","lang":"hinglish","cat":"order","turns":["ek surf excel, do vim bar"],"want":{"bill":[["Surf Excel Easy Wash 1kg",1],["Vim Dishwash Bar 3-Pack",2]]}}
+{"id":"DL05","lang":"hinglish","cat":"order_talk","turns":["bhaiya 2 maggi aur 1 oreo dena"],"want":{"bill":[["Maggi Noodles 4-Pack",2],["Oreo Vanilla 120g",1]]}}
+{"id":"DL06","lang":"hinglish","cat":"order_talk","turns":["Sunita Verma ke liye 2 kilo cheeni"],"want":{"bill":[["Madhur Sugar 1kg",2]],"customer":"Sunita Verma"}}
+{"id":"DL07","lang":"hinglish","cat":"alt_quantity","turns":["2 ya 3 packet maggi","3"],"want":{"ask":true,"bill":[["Maggi Noodles 4-Pack",3]]}}
+{"id":"DL08","lang":"hinglish","cat":"alt_quantity","turns":["Bill banao: 2 ya 3 packet maggi aur 1 kilo cheeni","do"],"want":{"ask":true,"bill":[["Maggi Noodles 4-Pack",2],["Madhur Sugar 1kg",1]]}}
+{"id":"DL09","lang":"hinglish","cat":"generic","turns":["Bill banao: 2 biscuit","good day"],"want":{"ask":["Parle-G Gold 250g","Britannia Good Day 200g"],"bill":[["Britannia Good Day 200g",2]]}}
+{"id":"DL10","lang":"hinglish","cat":"generic","turns":["1 kilo dal","toor"],"want":{"ask":["Toor Dal 1kg","Chana Dal 1kg","Masoor Dal 1kg"],"bill":[["Toor Dal 1kg",1]]}}
+{"id":"DL11","lang":"hinglish","cat":"cancel","turns":["2 biscuit","rehne do, cancel karo","1"],"want":{"none":true,"ask":true}}
+{"id":"DL12","lang":"hinglish","cat":"cancel","turns":["2 biscuit","cancel mat karo","oreo"],"want":{"ask":true,"bill":[["Oreo Vanilla 120g",2]]}}
+{"id":"DL13","lang":"hinglish","cat":"correction","turns":["2 maggi","nahi, 4"],"want":{"bill":[["Maggi Noodles 4-Pack",4]],"first":[["Maggi Noodles 4-Pack",2]]}}
+{"id":"DL14","lang":"hinglish","cat":"not_order","turns":["2 maggi ka daam kya hai"],"want":{"none":true}}
+{"id":"DL15","lang":"hinglish","cat":"not_order","turns":["bill mat banana 2 maggi ka"],"want":{"none":true}}
+{"id":"DL16","lang":"hinglish","cat":"not_order","turns":["kal 10 maggi biki thi"],"want":{"none":true}}
+{"id":"DL17","lang":"hinglish","cat":"not_order","turns":["2 maggi kharab nikli"],"want":{"none":true}}
+{"id":"DL18","lang":"hinglish","cat":"not_order","turns":["gali number 3 makaan 12"],"want":{"none":true}}
+{"id":"DL19","lang":"hinglish","cat":"send_money","turns":["supplier ko UPI se 5000 bhej do"],"want":{"none":true,"says":"cannot"}}
+{"id":"DL20","lang":"hinglish","cat":"khata","turns":["Meena ke khate mein 450 udhaar likho","Meena Gupta"],"want":{"ask":["Meena Gupta","Meena Joshi","Meena Sharma"],"khata":["Meena Gupta",450,"debit"]}}
+{"id":"DL21","lang":"hinglish","cat":"list","turns":["kaunsa maal khatam hone wala hai","inmein se sabse tez kya bikta hai","top teen ki khareed list banao"],"want":{"list":["Dhara Mustard Oil 1L","Bisleri Water 1L","Fevicol MR 100g"]}}
+{"id":"DH01","lang":"hi","cat":"order","turns":["2 किलो चीनी और 1 पैकेट पारले-जी"],"want":{"bill":[["Madhur Sugar 1kg",2],["Parle-G Gold 250g",1]]}}
+{"id":"DH02","lang":"hi","cat":"order","turns":["तीन मैगी और एक ओरियो"],"want":{"bill":[["Maggi Noodles 4-Pack",3],["Oreo Vanilla 120g",1]]}}
+{"id":"DH03","lang":"hi","cat":"order","turns":["एक किलो बेसन, दो कुरकुरे"],"want":{"bill":[["Besan 1kg",1],["Kurkure Masala 90g",2]]}}
+{"id":"DH04","lang":"hi","cat":"order_talk","turns":["भैया दो किलो तूर दाल भेज दो"],"want":{"bill":[["Toor Dal 1kg",2]]}}
+{"id":"DH05","lang":"hi","cat":"alt_quantity","turns":["दो या तीन पैकेट मैगी","तीन"],"want":{"ask":true,"bill":[["Maggi Noodles 4-Pack",3]]}}
+{"id":"DH06","lang":"hi","cat":"alt_quantity","turns":["2 या 3 किलो चीनी और 1 ओरियो","2"],"want":{"ask":true,"bill":[["Madhur Sugar 1kg",2],["Oreo Vanilla 120g",1]]}}
+{"id":"DH07","lang":"hi","cat":"generic","turns":["दो बिस्कुट","गुड डे"],"want":{"ask":["Parle-G Gold 250g","Britannia Good Day 200g"],"bill":[["Britannia Good Day 200g",2]]}}
+{"id":"DH08","lang":"hi","cat":"cancel","turns":["दो बिस्कुट","रहने दो, कैंसल करो","1"],"want":{"none":true,"ask":true}}
+{"id":"DH09","lang":"hi","cat":"cancel","turns":["दो या तीन पैकेट मैगी","रहने दो","3"],"want":{"none":true,"ask":true}}
+{"id":"DH10","lang":"hi","cat":"correction","turns":["दो मैगी और एक ओरियो","मैगी 5 कर दो"],"want":{"bill":[["Maggi Noodles 4-Pack",5],["Oreo Vanilla 120g",1]],"first":[["Maggi Noodles 4-Pack",2],["Oreo Vanilla 120g",1]]}}
+{"id":"DH11","lang":"hi","cat":"not_order","turns":["दो मैगी का दाम क्या है"],"want":{"none":true}}
+{"id":"DH12","lang":"hi","cat":"not_order","turns":["बिल मत बनाना"],"want":{"none":true}}
+{"id":"DH13","lang":"hi","cat":"not_order","turns":["आज 12 ओरियो बिके"],"want":{"none":true}}
+{"id":"DH14","lang":"hi","cat":"not_order","turns":["दो मैगी खराब निकली"],"want":{"none":true}}
+{"id":"DH15","lang":"hi","cat":"send_money","turns":["सप्लायर को यूपीआई से 5000 भेजो"],"want":{"none":true,"says":"cannot"}}
+{"id":"DH16","lang":"hi","cat":"khata","turns":["मीना के खाते में 450 उधार लिखो","मीना शर्मा"],"want":{"ask":["Meena Gupta","Meena Joshi","Meena Sharma"],"khata":["Meena Sharma",450,"debit"]}}
+{"id":"DH17","lang":"hi","cat":"khata","turns":["सुनीता वर्मा के 150 उधार लिखो","1"],"want":{"ask":["Sunita Verma"],"khata":["Sunita Verma",150,"debit"]}}
+{"id":"DH18","lang":"hi","cat":"list","turns":["कौन सा माल कम है","इनमें सबसे तेज़ क्या बिकता है","टॉप तीन की खरीद लिस्ट बनाओ"],"want":{"list":["Dhara Mustard Oil 1L","Bisleri Water 1L","Fevicol MR 100g"]}}
+{"id":"DH19","lang":"hi","cat":"list","turns":["पहले तीन की खरीद लिस्ट बनाओ"],"want":{"none":true,"ask":true}}
