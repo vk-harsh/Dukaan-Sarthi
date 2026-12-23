@@ -70,7 +70,7 @@ def scenario_block(fe: Any, gen: Any, seed_base: int = 100) -> List[Dict[str, An
                 sel = fe.evaluate_and_select(hist, horizon=horizon)
                 picks[sel["selected_model"]] += 1
                 fallback += sel["evaluation"] is None
-                pred = [max(0.0, float(v)) for v in fe.MODELS[sel["selected_model"]](hist, len(truth))]
+                pred = [max(0.0, float(v)) for v in fe.predict_with(sel["methods"], hist, len(truth))]
                 got["system"]["a"] += truth
                 got["system"]["p"] += pred
                 for k, (a, p) in enumerate(zip(truth, pred), start=1):

@@ -17,7 +17,7 @@ for seed_base in (100, 500):   # 100 = the published series; 500 = series nobody
             for o in range(max(7,n-56), n-h+1, step):
                 past=y[:o]; truth=y[o:o+h]
                 sel=fe.evaluate_and_select(np.array(past),horizon=h)
-                pred=[max(0.0,float(v)) for v in fe.MODELS[sel["selected_model"]](np.array(past),h)]
+                pred=[max(0.0,float(v)) for v in fe.predict_with(sel["methods"],np.array(past),h)]
                 if o%4==0:  # only the future is different: the selection, the residuals and the prediction may not move
                     other=np.array(past+[rng.uniform(0,9e5) for _ in range(n-o)])[:o]
                     s2=fe.evaluate_and_select(other,horizon=h); swaps+=1

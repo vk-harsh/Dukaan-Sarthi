@@ -15,13 +15,13 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from bi_engine.forecast_data import compute_data_fingerprint, prepare_daily_sales
 from bi_engine.op_store import OperationalStore
-from bi_engine.sales_forecast import drop_shutdowns, predict as existing_level_weekday
+from bi_engine.sales_forecast import CLOSED_WEEKS, drop_shutdowns, predict as existing_level_weekday
 
 WEEK = 7
 # Target central coverage is 90%. Report measured coverage separately.
@@ -284,6 +284,23 @@ MODELS: Dict[str, ModelFn] = {
 }
 
 
+AVERAGE_OF = 3
+AVERAGE_NAME = "average_of_three"
+
+
+def predict_with(methods: Sequence[str], sales: np.ndarray, horizon: int) -> np.ndarray:
+    """One method as it is; several as their plain average, with the shop's weekly closed day kept at zero."""
+    if len(methods) == 1:
+        return MODELS[methods[0]](sales, horizon)
+    path = np.mean([np.maximum(0.0, MODELS[m](sales, horizon)) for m in methods], axis=0)
+    n = len(sales)
+    if n >= CLOSED_WEEKS * WEEK:
+        off = np.array([not np.any(sales[[n + k - WEEK * back for back in range(1, CLOSED_WEEKS + 1)]]) for k in range(WEEK)])
+        if off.any() and not off.all():
+            path[off[np.arange(horizon) % WEEK]] = 0.0
+    return path
+
+
 # ----------------------------------------------------------------------
 # Metrics (safe zero handling — never outputs NaN, Infinity, or "100 - WAPE")
 # ----------------------------------------------------------------------
@@ -329,7 +346,7 @@ class BacktestResult:
 
 
 def backtest_model(
-    model_name: str,
+    model_name: Union[str, Sequence[str]],
     sales: np.ndarray,
     horizon: int = 7,
     step: int = 7,
@@ -340,7 +357,8 @@ def backtest_model(
     Strict chronological expanding-window rolling-origin backtest.
     At every origin `t`, the model receives ONLY `sales[:t]` and predicts `horizon` steps ahead.
     """
-    fn = MODELS[model_name]
+    methods = (model_name,) if isinstance(model_name, str) else tuple(model_name)
+    model_name = methods[0] if len(methods) == 1 else AVERAGE_NAME
     n = len(sales)
     if min_train is None:
         min_train = max(14, min(42, n // 2))
@@ -370,7 +388,7 @@ def backtest_model(
         h_eff = min(horizon, n - orig)
         if h_eff <= 0:
             continue
-        yhat = fn(sales[:orig], h_eff)
+        yhat = predict_with(methods, sales[:orig], h_eff)
         ytrue = sales[orig:orig + h_eff]
         windows += 1
         for k in range(h_eff):
@@ -410,7 +428,9 @@ def evaluate_and_select(
        evaluated horizon only when history is too short, recording both explicitly).
     2. When enough history exists (>= 42 days), reserves the final `holdout_days` strictly
        for reporting unbiased performance of the selected model (never used for selection!).
-    3. Prefers the best simple baseline unless a more complex challenger improves MAE by >= 2%.
+    3. Names the best single method: a simple baseline unless a more complex challenger improves MAE by >= 2%.
+    4. Predicts with the average of the three methods with the lowest past error (docs/night12/FORECAST_PLAN.md).
+       `methods` holds what to pass to `predict_with`; `best_single` is step 3.
     """
     n = len(sales)
     req_h = max(1, int(horizon))
@@ -450,6 +470,8 @@ def evaluate_and_select(
         # Cold-start / too short for rolling-origin evaluation -> safe established fallback
         return {
             "selected_model": "level_weekday_existing",
+            "methods": ["level_weekday_existing"],
+            "best_single": "level_weekday_existing",
             "display_name": MODEL_DISPLAY_NAMES["level_weekday_existing"],
             "selection_reason": "Insufficient history for rolling-origin backtest; using established weekday×level fallback.",
             "requested_horizon": req_h,
@@ -481,10 +503,22 @@ def evaluate_and_select(
             f"did not beat baseline MAE by >={int(CHALLENGER_MIN_GAIN * 100)}%)."
         )
 
-    # Preserve a responsive next-day selector, but calibrate with a longer error history.
+    best_single = chosen["model"]
+    methods = [best_single]
+    if len(scored) >= AVERAGE_OF:
+        # sorted() is stable, so a tie again goes to the earlier, simpler method.
+        methods = [c["model"] for c in sorted(scored, key=lambda x: x["mae"])[:AVERAGE_OF]]
+        joint = backtest_model(methods, sel_sales, horizon=eval_h, step=max(1, min(7, eval_h)))
+        names = ", ".join(MODEL_DISPLAY_NAMES[m] for m in methods)
+        chosen = {"model": AVERAGE_NAME, "display_name": f"Average of: {names}", **{
+            k: getattr(joint, k) for k in ("n_windows", "n_obs", "mae", "rmse", "wape", "bias", "mase")}}
+        reason = f"Average of the {AVERAGE_OF} methods with the lowest past error: {names}."
+        bt_map[AVERAGE_NAME] = joint
+
+    # Calibrate a one-day range with a longer error history.
     calibration = bt_map[chosen["model"]]
     if eval_h == 1 and calibration.n_windows == 12:
-        calibration = backtest_model(chosen["model"], sel_sales, horizon=1, step=1, max_origins=35)
+        calibration = backtest_model(methods, sel_sales, horizon=1, step=1, max_origins=35)
 
     # Final unbiased held-out evaluation (ONLY evaluated on the untouched tail!)
     holdout_metrics: Optional[Dict[str, Any]] = None
@@ -493,7 +527,7 @@ def evaluate_and_select(
         train_tail = sales[:n - holdout_days]
         actual_tail = sales[n - holdout_days:]
         sel_bt = calibration
-        pred_tail = MODELS[chosen["model"]](train_tail, len(actual_tail))
+        pred_tail = predict_with(methods, train_tail, len(actual_tail))
         naive_scale = float(np.mean(np.abs(train_tail[WEEK:] - train_tail[:-WEEK]))) if len(train_tail) > WEEK else None
         hm = compute_metrics(actual_tail, pred_tail, naive_scale=naive_scale)
         holdout_metrics = {
@@ -533,6 +567,8 @@ def evaluate_and_select(
 
     return {
         "selected_model": chosen["model"],
+        "methods": methods,
+        "best_single": best_single,
         "display_name": chosen["display_name"],
         "selection_reason": reason,
         "requested_horizon": req_h,
@@ -623,12 +659,11 @@ def forecast_with_selection(
 
     sel = evaluate_and_select(sales_arr, horizon=horizon)
     chosen_name = sel["selected_model"]
-    fn = MODELS[chosen_name]
     # Generate enough steps from the first predicted date (today if open, else tomorrow) so tomorrow is exact
     base_pred_start = tomorrow_date if series.today_closed else today
     steps_needed = (start_day - base_pred_start).days + horizon
     steps_needed = max(steps_needed, (tomorrow_date - base_pred_start).days + 1)
-    all_preds = fn(sales_arr, steps_needed)
+    all_preds = predict_with(sel["methods"], sales_arr, steps_needed)
 
     residuals = sel.pop("_residuals", [])
     band = residual_band(residuals)
