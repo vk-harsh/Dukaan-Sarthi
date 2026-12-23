@@ -478,3 +478,13 @@ def test_a_choice_can_be_named_by_its_everyday_word():
 
     two = [ClarificationCandidate(index=i, stable_id=str(i), label=n, payload={}) for i, n in enumerate(("Good Day Butter 75g", "Good Day Cashew 75g"))]
     assert [pick_candidate(two, r, "2 good day")[0].label for r in ("kaju wala", "काजू वाला", "makkhan wala")] == ["Good Day Cashew 75g"] * 2 + ["Good Day Butter 75g"]
+
+
+# ── Plain faults the last unseen run showed (commit 223d0c2). Its score stays the one it had: see docs/night12/LANGUAGE.md ──
+@pytest.mark.parametrize("texts, bill", [
+    (("2 maggi", "and a dove soap"), {MAGGI: 2, DOVE: 1}), (("an oreo please",), {OREO: 1}), (("1 or 2 oreo", "just 1"), {OREO: 1}), (("2 biscuit", "the small one, oreo"), {OREO: 2}),
+    (("3 maggi, sorry I meant 2 maggi",), {MAGGI: 2}), (("1 oreo aur 2 kilo cheeni, nahi cheeni 3 kilo",), {OREO: 1, SUGAR: 3}), (("1 oreo and 2 kg sugar, no make the sugar 3 kg",), {OREO: 1, SUGAR: 3}),
+])
+def test_small_words_in_answers_and_corrections(talk, texts, bill):
+    out, got = talk(*texts)
+    assert got == bill, (texts, got, out["message"])

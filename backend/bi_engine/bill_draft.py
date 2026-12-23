@@ -95,7 +95,7 @@ def without_other_numbers(text: str) -> str:
 _ALREADY_RE = re.compile(
     r"\b(?:pichhl[iea]|pichl[iea]|last|kal|yesterday|us\s+din)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered|purchased|kharid\w*)\b(?:\s+(?:tha|thi|the)\b)?(?!\s+(?:tha|thi|the)\b)(?=\s+[^\s,.;])"
     rf"|{_NUM}[^,.;]*\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,.;]*?\b(?:liy[ae]|li|mang(?:a|wa)y[ae]|took|bought|ordered)\b")
-_WRONG = r"(?:nahi+n?|nahee|nai|sorry|oops|galti(?:\s+se)?|galat|(?:written\s+)?by\s+mistake|mistake|i\s+mean|matlab|balki|actually|make\s+(?:it|that))"
+_WRONG = r"(?:nahi+n?|nahee|nai|sorry|oops|galti(?:\s+se)?|galat|(?:written\s+)?by\s+mistake|mistake|i\s+meant?|matlab|balki|actually|make\s+(?:it|that))"
 _BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|that|to|is|was|bas|please|sirf|only|kar\s+do|karo|wait|oh|ohh|oho|ruko|rukiye|hold\s+on|ek\s+minute|one\s+(?:minute|second|sec)|haan|yaar|just|i|said|bola|matlab)"
 
 
@@ -450,6 +450,8 @@ def _said_last(q: str, sells: Callable[[str], bool] = lambda _name: True) -> str
     verb = r"(?=\s*(?:$|[,.]|(?:(?:kar|rakh|likh|bana|de|bhej)\s+(?:do|dena|lo|dijiye|dijiyega)|karo|kardo|rakho|likho|please|pls|only|hi)\b))"
     q = re.sub(rf"{one}\s+{name}{back}{one}\s+\3{end}(?!\s+{_WRONG})", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]}" if sells(m[3]) else m[0], q)
     q = re.sub(rf"(?<![\w\u0900-\u097f]){name}\s+{one}{back}\1\s+{one}(?!\s+{_WRONG})", lambda m: f"{m[1]} {m[4]} {m[5] or m[3] or ''}" if sells(m[1]) else m[0], q)
+    # "2 kilo santra, nahi santra 3 kilo", "2 kg oranges, no, make the oranges 3 kg"
+    q = re.sub(rf"{one}\s+{name}{back}(?:make\s+)?(?:the\s+)?\3{end}\s*(?:ko\s+)?{one}", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]} " if sells(m[3]) else m[0], q)
     q = re.sub(rf"{one}\s+{name}[\s,]+not\s+{one}(?=\s*(?:$|[,.]))", lambda m: f"{m[1]} {m[2] or m[5] or ''} {m[3]} " if sells(m[3]) else m[0], q)  # 2 Amul butter, not 3
     # "to house no 9" is a number, not a change of mind.
     back = back.replace("|no)", r"|(?<=[,.…–-]\s)no|no(?!\s*\d))", 1)
@@ -501,7 +503,7 @@ def quantity_reply(text: str, name: str, meta: Dict[str, Any], aliases: Dict[str
     """
     either: List[Dict[str, Any]] = []
     q = re.sub(r"^\s*(?:(?:nahi+n?|no|nope|sorry|ok|okay|haan|yes|actually|bas|ji|bhaiya|bhai)\b[\s,.]*)+", "", _tidy(text, either))
-    q = re.sub(r"\b(?:make\s+(?:it|that)|chahiye|dijiye|de\s+do|dena|kar\s+d(?:o|ena|ijiye)|karo|rakho|likho|hi|only|sirf|bas|please|ji|wal[aei]|bhaiya|bhai|theek|hai)\b", " ", q)
+    q = re.sub(r"\b(?:make\s+(?:it|that)|chahiye|dijiye|de\s+do|dena|kar\s+d(?:o|ena|ijiye)|karo|rakho|likho|hi|only|just|sirf|bas|please|ji|wal[aei]|bhaiya|bhai|theek|hai)\b", " ", q)
     q = re.sub(r"\s+", " ", re.sub(r"[,.!?]", " ", q)).strip()
     alone = re.fullmatch(rf"({'|'.join(sorted(_COUNT_WORDS, key=len, reverse=True))})", q)
     count, measure, rest = (_COUNT_WORDS[q], None, "") if alone else _split_quantity(q)
@@ -648,7 +650,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                 want, said = {"rupees": float(after.group(2) or after.group(3))}, after.group(1).strip()
             elif price_first:
                 want, said = {"rupees": float(price_first.group(1))}, price_first.group(2).strip()
-            elif shop.match(part)[1] and not sizes_of(part) and shop.number_is_name(part):  # "Seven Up": the number is in the name
+            elif shop.match(part)[1] and not sizes_of(part) and shop.number_is_name(part) and not re.match(r"an?\s", part):  # "Seven Up": the number is in the name
                 want, said, stated = {"quantity": 1.0, "measure": None}, part, False
             else:
                 priced = re.search(rf"(?:(?<![\d.])({_NUM})\s*(?:{_RUPEES})\b|(?:\brs|₹|\binr)\s*({_NUM}))(?:\s+wal[aie]\b)?", part)

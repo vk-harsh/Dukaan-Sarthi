@@ -58,6 +58,7 @@ _TURNS_DOWN = frozenset("nahi nahin na nope arre are".split())
 _ANSWER_FILLERS = frozenset(
     "nambar नंबर नम्बर विकल्प क्रमांक "
     "wala wali wale vala vali the that this one option number no ko ka ki ke se hi please ji haan han yes woh wo yeh ye mera "
+    "small big large chhota chhoti chhote chota choti bada badi bade छोटा छोटी छोटे बड़ा बड़ी बड़े "
     "select choose pick for of karo kar chahiye kiya kiye kiye liya liye diya diye".split()
 )
 

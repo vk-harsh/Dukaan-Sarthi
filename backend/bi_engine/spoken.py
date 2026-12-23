@@ -231,6 +231,7 @@ rice chawal chaawal chaval
 sugar chini cheeni shakkar
 salt namak
 flour aata atta aataa
+wheat gehu gehun genhu gehoo
 tea chai
 milk doodh dudh
 oil tel
