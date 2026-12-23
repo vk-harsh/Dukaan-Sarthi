@@ -13,8 +13,10 @@ def test_the_language_test_has_not_been_changed():
     assert {p.name: e12.digest(p) for p in (*e12.FIXTURES.values(), Path(e12.__file__))} == locked
 
 
-def test_the_second_unseen_set_has_not_been_changed():
-    import night12_eval_second as second
+@pytest.mark.parametrize("which", ["second", "third"])
+def test_the_later_unseen_sets_have_not_been_changed(which):
+    import importlib
 
-    locked = dict(reversed(line.split("  ")) for line in second.LOCK.read_text(encoding="utf-8").splitlines())
-    assert {p.name: e12.digest(p) for p in (second.FIXTURE, Path(second.__file__))} == locked
+    later = importlib.import_module(f"night12_eval_{which}")
+    locked = dict(reversed(line.split("  ")) for line in later.LOCK.read_text(encoding="utf-8").splitlines())
+    assert {p.name: e12.digest(p) for p in (later.FIXTURE, Path(later.__file__))} == locked

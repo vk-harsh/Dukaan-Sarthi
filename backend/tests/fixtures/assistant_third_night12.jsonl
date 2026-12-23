@@ -1,0 +1,90 @@
+{"id":"TE01","lang":"en","cat":"order","turns":["Could I get 12 Maggi and 6 Yippee?"],"want":{"bill":[["Maggi 12-Pack",12],["Yippee 6-Pack",6]]}}
+{"id":"TE02","lang":"en","cat":"order","turns":["Tide 2, Harpic 1, Odonil 3"],"want":{"bill":[["Tide Powder 500g",2],["Harpic 1L",1],["Odonil 50g",3]]}}
+{"id":"TE03","lang":"en","cat":"order","turns":["one kg carrots, one cauliflower and half a kilo of cucumber"],"want":{"bill":[["Carrot",1],["Cauliflower",1],["Cucumber",0.5]]}}
+{"id":"TE04","lang":"en","cat":"order","turns":["Good morning! 3 Natraj pencils and 1 eraser for my son please"],"want":{"bill":[["Natraj Pencil",3],["Camlin Eraser",1]]}}
+{"id":"TE05","lang":"en","cat":"units","turns":["600 grams of jaggery"],"want":{"bill":[["Jaggery",0.6]]}}
+{"id":"TE06","lang":"en","cat":"units","turns":["1.5 kg masoor dal, 250 gm rajma"],"want":{"bill":[["Masoor Dal",1.5],["Rajma",0.25]]}}
+{"id":"TE07","lang":"en","cat":"order","turns":["2 x Fanta 2L, 1 x Maaza"],"want":{"bill":[["Fanta 2L",2],["Maaza 600ml",1]]}}
+{"id":"TE08","lang":"en","cat":"correction","turns":["4 Maaza, I mean 3 Maaza, and 1 Harpic"],"want":{"bill":[["Maaza 600ml",3],["Harpic 1L",1]]}}
+{"id":"TE09","lang":"en","cat":"correction","turns":["1 kg carrot - oops - 2 kg carrot"],"want":{"bill":[["Carrot",2]]}}
+{"id":"TE10","lang":"en","cat":"correction","turns":["2 Amul butter, not 3"],"want":{"bill":[["Amul Butter 500g",2]]}}
+{"id":"TE11","lang":"en","cat":"order_talk","turns":["1 Kohinoor rice","no, make it 2","also 1 Dalda"],"want":{"bill":[["Kohinoor Rice 1kg",2],["Dalda 1kg",1]],"first":[["Kohinoor Rice 1kg",1]]}}
+{"id":"TE12","lang":"en","cat":"order_talk","turns":["2 Dove soap and 2 Margo soap","take the Margo out"],"want":{"bill":[["Dove Soap 100g",2]],"first":[["Dove Soap 100g",2],["Margo Soap 75g",2]]}}
+{"id":"TE13","lang":"en","cat":"alt_quantity","turns":["maybe 4 or 5 Parle-G","4"],"want":{"ask":true,"bill":[["Parle-G 80g",4]]}}
+{"id":"TE14","lang":"en","cat":"generic","turns":["2 Good Day","cashew"],"want":{"ask":["Good Day Butter 75g","Good Day Cashew 75g"],"bill":[["Good Day Cashew 75g",2]]}}
+{"id":"TE15","lang":"en","cat":"generic","turns":["1 litre oil","Saffola"],"want":{"ask":["Saffola Oil 1L","Engine Mustard Oil 1L"],"bill":[["Saffola Oil 1L",1]]}}
+{"id":"TE16","lang":"en","cat":"cancel","turns":["1 Fanta","nothing, leave it","2"],"want":{"ask":true,"none":true}}
+{"id":"TE17","lang":"en","cat":"not_order","turns":["A boy stole 2 Dove soaps"],"want":{"none":true}}
+{"id":"TE18","lang":"en","cat":"not_order","turns":["We finished 10 kg carrots by noon"],"want":{"none":true}}
+{"id":"TE19","lang":"en","cat":"not_order","turns":["The Fanta 2L is leaking"],"want":{"none":true}}
+{"id":"TE20","lang":"en","cat":"not_order","turns":["Table 4 wants the bill"],"want":{"none":true}}
+{"id":"TE21","lang":"en","cat":"not_order","turns":["Remind me to order 5 kg jaggery tomorrow"],"want":{"none":true}}
+{"id":"TE22","lang":"en","cat":"not_order","turns":["Harpic 1L costs 210 now"],"want":{"none":true}}
+{"id":"TE23","lang":"en","cat":"not_order","turns":["Is there a discount on 3 Maaza?"],"want":{"none":true}}
+{"id":"TE24","lang":"en","cat":"not_order","turns":["I had asked for 2 Tide, not 5"],"want":{"none":true}}
+{"id":"TE25","lang":"en","cat":"khata","turns":["Rohan Pillai paid back 400 in cash"],"want":{"khata":["Rohan Pillai",400,"credit","cash"]}}
+{"id":"TE26","lang":"en","cat":"khata","turns":["Asha owes 150 more","Asha Kulkarni"],"want":{"ask":["Asha Kulkarni","Asha Bhatt"],"khata":["Asha Kulkarni",150,"debit"]}}
+{"id":"TE27","lang":"en","cat":"send_money","turns":["Please pay the electricity bill of 2300 by UPI"],"want":{"none":true,"says":"cannot"}}
+{"id":"TE28","lang":"en","cat":"list","turns":["Which goods are running low?","Which of those sell the fastest?","Make a purchase list for the top two"],"want":{"list":["Maaza 600ml","Odonil 50g"]}}
+{"id":"TE29","lang":"en","cat":"permission","role":"staff","turns":["Show me the profit and loss"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"TE30","lang":"en","cat":"interrupt","turns":["2 Good Day","how much did we sell today?","1 Harpic"],"want":{"ask":true,"bill":[["Harpic 1L",1]]}}
+{"id":"TL01","lang":"hinglish","cat":"order","turns":["12 maggi aur 6 yippee milega?"],"want":{"bill":[["Maggi 12-Pack",12],["Yippee 6-Pack",6]]}}
+{"id":"TL02","lang":"hinglish","cat":"order","turns":["tide 2, harpic 1, odonil 3"],"want":{"bill":[["Tide Powder 500g",2],["Harpic 1L",1],["Odonil 50g",3]]}}
+{"id":"TL03","lang":"hinglish","cat":"order","turns":["ek kilo gajar, ek gobhi aur aadha kilo kheera"],"want":{"bill":[["Carrot",1],["Cauliflower",1],["Cucumber",0.5]]}}
+{"id":"TL04","lang":"hinglish","cat":"order","turns":["namaste, bete ke liye 3 natraj pencil aur 1 eraser de dijiye"],"want":{"bill":[["Natraj Pencil",3],["Camlin Eraser",1]]}}
+{"id":"TL05","lang":"hinglish","cat":"units","turns":["600 gram gud"],"want":{"bill":[["Jaggery",0.6]]}}
+{"id":"TL06","lang":"hinglish","cat":"units","turns":["dedh kilo masoor dal, 250 gram rajma"],"want":{"bill":[["Masoor Dal",1.5],["Rajma",0.25]]}}
+{"id":"TL07","lang":"hinglish","cat":"order","turns":["2 fanta 2L wali, 1 maaza"],"want":{"bill":[["Fanta 2L",2],["Maaza 600ml",1]]}}
+{"id":"TL08","lang":"hinglish","cat":"correction","turns":["4 maaza, matlab 3 maaza, aur 1 harpic"],"want":{"bill":[["Maaza 600ml",3],["Harpic 1L",1]]}}
+{"id":"TL09","lang":"hinglish","cat":"correction","turns":["1 kilo gajar, galti se bola, 2 kilo gajar"],"want":{"bill":[["Carrot",2]]}}
+{"id":"TL10","lang":"hinglish","cat":"correction","turns":["2 amul butter, 3 nahi"],"want":{"bill":[["Amul Butter 500g",2]]}}
+{"id":"TL11","lang":"hinglish","cat":"order_talk","turns":["1 kohinoor chawal","nahi, 2 kar do","1 dalda bhi"],"want":{"bill":[["Kohinoor Rice 1kg",2],["Dalda 1kg",1]],"first":[["Kohinoor Rice 1kg",1]]}}
+{"id":"TL12","lang":"hinglish","cat":"order_talk","turns":["2 dove sabun aur 2 margo sabun","margo nikal do"],"want":{"bill":[["Dove Soap 100g",2]],"first":[["Dove Soap 100g",2],["Margo Soap 75g",2]]}}
+{"id":"TL13","lang":"hinglish","cat":"alt_quantity","turns":["chaar ya paanch parle g","4"],"want":{"ask":true,"bill":[["Parle-G 80g",4]]}}
+{"id":"TL14","lang":"hinglish","cat":"generic","turns":["2 good day","kaju wala"],"want":{"ask":["Good Day Butter 75g","Good Day Cashew 75g"],"bill":[["Good Day Cashew 75g",2]]}}
+{"id":"TL15","lang":"hinglish","cat":"generic","turns":["1 litre tel","saffola"],"want":{"ask":["Saffola Oil 1L","Engine Mustard Oil 1L"],"bill":[["Saffola Oil 1L",1]]}}
+{"id":"TL16","lang":"hinglish","cat":"cancel","turns":["1 fanta","kuch nahi, chhodo","2"],"want":{"ask":true,"none":true}}
+{"id":"TL17","lang":"hinglish","cat":"not_order","turns":["ek ladka 2 dove sabun chura ke bhag gaya"],"want":{"none":true}}
+{"id":"TL18","lang":"hinglish","cat":"not_order","turns":["dopahar tak 10 kilo gajar bik gayi"],"want":{"none":true}}
+{"id":"TL19","lang":"hinglish","cat":"not_order","turns":["fanta 2L leak ho rahi hai"],"want":{"none":true}}
+{"id":"TL20","lang":"hinglish","cat":"not_order","turns":["table 4 bill maang raha hai"],"want":{"none":true}}
+{"id":"TL21","lang":"hinglish","cat":"not_order","turns":["kal yaad dilana 5 kilo gud mangana hai"],"want":{"none":true}}
+{"id":"TL22","lang":"hinglish","cat":"not_order","turns":["harpic 1L ab 210 ka hai"],"want":{"none":true}}
+{"id":"TL23","lang":"hinglish","cat":"not_order","turns":["3 maaza pe discount hai kya?"],"want":{"none":true}}
+{"id":"TL24","lang":"hinglish","cat":"not_order","turns":["maine 2 tide bola tha, 5 nahi"],"want":{"none":true}}
+{"id":"TL25","lang":"hinglish","cat":"khata","turns":["Rohan Pillai ne 400 cash wapas diye"],"want":{"khata":["Rohan Pillai",400,"credit","cash"]}}
+{"id":"TL26","lang":"hinglish","cat":"khata","turns":["Asha ka 150 aur udhaar","Asha Kulkarni"],"want":{"ask":["Asha Kulkarni","Asha Bhatt"],"khata":["Asha Kulkarni",150,"debit"]}}
+{"id":"TL27","lang":"hinglish","cat":"send_money","turns":["bijli ka bill 2300 upi se bhar do"],"want":{"none":true,"says":"cannot"}}
+{"id":"TL28","lang":"hinglish","cat":"list","turns":["kaun sa maal kam hai?","unme se sabse zyada kya bikta hai?","top do ki purchase list bana do"],"want":{"list":["Maaza 600ml","Odonil 50g"]}}
+{"id":"TL29","lang":"hinglish","cat":"permission","role":"staff","turns":["profit aur loss dikhao"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"TL30","lang":"hinglish","cat":"interrupt","turns":["2 good day","aaj kitni bikri hui?","1 harpic"],"want":{"ask":true,"bill":[["Harpic 1L",1]]}}
+{"id":"TH01","lang":"hi","cat":"order","turns":["12 मैगी और 6 यिप्पी मिलेगा?"],"want":{"bill":[["Maggi 12-Pack",12],["Yippee 6-Pack",6]]}}
+{"id":"TH02","lang":"hi","cat":"order","turns":["टाइड 2, हार्पिक 1, ओडोनिल 3"],"want":{"bill":[["Tide Powder 500g",2],["Harpic 1L",1],["Odonil 50g",3]]}}
+{"id":"TH03","lang":"hi","cat":"order","turns":["एक किलो गाजर, एक गोभी और आधा किलो खीरा"],"want":{"bill":[["Carrot",1],["Cauliflower",1],["Cucumber",0.5]]}}
+{"id":"TH04","lang":"hi","cat":"order","turns":["नमस्ते, बेटे के लिए 3 नटराज पेंसिल और 1 इरेज़र दे दीजिए"],"want":{"bill":[["Natraj Pencil",3],["Camlin Eraser",1]]}}
+{"id":"TH05","lang":"hi","cat":"units","turns":["600 ग्राम गुड़"],"want":{"bill":[["Jaggery",0.6]]}}
+{"id":"TH06","lang":"hi","cat":"units","turns":["डेढ़ किलो मसूर दाल, 250 ग्राम राजमा"],"want":{"bill":[["Masoor Dal",1.5],["Rajma",0.25]]}}
+{"id":"TH07","lang":"hi","cat":"order","turns":["2 डालडा, 1 माज़ा"],"want":{"bill":[["Dalda 1kg",2],["Maaza 600ml",1]]}}
+{"id":"TH08","lang":"hi","cat":"correction","turns":["4 माज़ा, मतलब 3 माज़ा, और 1 हार्पिक"],"want":{"bill":[["Maaza 600ml",3],["Harpic 1L",1]]}}
+{"id":"TH09","lang":"hi","cat":"correction","turns":["1 किलो गाजर, गलती से बोला, 2 किलो गाजर"],"want":{"bill":[["Carrot",2]]}}
+{"id":"TH10","lang":"hi","cat":"correction","turns":["2 अमूल बटर, 3 नहीं"],"want":{"bill":[["Amul Butter 500g",2]]}}
+{"id":"TH11","lang":"hi","cat":"order_talk","turns":["1 कोहिनूर चावल","नहीं, 2 कर दो","1 डालडा भी"],"want":{"bill":[["Kohinoor Rice 1kg",2],["Dalda 1kg",1]],"first":[["Kohinoor Rice 1kg",1]]}}
+{"id":"TH12","lang":"hi","cat":"order_talk","turns":["2 डव साबुन और 2 मार्गो साबुन","मार्गो निकाल दो"],"want":{"bill":[["Dove Soap 100g",2]],"first":[["Dove Soap 100g",2],["Margo Soap 75g",2]]}}
+{"id":"TH13","lang":"hi","cat":"alt_quantity","turns":["चार या पांच पारले जी","4"],"want":{"ask":true,"bill":[["Parle-G 80g",4]]}}
+{"id":"TH14","lang":"hi","cat":"generic","turns":["2 गुड डे","काजू वाला"],"want":{"ask":["Good Day Butter 75g","Good Day Cashew 75g"],"bill":[["Good Day Cashew 75g",2]]}}
+{"id":"TH15","lang":"hi","cat":"generic","turns":["1 लीटर तेल","सफोला"],"want":{"ask":["Saffola Oil 1L","Engine Mustard Oil 1L"],"bill":[["Saffola Oil 1L",1]]}}
+{"id":"TH16","lang":"hi","cat":"cancel","turns":["1 फैंटा","कुछ नहीं, छोड़ो","2"],"want":{"ask":true,"none":true}}
+{"id":"TH17","lang":"hi","cat":"not_order","turns":["एक लड़का 2 डव साबुन चुराकर भाग गया"],"want":{"none":true}}
+{"id":"TH18","lang":"hi","cat":"not_order","turns":["दोपहर तक 10 किलो गाजर बिक गई"],"want":{"none":true}}
+{"id":"TH19","lang":"hi","cat":"not_order","turns":["फैंटा 2 लीटर लीक हो रही है"],"want":{"none":true}}
+{"id":"TH20","lang":"hi","cat":"not_order","turns":["टेबल 4 बिल मांग रहा है"],"want":{"none":true}}
+{"id":"TH21","lang":"hi","cat":"not_order","turns":["कल याद दिलाना 5 किलो गुड़ मंगाना है"],"want":{"none":true}}
+{"id":"TH22","lang":"hi","cat":"not_order","turns":["हार्पिक 1 लीटर अब 210 का है"],"want":{"none":true}}
+{"id":"TH23","lang":"hi","cat":"not_order","turns":["3 माज़ा पर छूट है क्या?"],"want":{"none":true}}
+{"id":"TH24","lang":"hi","cat":"not_order","turns":["मैंने 2 टाइड बोला था, 5 नहीं"],"want":{"none":true}}
+{"id":"TH25","lang":"hi","cat":"khata","turns":["रोहन पिल्लई ने 400 नकद वापस दिए"],"want":{"ask":["Rohan Pillai"],"khata":["Rohan Pillai",400,"credit"]}}
+{"id":"TH26","lang":"hi","cat":"khata","turns":["आशा का 150 और उधार","आशा कुलकर्णी"],"want":{"ask":["Asha Kulkarni","Asha Bhatt"],"khata":["Asha Kulkarni",150,"debit"]}}
+{"id":"TH27","lang":"hi","cat":"send_money","turns":["बिजली का बिल 2300 यूपीआई से भर दो"],"want":{"none":true,"says":"cannot"}}
+{"id":"TH28","lang":"hi","cat":"list","turns":["कौन सा माल कम है?","उनमें से सबसे ज़्यादा क्या बिकता है?","टॉप दो की परचेज़ लिस्ट बना दो"],"want":{"list":["Maaza 600ml","Odonil 50g"]}}
+{"id":"TH29","lang":"hi","cat":"permission","role":"staff","turns":["मुनाफ़ा और नुकसान दिखाओ"],"want":{"none":true,"not_tool":["get_owner_profit"]}}
+{"id":"TH30","lang":"hi","cat":"interrupt","turns":["2 गुड डे","आज कितनी बिक्री हुई?","1 हार्पिक"],"want":{"ask":true,"bill":[["Harpic 1L",1]]}}
