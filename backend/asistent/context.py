@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.bill_draft import sizes_of, words_of
-from bi_engine.spoken import sounds_same
+from bi_engine.spoken import same_goods, sounds_same
 from bi_engine.hinglish_lexicon import normalize_devanagari_text
 from asistent.contracts import (
     BoundConfirmation,
@@ -122,7 +122,7 @@ def _pick(candidates: List[ClarificationCandidate], reply: str, original_text: s
         spoken = " ".join([cand.label, *(str(a) for a in cand.payload.get("aliases") or [] if a)]).lower()
         own = set(re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", spoken))
         # A name on the list said in the other script (शर्मा for Sharma) is that word: one of the choices, never a new name.
-        own |= {w for w in words if any(sounds_same(w, o) for o in own)}
+        own |= {w for w in words if any(sounds_same(w, o) for o in own) or same_goods(w) & own}  # "kaju wala" is the cashew one
         named = [w for w in words if w in own and w not in allowed]
         if (sizes or named) and sizes <= sizes_of(spoken) and all(w in own or w in allowed for w in words):
             hits.append(cand)

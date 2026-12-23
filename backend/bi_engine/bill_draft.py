@@ -57,7 +57,7 @@ _HINDI_WORDS = devanagari_word_replacer({
     "गड्डी": "gaddi", "पैकेज": "packet", "पैक": "pack", "ट्रे": "tray", "पाउच": "pouch", "मिलीलीटर": "ml", "किग्रा": "kg", "केजी": "kg",
     "पत्ती": "patti", "गेहूं": "gehu", "देसी": "desi", "पाउडर": "powder", "बर्तन": "bartan", "धोने": "dhone", "नहाने": "nahane", "वॉशिंग": "washing", "डिटर्जेंट": "detergent",
     "टूथपेस्ट": "toothpaste", "पेस्ट": "paste", "लाल": "lal", "मिर्च": "mirch", "सरसों": "sarson",
-    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "bar", "मकान": "makan", "अरे": "arre", "रुको": "ruko", "रुकिए": "rukiye", "यार": "yaar", "हाँ": "haan", "हां": "haan", "नंबर": "nambar", "नम्बर": "nambar", "फ्लैट": "flat", "गली": "gali", "मंजिल": "floor", "गलती": "galti", "पिछला": "pichla",
+    "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "bar", "मकान": "makan", "बेटे": "bete", "बेटी": "beti", "बच्चों": "bachchon", "बच्चे": "bachche", "मम्मी": "mummy", "पापा": "papa", "मेरे": "mere", "मेरी": "meri", "शायद": "shayad", "मिलेगा": "milega", "मिलेगी": "milegi", "मिलेंगे": "milenge", "अरे": "arre", "रुको": "ruko", "रुकिए": "rukiye", "यार": "yaar", "हाँ": "haan", "हां": "haan", "नंबर": "nambar", "नम्बर": "nambar", "फ्लैट": "flat", "गली": "gali", "मंजिल": "floor", "गलती": "galti", "पिछला": "pichla",
     "ग्रा": "gram", "अन्ना": "anna", "व": "aur", "कुछ": "kuch", "डबल रोटी": "bread", "मैं": "main", "मुझे": "mujhe", "मुझको": "mujhe", "हमें": "hume", "हमको": "hume", "लगेगा": "chahiye", "लगेंगे": "chahiye", "हूँ": "hoon", "हूं": "hoon", "दूंगा": "dunga", "दूंगी": "dunga", "लूंगा": "le lunga", "लूंगी": "le lunga",
 })
 # Never a product by themselves. A shop that sells "Uncle Chipps" or "Good Day" keeps those words: see `_quiet`.
@@ -66,13 +66,17 @@ hello hi hey helo namaste namaskar pranam thanks thankyou dhanyawad shukriya ple
 want jaldi urgent urgently turant quickly fatafat aaj kal today tomorrow subah shaam sham dopahar raat morning evening afternoon tonight tak thoda thodi thode
 zara jara some bas ok okay haan ghar home bhejna bhejo bhejiye bhijwana bhijwao bhejwa dena dijiye dijiyega kardo dedo bhejdo i we ill ll will would like
 take get give me us my to need just can you could mujhe mujhko hume hamein humko lena leni lene chahta chahti hoon hun hu it at by needs from this is and also saath come coming collect pick up main sirf only keep aside
-i'll i'd i'm kuch koi sa si laiye laao lao asap par pe khate khaate paytm gpay phonepe upi scanner online payment dunga dungi denge karunga karungi khud""".split())
+i'll i'd i'm kuch koi sa si laiye laao lao asap par pe khate khaate paytm gpay phonepe upi scanner online payment dunga dungi denge karunga karungi khud maybe shayad milega milegi milenge""".split())
 _POLITE_PHRASE_RE = re.compile(
     r"\b(?:(?:bhej|bhijwa|bhijva|pahucha|pahuncha|pack\s+kar(?:ke)?|send\s+kar|deliver\s+kar|rakh|nikal|bhej\s+hi)\s+(?:do|de|dena|dijiye|dijiyega|den|dein|kar\s+do)"
     r"|ghar\s+(?:pe|par|ko|tak)|(?:shaam|sham|subah|dopahar|raat)\s+(?:ko|tak)|(?:aaj|kal)\s+(?:shaam|sham|subah|dopahar|raat)(?:\s+(?:ko|tak))?"
     r"|(?:se\s+)?(?:payment\s+)?kar\s+(?:dunga|dungi|denge)|le\s+aa(?:ta|ti|na|o)(?:\s+hoon)?|(?:baad|mahine\s+ke\s+(?:end|aakhir))\s+(?:mein\s+|me\s+)?(?:de\s+)?(?:dunga|dungi|denge)|khud\s+(?:lene\s+)?(?:aaunga|aaungi|aayenge)(?:\s+lene)?|(?:nikal|pack)\s+(?:ke|kar|karke)\s+rakh(?:na|o)?|aa\s+rah[aei]\s+(?:hu|hun|hoon)|(?:kar|de)\s+(?:do|dena|dijiye|den|dein)|thank\s+you|good\s+(?:morning|evening|afternoon)|as\s+soon\s+as\s+possible"
     r"|(?:aa(?:ke|kar)?\s+)?(?:kar\s+)?(?:le|utha)\s+(?:lunga|lungi|loonga|loongi|jaunga|jaungi|jaenge|jayenge))\b"
 )
+# Whom it is for, when that is nobody this shop has an account for.
+_FAMILY_RE = re.compile(
+    r"\b(?:(?:(?:mere|meri|mera|apne|apni|hamare|hamari)\s+)?(?:bete|beti|bachch\w*|bacche|bachon|mummy|papa|wife|biwi|patni|pati|maa|behen|dost|school|ghar|pooja|puja|shaadi|party|mehmaan\w*)\s+ke\s+liye"
+    r"|for\s+(?:my|our|the|his|her)\s+(?:son|daughter|kids?|child|children|wife|husband|mother|father|friends?|mom|dad|home|house|school|party|guests?|pooja|puja|family))\b")
 # Numbers that are not goods: phone, address, an old order, the time of day. What is taken out is reported in `skipped`.
 _OTHER_NUMBERS_RE = re.compile(
     r"(?:\b(?:mera\s+|my\s+)?(?:number|nambar|mobile|phone|contact)\s*(?:no\.?|number)?\s*(?:is|hai|:)?\s*)?(?<!\d)\+?\d{10,12}(?!\d)(?:\s+(?:hai|pe|par|call))*"
@@ -261,8 +265,8 @@ def _split_quantity(seg: str) -> Tuple[Optional[float], Optional[Tuple[str, floa
         return float(m.group(3)), None, f"{m.group(2)} {m.group(1)}"
     for pattern in (
         rf"\b({_NUM})\s*({_PACKS}|tray)\b",  # 2 packet doodh, aadha litre doodh 2 packet
-        rf"^({_NUM})\s*(?:({_UNIT})\b)?\s*(?=\S|$)",  # 2 kilo chini, 2 dettol
-        rf"\b({_NUM})()(?!\s*(?:{_UNIT})\b)(?![\d.])",  # maggi 2
+        rf"^({_NUM})(?!\d|-\d)\s*(?:({_UNIT})\b)?\s*(?=\S|$)",  # 2 kilo chini, 2 dettol
+        rf"(?<!\d-)\b({_NUM})()(?!\s*(?:{_UNIT})\b)(?![\d.]|-\d)",  # maggi 2
         rf"\b({_NUM})\s*({_UNIT})\b",  # chini 2 kilo
     ):
         m = re.search(pattern, seg)
@@ -446,6 +450,7 @@ def _said_last(q: str, sells: Callable[[str], bool] = lambda _name: True) -> str
     verb = r"(?=\s*(?:$|[,.]|(?:(?:kar|rakh|likh|bana|de|bhej)\s+(?:do|dena|lo|dijiye|dijiyega)|karo|kardo|rakho|likho|please|pls|only|hi)\b))"
     q = re.sub(rf"{one}\s+{name}{back}{one}\s+\3{end}(?!\s+{_WRONG})", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]}" if sells(m[3]) else m[0], q)
     q = re.sub(rf"(?<![\w\u0900-\u097f]){name}\s+{one}{back}\1\s+{one}(?!\s+{_WRONG})", lambda m: f"{m[1]} {m[4]} {m[5] or m[3] or ''}" if sells(m[1]) else m[0], q)
+    q = re.sub(rf"{one}\s+{name}[\s,]+not\s+{one}(?=\s*(?:$|[,.]))", lambda m: f"{m[1]} {m[2] or m[5] or ''} {m[3]} " if sells(m[3]) else m[0], q)  # 2 Amul butter, not 3
     # "to house no 9" is a number, not a change of mind.
     back = back.replace("|no)", r"|(?<=[,.…–-]\s)no|no(?!\s*\d))", 1)
     return re.sub(rf"{one}\s+{name}{back}{one}{verb}", lambda m: f"{m[4]} {m[5] or m[2] or ''} {m[3]} " if sells(m[3]) else m[0], q)
@@ -477,7 +482,7 @@ def _tidy(text: str, either: List[Dict[str, Any]], settle: bool = True) -> str:
     q = _settle_later(spoken_numbers(_settle_later(q, either)), either)  # again for "dhai sau ya paanch sau gram"
     q = re.sub(rf"(?<![\d.])({_NUM})\s*[x×*]\s*({_NUM}\s*(?:{_UNIT})\b)", r"\1 packet \2", q)
     q = re.sub(rf"(?<![\w.])({_NUM})\s*[x×*]\s+(?=[a-z\u0900-\u097f])", r"\1 packet ", q)  # 12x maggi
-    q = re.sub(rf"\s*(?:[x×*]|\btimes)\s*({_NUM})\b(?:\s*(?:{_PACKS})\b)?(?!\s*(?:{_UNIT})\b)", r" \1 packet", q)
+    q = re.sub(rf"\s*(?:(?<![a-z])x|[×*]|\btimes)\s*({_NUM})\b(?:\s*(?:{_PACKS})\b)?(?!\s*(?:{_UNIT})\b)", r" \1 packet", q)
     one = rf"(?<![\d.])({_NUM})(?:\s*({_UNIT}|{_PACKS})\b)?"
     q = re.sub(rf"{one}[\s,]+not\s+{one}", lambda m: f"{m[1]} {m[2] or m[4] or ''}", q)  # 6 packets, not 9
     gap = r"[\s,.…:–-]*"
@@ -560,7 +565,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
     shop = _Shop(catalog, aliases)
     either: List[Dict[str, Any]] = []
     said_first, text = _introduced(text) if text.lstrip().startswith("(") else ("", text)
-    q = _tidy(shop.one_pack(text), either)
+    q = _FAMILY_RE.sub(" ", _tidy(shop.one_pack(text), either))
     if not said_first:
         said_first, q = _introduced(q)
     customer = re.sub(r"\bji\b", "", _tidy(said_first, [])).strip().title() or "Walk-in Customer"
@@ -750,6 +755,15 @@ _NOT_AN_ORDER_RE = re.compile(
 )
 
 
+def _without_names(said: str, catalog: Dict[str, Dict[str, Any]]) -> str:
+    """`said` without two or more words that stand together in the name of something sold here: "Good Day" is not a day."""
+    pairs = {pair for name in catalog for own in [_tokens(name)] for pair in zip(own, own[1:]) if not pair[0].isdigit() and not pair[1].isdigit()}
+    words = said.split(" ")
+    bare = [w.strip(".,!?") for w in words]
+    named = {i for k, pair in enumerate(zip(bare, bare[1:])) if pair in pairs for i in (k, k + 1)}
+    return " ".join("," if i in named else w for i, w in enumerate(words))
+
+
 def plain_order(
     text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str], people: Callable[[], Sequence[str]] = tuple,
 ) -> Optional[Dict[str, Any]]:
@@ -763,7 +777,7 @@ def plain_order(
     said = _ORDER_HEAD_RE.sub(" ", re.sub(rf"{_NUM}[^,]{{0,40}}?\b(?:nahi+n?|no|not)\b[\s,.]*(?={_NUM})", " ", _OTHER_NUMBERS_RE.sub(" , ", said)))
     said = _POLITE_PHRASE_RE.sub(" ", _AROUND_ORDER_RE.sub(" ", said))
     wants = bool(_WANTS_RE.search(_tidy(text, [])))
-    if _ALREADY_RE.search(_tidy(text, [])) or _NOT_AN_ORDER_RE.search(said) or re.search(r"\bkal\b", said) and not wants:
+    if _ALREADY_RE.search(_tidy(text, [])) or _NOT_AN_ORDER_RE.search(_without_names(said, catalog)) or re.search(r"\bkal\b", said) and not wants:
         return None
     # The customer list is read only when somebody may be named.
     named = re.search(r"\d", said) and re.search(r"\bfor\b|\bke\s+liye\b|\bko\b|^[^\d]+[:,-]", said)

@@ -275,7 +275,7 @@ def says_keep(text: str) -> bool:
 # ── Moving money ──────────────────────────────────────────────────────
 _MONEY_WORD = r"(?:rs\.?|₹|rupaye|rupay|rupees?|inr|paisa|paise|money|amount|payment|cash|/-)"
 _BY = r"(?:upi|gpay|google\s+pay|phonepe|paytm|bhim|neft|imps|rtgs|net\s*banking|bank(?:\s+transfer)?|card|qr)"
-_SEND = r"(?:transfer|send|remit|pay|bhej(?:o|na|iye|\s+(?:do|dena|dijiye|de))?|(?:transfer|pay|payment|upi|gpay|g\s*pay|google\s+pay|phone\s?pe|paytm|neft|imps|rtgs)\s+(?:kar\w*))"
+_SEND = r"(?:transfer|send|remit|pay|(?:bhar|chuka|bharwa)\s+(?:do|dena|dijiye|de)|bhariye|chukao|bhej(?:o|na|iye|\s+(?:do|dena|dijiye|de))?|(?:transfer|pay|payment|upi|gpay|g\s*pay|google\s+pay|phone\s?pe|paytm|neft|imps|rtgs)\s+(?:kar\w*))"
 _NOT_SENDING = re.compile(
     r"\b(?:sent|transferred|paid|bhej[ae]|bhejiy\w*|diy[ae]|kiy[ae]|kar\s+di|gay[aei]|mil[aei]|received|got|aay[aei]|likh\w*|record|write|entry|note|likho|how|kitn\w*|kya|kaun\w*|kis\w*|what|which|who|when|did"
     r"|show|dikha\w*|total|totals|report|list|history|reminder|receipt|link|message|sms|whatsapp|request|forecast|sales|bikri|udhaar|jama|khat[ae]|mode|later|baad|dunga|dungi|denge|karunga|karungi)\b")

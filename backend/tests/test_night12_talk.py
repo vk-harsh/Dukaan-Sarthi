@@ -424,3 +424,57 @@ def test_a_brand_is_only_a_suggestion():
 def test_sending_money_by_an_app_name_is_refused(talk, text):
     out, _got = talk(text)
     assert out["sub_intent"] == "cannot_send_money"
+
+
+# ── What the third unseen run got wrong (commit 65f6b7c: 71 of 90; no wrong goods or amounts, two expense forms) ──
+def _shelves():
+    import night12_eval_second as second
+    import night12_eval_third as third
+
+    return {"dev": n12.shop("dev")[0], "blind": n12.BLIND_SHOP, "second": second.SHOP, "third": third.SHOP}
+
+
+@pytest.mark.parametrize("shelf", ["dev", "blind", "second", "third"])
+def test_every_product_can_be_ordered_by_its_own_name(shelf):
+    """Whatever its words also mean: "Good Day" is not a day. Without the size, the right one is billed or is among the choices."""
+    import re
+
+    from bi_engine.bill_draft import plain_order
+    from bi_engine.shop_ops import ShopOperationsService
+
+    catalog = {n: {"id": i, "price": p, "mrp": None, "gst": 0, "stock": 9, "unit": u, "category": c} for i, (n, c, u, p, *_rest) in enumerate(_shelves()[shelf], 1)}
+    aliases = ShopOperationsService.product_aliases()
+    for name in catalog:
+        short = re.sub(r"\s*\b(?:\d+(?:\.\d+)?\s?(?:kg|g|l|ml|p)|\d+-(?:pack|finger)|\d+ inch)\b", "", name, flags=re.I).strip()
+        for text in (f"2 {name}", f"2 {short}", f"{short} 2"):
+            got = plain_order(text, catalog, aliases)
+            assert got, (shelf, text)
+            lines, asked = {i["product_name"]: i["quantity"] for i in got["items"]}, [n for u in got["unclear"] for n in u["names"]]
+            assert name in asked or lines == {name: 2}, (shelf, text, lines, asked)
+
+
+@pytest.mark.parametrize("text, name", [("2 good day", "Britannia Good Day 200g"), ("2 amul butter, not 3", "Amul Butter 100g"), ("bete ke liye 2 apsara pencil", "Apsara Pencil Box"),
+                                        ("2 oreo milega?", OREO), ("apsara pencil box 2", "Apsara Pencil Box"), ("oreo x2", OREO), ("oreo x 2", OREO), ("2 oreo for my son please", OREO), ("बेटे के लिए 2 ओरियो दे दीजिए", OREO)])
+def test_words_around_the_goods_do_not_hide_them(talk, text, name):
+    out, got = talk(text)
+    assert got == {name: 2}, (text, out["message"])
+
+
+@pytest.mark.parametrize("text", ["bijli ka bill 2300 upi se bhar do", "बिजली का बिल 2300 यूपीआई से भर दो", "please pay the electricity bill of 2300 by UPI", "kiraya 8000 bhar do"])
+def test_the_app_does_not_offer_to_pay_a_bill(talk, text):
+    out, _got = talk(text)
+    assert out["sub_intent"] == "cannot_send_money" and not out.get("ui_plan"), text
+
+
+@pytest.mark.parametrize("text", ["bijli ka bill 2300 bhara", "bijli ka bill 2300 kharcha likho", "2300 bijli ka bill bhar diya"])
+def test_a_bill_already_paid_is_an_expense(talk, text):
+    out, _got = talk(text)
+    assert out["sub_intent"] == "write_daybook" and out["ui_plan"][-1]["payload"]["amount"] == 2300
+
+
+def test_a_choice_can_be_named_by_its_everyday_word():
+    from asistent.context import pick_candidate
+    from asistent.contracts import ClarificationCandidate
+
+    two = [ClarificationCandidate(index=i, stable_id=str(i), label=n, payload={}) for i, n in enumerate(("Good Day Butter 75g", "Good Day Cashew 75g"))]
+    assert [pick_candidate(two, r, "2 good day")[0].label for r in ("kaju wala", "काजू वाला", "makkhan wala")] == ["Good Day Cashew 75g"] * 2 + ["Good Day Butter 75g"]

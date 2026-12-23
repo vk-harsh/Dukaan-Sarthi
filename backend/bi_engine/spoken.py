@@ -272,6 +272,48 @@ vermicelli sevai seviyan
 raisin raisins kishmish
 cashew cashews kaju
 almond almonds badam
+carrot carrots gajar gaajar
+cauliflower gobhi gobi
+cabbage pattagobhi bandgobhi
+cucumber cucumbers kheera khira kakdi
+okra bhindi ladyfinger ladyfingers
+brinjal brinjals eggplant baingan baigan
+peas matar mutter
+radish mooli muli
+spinach palak
+pumpkin kaddu
+bottlegourd lauki ghiya
+capsicum shimlamirch
+beetroot chukandar
+orange oranges santra santre
+grapes angoor angur
+papaya papita
+guava guavas amrood amrud
+pomegranate anaar anar
+watermelon tarbooz tarbuj
+coconut coconuts nariyal
+mint pudina
+dates khajoor khajur
+walnut walnuts akhrot
+pistachio pistachios pista
+cardamom elaichi ilaichi
+clove cloves laung
+cinnamon dalchini
+pepper kalimirch
+fennel saunf sonf
+fenugreek methi
+asafoetida hing
+carom ajwain ajwayan
+tamarind imli
+pickle achaar achar
+papad papadum
+honey shahad shehad
+vinegar sirka
+incense agarbatti agarbathi
+eraser erasers rubber
+pencil pencils
+bucket balti
+lock taala
 """.strip().splitlines())
 
 
@@ -325,6 +367,12 @@ _PHRASES: Tuple[Tuple[str, str], ...] = tuple((rf"\b(?:{a})\b", b) for a, b in (
     (r"bartan\s+(?:dhone\s+)?(?:(?:ka|wala|wali)\s+)?(?:sabun|soap|bar)|dish\s*wash(?:ing)?\s+(?:sabun|soap|bar)", "dishwash bar"),
     (r"naha?ne\s+(?:ka|wala)\s+(?:sabun|soap)|bathing\s+(?:soap|bar)", "bath soap"),
     (r"tooth\s+paste", "toothpaste"),
+    (r"(?:patta|band)\s+gobh?i", "cabbage"),
+    (r"phool\s+gobh?i", "gobhi"),
+    (r"kali\s+mirch|black\s+pepper", "pepper"),
+    (r"shimla\s+mirch", "capsicum"),
+    (r"bottle\s+gourd", "lauki"),
+    (r"lady'?s?\s+fingers?", "bhindi"),
     (r"(?:cooking|edible|refined)\s+oil|kha+ne\s+(?:ka|wala)\s+tel", "oil"),
     (r"match\s*(?:sticks?|box(?:es)?)", "matchbox"),
     (r"parle\s*ji", "parle g"),
