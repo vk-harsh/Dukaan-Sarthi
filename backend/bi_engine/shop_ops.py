@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from bi_engine.ingestion import DataIngestionSkill
-from bi_engine.bill_draft import parse_bill_text
+from bi_engine.bill_draft import parse_bill_text, plain_order
 from bi_engine.intent_router import format_inr, parse_indian_mobile, validate_assistant_name
 from bi_engine.inventory import InventoryService
 from bi_engine.money import compute_invoice_line_paise, milli_to_qty, paise_to_rupees, to_milli, to_paise
@@ -901,7 +901,18 @@ class ShopOperationsService:
 
     def build_bill_draft(self, text: str, active_table: Optional[str] = None) -> Dict[str, Any]:
         catalog = self._load_product_catalog_map(active_table)
-        parsed = parse_bill_text(text, catalog, self.product_aliases())
+        return self._as_bill_draft(parse_bill_text(text, catalog, self.product_aliases(), self._people()))
+
+    def plain_order_draft(self, text: str) -> Optional[Dict[str, Any]]:
+        """The same for a sentence that does not mention a bill. None when it is not plainly an order."""
+        parsed = plain_order(text, self._load_product_catalog_map(), self.product_aliases(), self._people)
+        return self._as_bill_draft(parsed) if parsed else None
+
+    def _people(self) -> List[str]:
+        return [str(c["name"]) for c in self.list_customers()]
+
+    @staticmethod
+    def _as_bill_draft(parsed: Dict[str, Any]) -> Dict[str, Any]:
         items_out = parsed["items"]
         return {
             "draft": {
@@ -912,7 +923,7 @@ class ShopOperationsService:
                 "confirmed": False,
             },
             "payment_said": parsed["payment_mode"] is not None,
-            "ambiguous_items": [f"{u['said']}: {', '.join(u['names'])}" for u in parsed["unclear"]],
+            "ambiguous_items": [f"{u['said']}: {', '.join(u['names'][:5])}" for u in parsed["unclear"]],
             "unclear": parsed["unclear"],
             "skipped": parsed["skipped"],
             "missing_prices": [i["product_name"] for i in items_out if i["unit_price"] <= 0],

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { type ClarificationOption, type PurchaseListDraft, useAsistent } from '../../hooks/useApi';
+import { type ClarificationOption, type PurchaseListDraft, numbered, useAsistent } from '../../hooks/useApi';
 import { hasOpenForm, useFinancialReview } from '../../hooks/useFinancialReview';
 import type { UILanguage } from '../../i18n/strings';
 import {
@@ -423,6 +423,7 @@ export function useSarthi({
       if (
         routed.sub_intent === 'negated_command' ||
         routed.sub_intent === 'quoted_ignored' ||
+        routed.sub_intent === 'cannot_send_money' ||
         routed.sub_intent === 'help_guidance' ||
         routed.sub_intent === 'contrastive_edit' ||
         routed.sub_intent === 'no_active_draft' ||
@@ -438,7 +439,7 @@ export function useSarthi({
       // Ambiguous clarification (e.g., tense-ambiguous `kal ki bikri`, duplicate tea or customer)
       if (routed.execution_status === 'needs_clarification' && routed.clarification_options && routed.clarification_options.length > 0) {
         setClarifications(routed.clarification_options);
-        const opts = routed.clarification_options.map((o) => `${o.index}. ${o.label}`).join('\n');
+        const opts = routed.clarification_options.map((o) => numbered(o) + o.label).join('\n');
         reply(`${routed.message || ''}\n${opts}`.trim());
         return { handled: true, allowAiFallback: false };
       }
@@ -696,7 +697,8 @@ export function useSarthi({
   const selectClarification = async (opt: ClarificationOption) => {
     setClarifications([]);
     add('user', opt.label);
-    const res = await runSentence(String(opt.index), 'typed');
+    // "2" would be an amount when the question is "2 or 3 packets?". "Option 2" always means the button.
+    const res = await runSentence(`option ${opt.index}`, 'typed');
     if (!res.handled) notUnderstood(opt.label);
   };
 

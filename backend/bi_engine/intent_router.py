@@ -371,7 +371,7 @@ def route_utterance(
         }
 
     # Owner-only sensitive control (RBAC check target)
-    if any(k in ql for k in ("cancel bill", "bill cancel", "delete bill", "invoice delete", "bill delete", "bill radd")):
+    if re.search(r"\b(?:cancel|delete)\s+(?:the|this|that|my|last)\s+(?:last\s+)?bill\b", ql) or any(k in ql for k in ("cancel bill", "bill cancel", "delete bill", "invoice delete", "bill delete", "bill radd")):
         return {
             "intent_type": "CONTROL",
             "sub_intent": "cancel_bill",

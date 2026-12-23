@@ -10,7 +10,7 @@ from __future__ import annotations
 import difflib
 import re
 from functools import lru_cache
-from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from bi_engine.hinglish_lexicon import (
     devanagari_word_replacer, join_digit_groups, normalize_devanagari_text, normalize_indian_numbers_and_units,
@@ -58,7 +58,7 @@ _HINDI_WORDS = devanagari_word_replacer({
     "पत्ती": "patti", "गेहूं": "gehu", "देसी": "desi", "पाउडर": "powder", "बर्तन": "bartan", "धोने": "dhone", "नहाने": "nahane", "वॉशिंग": "washing", "डिटर्जेंट": "detergent",
     "टूथपेस्ट": "toothpaste", "पेस्ट": "paste", "लाल": "lal", "मिर्च": "mirch", "सरसों": "sarson",
     "क्षमा करें": "sorry", "क्षमा कीजिए": "sorry", "माफ करना": "sorry", "माफ कीजिए": "sorry", "माफ करें": "sorry", "सॉरी": "sorry", "केवल": "sirf", "ही": "hi", "पिछली": "pichli", "बार": "baar", "गलती": "galti", "पिछला": "pichla",
-    "ग्रा": "gram", "अन्ना": "anna", "व": "aur", "कुछ": "kuch", "डबल रोटी": "bread", "मैं": "main", "हूँ": "hoon", "हूं": "hoon", "दूंगा": "dunga", "दूंगी": "dunga", "लूंगा": "le lunga", "लूंगी": "le lunga",
+    "ग्रा": "gram", "अन्ना": "anna", "व": "aur", "कुछ": "kuch", "डबल रोटी": "bread", "मैं": "main", "मुझे": "mujhe", "मुझको": "mujhe", "हमें": "hume", "हमको": "hume", "लगेगा": "chahiye", "लगेंगे": "chahiye", "हूँ": "hoon", "हूं": "hoon", "दूंगा": "dunga", "दूंगी": "dunga", "लूंगा": "le lunga", "लूंगी": "le lunga",
 })
 # Never a product by themselves. A shop that sells "Uncle Chipps" or "Good Day" keeps those words: see `_quiet`.
 _POLITE_WORDS = frozenset("""bhaiya bhaiyya bhaiyaa bhaiyaji bhai bhaisahab bhaiji uncle aunty auntie sir madam maam didi dada anna boss seth sethji janab brother
@@ -70,7 +70,7 @@ i'll i'd i'm kuch koi sa si laiye laao lao asap par pe khate khaate paytm gpay p
 _POLITE_PHRASE_RE = re.compile(
     r"\b(?:(?:bhej|bhijwa|bhijva|pahucha|pahuncha|pack\s+kar(?:ke)?|send\s+kar|deliver\s+kar|rakh|nikal|bhej\s+hi)\s+(?:do|de|dena|dijiye|dijiyega|den|dein|kar\s+do)"
     r"|ghar\s+(?:pe|par|ko|tak)|(?:shaam|sham|subah|dopahar|raat)\s+(?:ko|tak)|(?:aaj|kal)\s+(?:shaam|sham|subah|dopahar|raat)(?:\s+(?:ko|tak))?"
-    r"|le\s+aa(?:ta|ti|na|o)(?:\s+hoon)?|(?:baad|mahine\s+ke\s+(?:end|aakhir))\s+(?:mein\s+|me\s+)?(?:de\s+)?(?:dunga|dungi|denge)|khud\s+(?:lene\s+)?(?:aaunga|aaungi|aayenge)(?:\s+lene)?|(?:nikal|pack)\s+(?:ke|kar|karke)\s+rakh(?:na|o)?|aa\s+rah[aei]\s+(?:hu|hun|hoon)|(?:kar|de)\s+(?:do|dena|dijiye|den|dein)|thank\s+you|good\s+(?:morning|evening|afternoon)|as\s+soon\s+as\s+possible"
+    r"|(?:se\s+)?(?:payment\s+)?kar\s+(?:dunga|dungi|denge)|le\s+aa(?:ta|ti|na|o)(?:\s+hoon)?|(?:baad|mahine\s+ke\s+(?:end|aakhir))\s+(?:mein\s+|me\s+)?(?:de\s+)?(?:dunga|dungi|denge)|khud\s+(?:lene\s+)?(?:aaunga|aaungi|aayenge)(?:\s+lene)?|(?:nikal|pack)\s+(?:ke|kar|karke)\s+rakh(?:na|o)?|aa\s+rah[aei]\s+(?:hu|hun|hoon)|(?:kar|de)\s+(?:do|dena|dijiye|den|dein)|thank\s+you|good\s+(?:morning|evening|afternoon)|as\s+soon\s+as\s+possible"
     r"|(?:aa(?:ke|kar)?\s+)?(?:kar\s+)?(?:le|utha)\s+(?:lunga|lungi|loonga|loongi|jaunga|jaungi|jaenge|jayenge))\b"
 )
 # Numbers that are not goods: phone, address, an old order, the time of day. What is taken out is reported in `skipped`.
@@ -79,7 +79,8 @@ _OTHER_NUMBERS_RE = re.compile(
     r"|\b(?:pichhl[iea]|pichl[iea]|purana)\s+hisa+b\b[^,]*|\b\d+\s+(?:rupaye\s+)?hai\s+na?\b[^,]*"
     r"|(?<![\w-])[a-z]-\s?\d{3,4}\b|\b(?:flat|gate|room|house|makan|gali|sector|wing|floor)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*(?:[a-z]\s?-?\s?)?\d+[a-z]?\b(?:\s+(?:mein|me|se|par|pe))?"
     r"|\b(?:pichhl[iea]|pichl[iea]|last)\s+(?:baar|bar|time|week|hafte|mahine|month)\b[^,]*?\b(?:liya|liye|li|diya|diye|mangaya|mangwaya|took|bought|ordered)\b(?:\s+(?:tha|thi|the))?"
-    r"|\b\d+\s+(?:ka\s+note|baje|log)\b[^,]*"
+    r"|\b\d+\s+(?:ka\s+note|baje|log)\b[^,]*|\b\d+(?:st|nd|rd|th)\b[^,]*"
+    r"|\b(?:shop|street|lane|plot|block|building|galli)\s*(?:no\.?|number|nambar)?\s*[-#:]?\s*\d+[a-z]?\b(?!\s*(?:kilo|kg|gram|litre|packet|pack))"
 )
 _WRONG = r"(?:nahi+n?|nahee|nai|sorry|oops|galti(?:\s+se)?|galat|(?:written\s+)?by\s+mistake|mistake|i\s+mean|matlab|balki|actually|make\s+(?:it|that))"
 _BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|that|to|is|was|bas|please|sirf|only|kar\s+do|karo)"
@@ -88,6 +89,22 @@ _BETWEEN = r"(?:arre|arey|are|no|bhaiya|bhai|ji|se|hi|ho\s+gaya|likh\s+diya|it|t
 @lru_cache(maxsize=30000)  # every product name is read again for every line of an order
 def _name_words(name: str) -> FrozenSet[str]:
     return frozenset(_tokens(name))
+
+
+@lru_cache(maxsize=1000)
+def _kind_words(category: str) -> FrozenSet[str]:
+    """"Biscuits" names one kind of goods. "Cooking Oil & Ghee" and "Personal Care" do not say which."""
+    words = [w for w in _tokens(category) if len(w) > 2]
+    return frozenset({words[0], words[0].rstrip("s")}) if len(words) == 1 else frozenset()
+
+
+def _pack_word(count: str) -> str:
+    return "packof" + "".join(chr(97 + int(d)) for d in count)
+
+
+@lru_cache(maxsize=30000)
+def _packs_in(name: str) -> FrozenSet[str]:
+    return frozenset(_pack_word(n) for n in re.findall(r"\b(\d+)[\s-]*pack\b", name.lower()))
 
 
 def _tokens(text: str) -> List[str]:
@@ -133,8 +150,8 @@ def match_products(
         if len(named) == 1:
             return named, True
 
-    def has(word: str, tokens: FrozenSet[str]) -> bool:
-        if word in tokens or (len(word) > 3 and word.endswith("s") and word[:-1] in tokens):
+    def has(word: str, tokens: FrozenSet[str], kind: FrozenSet[str], brand: bool) -> bool:
+        if word in tokens or word in kind or (len(word) > 3 and word.endswith("s") and word[:-1] in tokens | kind):
             return True
         if len(word) >= 4 and any(t.startswith(word) for t in tokens):
             return True
@@ -142,13 +159,19 @@ def match_products(
         if any(not (word.isascii() and t.isascii()) and is_hindi(word) != is_hindi(t) and sounds_same(word, t) for t in tokens):
             return True
         group = same.get(word)
-        return bool(group) and (bool(group & tokens) or (word in aliases and set(_tokens(aliases[word])) <= tokens))
+        return bool(group) and (bool(group & (tokens | kind)) or (brand and word in aliases and set(_tokens(aliases[word])) <= tokens))
 
-    found = []
-    for name in catalog:
-        tokens = _name_words(name)
-        if all(has(w, tokens) for w in words) and sizes <= sizes_of(name):
-            found.append(name)
+    def named_by(name: str, brand: bool) -> bool:
+        kind = _kind_words(str(catalog[name].get("category") or ""))
+        return all(has(w, _name_words(name) | _packs_in(name), kind, brand) for w in words)
+
+    found = [n for n in catalog if named_by(n, brand=True) and sizes <= sizes_of(n)]
+    if len(found) == 1 and not named_by(found[0], brand=False):
+        # "Biscuit" is Parle-G in many shops, but that is this app's word list and not what was said. It is used only
+        # when nothing else on the shelf could be meant: Oreo without a category may well be a biscuit.
+        return found, not any(
+            not named_by(n, brand=True) and not str(meta.get("category") or "").strip() and not any(same_goods(w) for w in _name_words(n))
+            for n, meta in catalog.items())
     if found:
         return found, len(found) == 1
     # A near miss is only ever a suggestion.
@@ -162,6 +185,38 @@ def match_products(
             near[w] = frozenset(difflib.get_close_matches(w, shop_words, n=len(shop_words) or 1, cutoff=0.75))
     close = [n for n in catalog if all(near[w] & _name_words(n) for w in words) and sizes <= sizes_of(n)]
     return close, False
+
+
+# "2 ya 3 packet" is one amount that is not settled yet. Until the line is read it stands as one number from here up.
+_EITHER = 7_770_000
+_COUNT_WORDS = {**{w: float(n) for w, n in SMALL.items() if w != "saath"}, "aadha": 0.5, "half": 0.5, "paav": 0.25, "dedh": 1.5, "dhai": 2.5}
+_COUNT = rf"(?:{_NUM}|{'|'.join(sorted(_COUNT_WORDS, key=len, reverse=True))})"
+_ANY_UNIT = rf"{_UNIT}|{_PACKS}|tray"
+_EITHER_RE = re.compile(
+    rf"(?<![\w.])(?:either\s+)?({_COUNT})(?:\s*({_ANY_UNIT})\b)?\s+(?:ya+(?:\s+(?:phir|fir))?|or(?:\s+maybe)?|athva)\s+({_COUNT})\b(?:\s*({_ANY_UNIT})\b)?")
+_RANGE_RE = re.compile(rf"(?<![\w.-])(\d{{1,3}})\s*(?:-|–|\bto\b|\bse\b)\s*(\d{{1,3}})\s*({_ANY_UNIT})\b")
+_HINDI_COUNT = "|".join("ek do teen char chaar paanch panch chhe saat aath nau das".split())
+_NEXT_TO_RE = re.compile(rf"(?:^|(?<=,\s)|(?<=\baur\s)|(?<=\band\s))({_HINDI_COUNT})\s+({_HINDI_COUNT})\s+({_ANY_UNIT})\b")
+
+
+def _measure_of(unit: str) -> Optional[Tuple[str, float]]:
+    return _TRAY if unit == "tray" else _MEASURES.get(unit) or (_ONE_PIECE if unit in _PIECES.split("|") else _ONE_PACK if unit else None)
+
+
+def _settle_later(q: str, either: List[Dict[str, Any]]) -> str:
+    """Puts one number in the place of "2 ya 3", and keeps both amounts in `either`."""
+    def keep(said: str, first: str, unit1: str, second: str, unit2: str) -> str:
+        a, b = (_COUNT_WORDS.get(w) or float(w) for w in (first, second))
+        one, two = unit1 or unit2, unit2 or unit1
+        if a == b and one == two or max(a, b) >= _EITHER:
+            return said
+        either.append({"said": said.strip(), "choices": [[a, _measure_of(one)], [b, _measure_of(two)]]})
+        return f" {_EITHER + len(either)} {one if one == two else ''} "
+
+    q = _EITHER_RE.sub(lambda m: keep(m[0], m[1], m[2] or "", m[3], m[4] or ""), q)
+    q = _RANGE_RE.sub(lambda m: keep(m[0], m[1], m[3], m[2], m[3]) if int(m[1]) < int(m[2]) else m[0], q)
+    q = _NEXT_TO_RE.sub(lambda m: keep(m[0], m[1], m[3], m[2], m[3]) if _COUNT_WORDS[m[1]] + 1 == _COUNT_WORDS[m[2]] else m[0], q)
+    return re.sub(r" {2,}", " ", q)
 
 
 def _split_quantity(seg: str) -> Tuple[Optional[float], Optional[Tuple[str, float]], str]:
@@ -201,9 +256,7 @@ def _split_quantity(seg: str) -> Tuple[Optional[float], Optional[Tuple[str, floa
         m = re.search(pattern, seg)
         if m:
             unit = m.group(2) or ""
-            measure = _TRAY if unit == "tray" else _MEASURES.get(unit) or (
-                _ONE_PIECE if unit in _PIECES.split("|") else _ONE_PACK if unit else None)
-            return float(m.group(1)), measure, f"{seg[:m.start()]} {seg[m.end():]}".strip()
+            return float(m.group(1)), _measure_of(unit), f"{seg[:m.start()]} {seg[m.end():]}".strip()
     return None, None, seg
 
 
@@ -265,6 +318,11 @@ class _Shop:
         # "Head and Shoulders" is one product, not two.
         self._joined = [re.compile(rf"\b{re.escape(a)}\s*(?:and|aur|&|\+|n|plus)\s*{re.escape(b)}\b") for name in catalog
                         for a, b in re.findall(r"([a-z0-9]+)\s*(?:\band\b|\baur\b|&|\+|\bn\b|\bplus\b)\s*(?=([a-z0-9]+))", name.lower())]
+
+    def one_pack(self, text: str) -> str:
+        """In a shop that sells "Maggi 4-Pack", "2 maggi 4-pack" and "2 pack of 4 maggi" are two of those."""
+        return re.sub(r"\bpack\s+of\s+(\d+)\b|\b(\d+)\s*(?:-\s*|\s+wal[aei]\s+)pack\b",
+                      lambda m: f" {_pack_word(m[1] or m[2])} " if any(_pack_word(m[1] or m[2]) in _packs_in(n) for n in self.catalog) else m[0], text, flags=re.I)
 
     def match(self, said: str) -> Tuple[List[str], bool]:
         if said not in self._seen:
@@ -350,8 +408,8 @@ class _Shop:
 _UNKNOWN: Dict[str, Any] = {"quantity": 0.0, "measure": None}  # asks for the quantity: nothing is sold in zeros
 
 
-def _tidy(text: str) -> str:
-    """One line in roman letters, numbers as digits, and "3 kilo, nahi 2 kilo" as 2 kilo."""
+def _tidy(text: str, either: List[Dict[str, Any]]) -> str:
+    """One line in roman letters, numbers as digits, and "3 kilo, nahi 2 kilo" as 2 kilo. Amounts not settled yet go to `either`."""
     q = re.sub(r"(?m)^\s*\d{1,2}[.)]\s+", "", str(text))  # a numbered list
     q = re.sub(r"[\n\r;।]+", " , ", re.sub("[‘’`]", "'", q))
     for sign, half in (("½", "0.5"), ("¼", "0.25"), ("¾", "0.75"), ("1/2", "0.5"), ("1/4", "0.25"), ("3/4", "0.75")):
@@ -363,8 +421,9 @@ def _tidy(text: str) -> str:
     q = re.sub(r"\b(aadh[aei]|adha|paav|pav|pao|half|ek|do|teen|char|paanch)\s+\1\b", r"\1", q)  # "aadha aadha litre wale": each of them
     q = re.sub(r"\b(ek|1|do|2|teen|3)\s+(?:paav|pao)\b(?:\s+kilo\b)?", lambda m: {"e": "0.25", "1": "0.25", "d": "0.5", "2": "0.5"}.get(m[1][0], "0.75") + " kilo", q)
     q = re.sub(r"(?<=\d)-(?=[a-z])", " ", q)  # 2-litre
-    q = spoken_numbers(q)
+    q = _settle_later(spoken_numbers(_settle_later(q, either)), either)  # again for "dhai sau ya paanch sau gram"
     q = re.sub(rf"(?<![\d.])({_NUM})\s*[x×*]\s*({_NUM}\s*(?:{_UNIT})\b)", r"\1 packet \2", q)
+    q = re.sub(rf"(?<![\w.])({_NUM})\s*[x×*]\s+(?=[a-z\u0900-\u097f])", r"\1 packet ", q)  # 12x maggi
     q = re.sub(rf"\s*(?:[x×*]|\btimes)\s*({_NUM})\b(?:\s*(?:{_PACKS})\b)?(?!\s*(?:{_UNIT})\b)", r" \1 packet", q)
     one = rf"(?<![\d.])({_NUM})(?:\s*({_UNIT}|{_PACKS})\b)?"
     q = re.sub(rf"{one}[\s,]+not\s+{one}", lambda m: f"{m[1]} {m[2] or m[4] or ''}", q)  # 6 packets, not 9
@@ -374,15 +433,66 @@ def _tidy(text: str) -> str:
         lambda m: f"{m[3]} {m[4] or m[2] or ''}", q)
 
 
-def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str]) -> Dict[str, Any]:
+def quantity_reply(text: str, name: str, meta: Dict[str, Any], aliases: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    """
+    An answer to "how many Maggi?": {"line": ..} when it gives one amount that fits how it is sold, {"line": None} when the
+    amount is still open or does not fit, and None when the sentence is about something else.
+    """
+    either: List[Dict[str, Any]] = []
+    q = re.sub(r"^\s*(?:(?:nahi+n?|no|nope|sorry|ok|okay|haan|yes|actually|bas|ji|bhaiya|bhai)\b[\s,.]*)+", "", _tidy(text, either))
+    q = re.sub(r"\b(?:make\s+(?:it|that)|chahiye|dijiye|de\s+do|dena|kar\s+d(?:o|ena|ijiye)|karo|rakho|likho|hi|only|sirf|bas|please|ji|wal[aei]|bhaiya|bhai|theek|hai)\b", " ", q)
+    q = re.sub(r"\s+", " ", re.sub(r"[,.!?]", " ", q)).strip()
+    alone = re.fullmatch(rf"({'|'.join(sorted(_COUNT_WORDS, key=len, reverse=True))})", q)
+    count, measure, rest = (_COUNT_WORDS[q], None, "") if alone else _split_quantity(q)
+    if count is None:
+        return None
+    if words_of(rest) and not match_products(rest, {name: meta}, aliases, guess=False)[0]:
+        return None
+    return {"line": None if count > _EITHER else fill_line(name, meta, {"quantity": count, "measure": measure}), "bare": measure is None and not rest}
+
+
+def _want(count: Optional[float], measure: Optional[Tuple[str, float]], either: List[Dict[str, Any]]) -> Dict[str, Any]:
+    if count is not None and count > _EITHER:  # "2 ya 3 packet": nothing is on the bill until one of them is chosen
+        at = count - _EITHER
+        return {**_UNKNOWN, "choices": either[int(at) - 1]["choices"]} if at.is_integer() else dict(_UNKNOWN)
+    return {"quantity": count, "measure": measure}
+
+
+def _person_said(words: Sequence[str], people: Sequence[str]) -> bool:
+    """Whether every one of these words is in the name of one person this shop knows."""
+    return bool(words) and any(all(any(w == n or sounds_same(w, n) for n in p.lower().split()) for w in words) for p in people)
+
+
+def _for_whom(q: str, people: Sequence[str]) -> Optional[Tuple[int, int, str]]:
+    """'... for Lata', '... Lata ke liye': a known person named after the goods. (where it stands, and the name)"""
+    m = re.match(r"\s*([^\d,:]+?)\s*(?::|,|\s-)\s", q)  # "Ramesh Sharma: 2 maggi"
+    if m and _person_said(m.group(1).split(), people):
+        return m.start(), m.end(), m.group(1)
+    m = re.search(r"\bfor\s+([^\d,]+?)\s*(?:please|ji)?\s*[,.]?\s*$", q)
+    if m and _person_said(m.group(1).split(), people):
+        return m.start(), m.end(), m.group(1)
+    m = re.search(r"((?:[^\d\s,]+\s+){1,3})(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
+    words = m.group(1).split() if m else []
+    while words and not _person_said(words, people):
+        words = words[1:]
+    if not m or not words:
+        return None
+    return q.rindex(words[0], m.start(), m.end()) if len(words) == 1 else q.index(" ".join(words), m.start()), m.end(), " ".join(words)
+
+
+def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str], people: Sequence[str] = ()) -> Dict[str, Any]:
     """
     `items` are ready for the form, `unclear` need a choice or a quantity, `skipped` is what was heard and left out.
-    `at` in `unclear` is where that line belongs among `items`.
+    `at` in `unclear` is where that line belongs among `items`. `read` says how well each line was recognised.
     """
     shop = _Shop(catalog, aliases)
-    q = _tidy(text)
+    either: List[Dict[str, Any]] = []
+    q = _tidy(shop.one_pack(text), either)
     customer = "Walk-in Customer"
-    who = re.search(r"\bbill\s+for\s+([a-z][a-z\s]*?)(?=\s+\d|\s*$)", q) or re.match(r"^\s*([^\d,]+?)\s+(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
+    named = _for_whom(q, people)
+    if named:
+        customer, q = named[2].title(), f"{q[:named[0]]} {q[named[1]:]}"
+    who = None if named else re.match(r"^\s*for\s+([^\d,:]+?)\s*[:,-]+\s*(?=\S)", q) or re.search(r"\bbill\s+for\s+([a-z][a-z\s]*?)(?=\s+\d|\s*$)", q) or re.match(r"^\s*([^\d,]+?)\s+(?:ji\s+)?(?:ke\s+liye|ko)\b", q)
     name = shop.quiet(re.sub(r"\bji\b", " ", who.group(1))) if who else ""
     if who and name and not re.search(r"\b(?:bill|add|make|create|jodo|daalo)\b", who.group(1)) and not any(
         w in aliases or shop.match(w)[1] for w in words_of(name)
@@ -408,6 +518,8 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
         seg = normalize_indian_numbers_and_units(seg.replace("half ", "aadha ")).lower()
         if not seg:
             continue
+        if re.match(rf"(?:{_NUM}|{'|'.join(_START_NUMBER)})\s+\S.*\sdo$", seg):  # "ek chai do": one tea, please
+            seg = seg[:-3]
         doubt = bool(wrong.search(seg)) and not set(wrong.search(seg).group(0).split()) <= shop.words
         turned_down = bool(re.search(rf"\d\s*(?:(?:{_UNIT}|{_PACKS})\s*)?{_WRONG}\s*$", seg))  # "3 kilo, 5 nahi"
         if doubt:
@@ -416,7 +528,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             continue
         if all(w.isdigit() for w in words_of(seg)):  # a quantity and no name
             count, measure, rest = _split_quantity(seg)
-            want = {"quantity": count, "measure": measure}
+            want = _want(count, measure, either)
             last = lines[-1] if lines else None
             if re.search(r"\bwal[aie]\b", seg) and sizes_of(seg) and last:  # "2 packet doodh, aadha litre wale"
                 last["said"] += " " + re.sub(r"\bwal[aie]\b", "", seg)
@@ -434,7 +546,8 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
             continue
         if doubt and lines and not re.search(r"\d", seg) and not shop.match(seg)[0]:
             lines[-1]["doubt"] = True  # "8 ande, nahi …": something about the line before was wrong
-        for part in shop.items_in(seg):
+        two_amounts = bool(re.search(rf"{_NUM}.*\s(?:ya|or)\s+{_NUM}", seg))  # "2 kilo chini ya 1 kilo besan": one of them, not both
+        for part in [seg] if two_amounts else shop.items_in(seg):
             heard_as, tag, unsure = part, None, doubt
             money = re.search(rf"(?:(?:rs\.?|₹|inr)\s*({_NUM})|({_NUM})\s*(?:{_RUPEES}))\s+(?:ka|ke|ki|of|worth\s+of)\s+(.+)$", part)
             after = re.match(rf"^(.+?)\s+(?:worth\s+)?(?:(?:rs|₹|inr)\s*({_NUM})|({_NUM})\s*(?:{_RUPEES})(?:\s+(?:ka|ke|ki))?)$", part)
@@ -454,7 +567,9 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                     tag = float(priced.group(1) or priced.group(2))
                     part = f"{part[:priced.start()]} {part[priced.end():]}".strip()
                 count, measure, said = _split_quantity(part)
-                want, stated = {"quantity": 1.0 if count is None else count, "measure": measure}, count is not None
+                want, stated = _want(1.0 if count is None else count, measure, either), count is not None
+            if (want.get("rupees") or 0) > _EITHER:  # "20 ya 30 rupaye ka"
+                want = _UNKNOWN
             if not stated and waiting:
                 want, stated = waiting, True
             waiting = None
@@ -466,16 +581,29 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                 skipped.append(said)  # just talk, not an item
                 continue
             if words_of(said):
-                lines.append({"said": said, "want": want, "stated": stated, "doubt": unsure, "tag": tag, "heard": heard_as})
+                for n, two in enumerate(either, _EITHER + 1):
+                    heard_as = heard_as.replace(str(n), two["said"])
+                lines.append({"said": said, "either": heard_as if two_amounts else "", "want": want, "stated": stated, "doubt": unsure, "tag": tag, "heard": heard_as})
 
     items: List[Dict[str, Any]] = []
     unclear: List[Dict[str, Any]] = []
+    read: List[Dict[str, Any]] = []
     for entry in lines:
         said = entry["said"]
         names, sure, want = shop.find(said, entry["want"])
         label = " ".join(words_of(said)).title()
+        how = "known" if sure or (names and match_products(goods_phrase(said), catalog, aliases, guess=False)[0]) else "guess" if names else "new"
+        two = re.fullmatch(r"(.+?)\s+(?:ya|or)\s+(.+)", entry["either"] or said) if entry["either"] or not names else None
+        if two:  # "1 kilo besan ya maida", "2 kilo chini ya 1 kilo besan": one line, two products
+            sides = [_split_quantity(side) for side in two.groups()]
+            found = [shop.match(rest) for _n, _m, rest in sides]
+            if all(names_ and ok for names_, ok in found) and found[0] != found[1]:
+                names, sure, how = [names_[0] for names_, _ok in found], False, "known"
+                if entry["either"]:
+                    want = {**_UNKNOWN, "each": {n: _want(count, measure, either) for n, (count, measure, _rest) in zip(names, sides)}}
         if not names:
             names = shop.suggest(said)
+            how = "extra" if names else how
             if names:
                 label = entry["heard"]
                 loose = str(catalog[names[0]].get("unit") or "").strip().lower() in _MEASURES
@@ -484,6 +612,7 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
                     want = _UNKNOWN  # the word that is not known may be the number or its unit
         if entry["doubt"] or entry["tag"] is not None and not (sure and entry["tag"] == float(catalog[names[0]].get("price") or 0)):
             want = _UNKNOWN
+        read.append({"how": how, "stated": entry["stated"], "give": entry["doubt"] and entry["heard"].endswith(" do"), "words": len(words_of(said))})
         if not names:
             rupees = want.get("rupees")
             items.append(make_line(label, {"price": rupees or 0.0}, 1.0 if rupees else want["quantity"]))
@@ -495,7 +624,50 @@ def parse_bill_text(text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict
         if line:
             items.append(line)
         else:
-            unclear.append({"said": label, "want": dict(want), "at": len(items), "names": names[:5], "why": "quantity" if sure else "product"})
+            unclear.append({"said": label, "want": dict(want), "at": len(items), "names": names[:30], "why": "quantity" if sure else "product"})
     credit = re.search(r"\b(?:udhaar|kha+te\s+(?:mein|me)|hisaab\s+(?:mein|me))\b", q)
     mode = "udhaar" if credit else "upi" if re.search(r"\b(?:upi|g\s?pay|google\s?pay|phone\s?pe|paytm)\b", q) else "cash" if re.search(r"\bcash\b", q) else None
-    return {"customer_name": customer, "payment_mode": mode, "items": items, "unclear": unclear, "skipped": [s for s in skipped if words_of(s)]}
+    return {"customer_name": customer, "payment_mode": mode, "items": items, "unclear": unclear, "skipped": [s for s in skipped if words_of(s)], "read": read}
+
+
+# ── An order without "make a bill" in front ───────────────────────────
+_ORDER_HEAD_RE = re.compile(
+    r"^\W*(?:(?:here\s+is|this\s+is|ye|yeh)\s+)?(?:(?:my|the|mera|meri|aaj\s+ka)\s+)?(?:order|list|parchi|sam+a+n)\b(?:\s+(?:likho|likh\s+lo|note\s+kar(?:o|\s+lo)|hai|is))*\s*[:,-]*\s*"
+    r"|\b(?:i'?ll|i\s+will|can\s+i|could\s+i|may\s+i|let\s+me)\s+(?:please\s+)?have\b|\b(?:lena|leni|lene|dena|deni|chahiye|bhejna|chahie)\s+hain?\b"
+)
+_WANTS_RE = re.compile(r"\b(?:chahiye|chahie|chaiye|den[aiou]|de\s+do|dijiye|dedo|bhej\w*|bhijwa\w*|send|deliver|want|need|give|please|pls|pack|lena|leni|laga\s+do|nikal\s+do)\b")
+# A question, something that already happened, the state of the shop, or a change to something that exists.
+_NOT_AN_ORDER_RE = re.compile(
+    r"\b(?:kitn\w*|kaun\w*|kya|kab|kahan|kyu+n*|kais[aei]|how|what|which|who|whose|when|where|why|is|are|am|was|were|did|does|has|have|had|if|agar|enough|kaafi"
+    r"|tha|thi|sold|bought|took|taken|gave|given|paid|received|got|came|went|ordered|used|left|remaining|returned"
+    r"|bik[aei]|bikt[aei]|bech\w*|diy[ae]|(?<!ke\s)liy[ae]|mil[aei]|aay[aei]|aagay[aei]|ga[yi][aei]*|rah[aei]|ho\s+chuk\w*|hu[aei]|hog[aie]|honge|sakt[aei]|lageg[ai]|lagenge"
+    r"|din|days?|haft[ae]|weeks?|mahin[ae]|months?|saal|years?|ghant[ae]|hours?|minutes?|percent"
+    r"|kharab|nik(?:a?l[aei])|toot\w*|phat\w*|damaged?|broken|expir\w*|missing|stock|bach[aei]|near|nagar|colony|road|pad[aei]|khatam|khatm|khali"
+    r"|price|rate|daam|dam|bha+v|ki+mat|keemat|mrp|cost|gst|tax|discount|offer|total|profit|munafa|sale|sales|bikri|galla"
+    r"|udhaar|udhar|khat[ae]|jama|baki|baaki|credit|kharcha|expense|vasool\w*|salary|kiraya|rent"
+    r"|remove|delete|hata\w*|cancel|change|replace|exchange|wapas|wapsi|return|refund|print|save|undo"
+    r"|customers?|grahak\w*|log|people|supplier\w*|purchase\w*|kharee?d\w*|mangwa\w*|manga\w*|order|list|report|count|gin\w*"
+    r"|open|kholo|show|dikha\w*|batao|bataiye|tell|compare|yesterday|said|told|asked|says|bol[aeio]|kah[aei]|keh\w*|don'?t|not|mat|address|pata|hain?)\b"
+)
+
+
+def plain_order(
+    text: str, catalog: Dict[str, Dict[str, Any]], aliases: Dict[str, str], people: Callable[[], Sequence[str]] = tuple,
+) -> Optional[Dict[str, Any]]:
+    """
+    "2 kg sugar and 1 Parle-G" on its own: what `parse_bill_text` read, or None when it is not plainly an order.
+    It needs a quantity beside something this shop sells, and nothing that asks, reports or changes something else.
+    """
+    if any(len(said.split()) > 1 for said in re.findall(r'["“”„«»]([^"“”„«»]+)["“”„«»]', text)):
+        return None  # somebody else's words
+    said = _ORDER_HEAD_RE.sub(" ", re.sub(rf"{_NUM}[^,]{{0,40}}?\b(?:nahi+n?|no|not)\b[\s,]*(?={_NUM})", " ", _OTHER_NUMBERS_RE.sub(" , ", _tidy(text, []))))
+    wants = bool(_WANTS_RE.search(said))
+    if _NOT_AN_ORDER_RE.search(said) or re.search(r"\bkal\b", said) and not wants:
+        return None
+    # The customer list is read only when somebody may be named.
+    named = re.search(r"\d", said) and re.search(r"\bfor\b|\bke\s+liye\b|\bko\b|^[^\d]+[:,-]", said)
+    parsed = parse_bill_text(text, catalog, aliases, people() if named else ())
+    read = parsed["read"]
+    counted = [r for r in read if (r["stated"] or r["give"]) and (r["how"] == "known" or r["how"] == "guess" and r["words"] <= 2 or r["how"] == "extra" and wants)]
+    talk = [r for r in read if r["how"] in ("new", "extra") and r["words"] > 3]
+    return parsed if counted and len(talk) < len(counted) else None

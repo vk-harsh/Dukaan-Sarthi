@@ -56,11 +56,19 @@ def test_two_readings_are_a_question_and_never_a_line(text, product):
     assert read(text) == ({}, [(product, "quantity")])
 
 
-@pytest.mark.parametrize("text", ["5 naalu packet maggi", "maggi 2 ya 3", "4 kilo besan kaha tha lekin 2 kilo", "xyz piece 2 litre cold drink"])
+@pytest.mark.parametrize("text", ["5 naalu packet maggi", "4 kilo besan kaha tha lekin 2 kilo", "xyz piece 2 litre cold drink"])
 def test_an_unknown_word_beside_a_number_is_asked_about(text):
     lines, asks = read(text)
     assert not lines and asks[0][1] == "product"
     assert parse_bill_text(text, SHOP, {})["unclear"][0]["want"]["quantity"] == 0  # yes to the product still leaves how many
+
+
+def test_two_amounts_joined_by_ya_are_both_kept_in_the_question():
+    """Until Night 12 this was a question about the word "ya". Now the product is known and the question is "2 or 3?"."""
+    parsed = parse_bill_text("maggi 2 ya 3", SHOP, {})
+    assert not parsed["items"] and [(u["names"], u["why"]) for u in parsed["unclear"]] == [(["Maggi"], "quantity")]
+    assert [n for n, _measure in parsed["unclear"][0]["want"]["choices"]] == [2.0, 3.0]
+    assert parsed["unclear"][0]["want"]["quantity"] == 0
 
 
 # ── Everyday words, politeness and other numbers ──

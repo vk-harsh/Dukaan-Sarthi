@@ -205,8 +205,19 @@ def sounds_same(a: str, b: str) -> bool:
     if is_hindi(a) == is_hindi(b):
         return a == b
     hindi, latin = (a, b) if is_hindi(a) else (b, a)
-    (c1, v1), (c2, v2) = _sound_hindi(hindi), _sound_latin(latin)
-    return bool(c1) and c1 == c2 and all(x & y for x, y in zip(v1, v2))
+    # The य between two vowels is often only the way from one to the other: ओरियो and Oreo, but प्रिया and Priya.
+    return any(_same_sound(_sound_hindi(w), _sound_latin(latin)) for w in {hindi, re.sub("[िीे]य(?=[ािीुूेैोौ])", "", hindi)})
+
+
+def _same_sound(one: Sound, two: Sound) -> bool:
+    return bool(one[0]) and one[0] == two[0] and all(x & y for x, y in zip(one[1], two[1]))
+
+
+def sounds_alike(a: str, b: str) -> bool:
+    """The same for a name in any script: मीना, Meena and Mina. Menon is another name. Only good enough to ask about."""
+    if is_hindi(a) != is_hindi(b):
+        return sounds_same(a, b)
+    return a == b or _same_sound(*(_sound_hindi(w) if is_hindi(w) else _sound_latin(w) for w in (a, b)))
 
 
 # ── Everyday words for goods ──────────────────────────────────────────
@@ -289,6 +300,7 @@ _PHRASES: Tuple[Tuple[str, str], ...] = tuple((rf"\b(?:{a})\b", b) for a, b in (
     (r"bartan\s+(?:dhone\s+)?(?:(?:ka|wala|wali)\s+)?(?:sabun|soap|bar)|dish\s*wash(?:ing)?\s+(?:sabun|soap|bar)", "dishwash bar"),
     (r"naha?ne\s+(?:ka|wala)\s+(?:sabun|soap)|bathing\s+(?:soap|bar)", "bath soap"),
     (r"tooth\s+paste", "toothpaste"),
+    (r"(?:cooking|edible|refined)\s+oil|kha+ne\s+(?:ka|wala)\s+tel", "oil"),
     (r"match\s*(?:sticks?|box(?:es)?)", "matchbox"),
     (r"parle\s*ji", "parle g"),
 ))

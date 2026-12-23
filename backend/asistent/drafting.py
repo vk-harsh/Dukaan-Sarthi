@@ -22,10 +22,12 @@ from asistent.contracts import (
     localized_error,
 )
 from asistent.entity_resolution import customer_candidates, has_khata, product_candidates, resolve_party
-from bi_engine.bill_draft import fill_line, make_line, match_products
+from bi_engine.bill_draft import fill_line, make_line, match_products, quantity_reply
 from bi_engine.hinglish_lexicon import normalize_devanagari_text
 from bi_engine.intent_router import khata_party, normalize_indian_numbers_and_units, route_utterance
-from bi_engine.spoken import sounds_same
+from bi_engine.spoken import sounds_alike, sounds_same
+
+MOST_CHOICES = 8  # buttons in one question; the rest can be named
 
 Base = Dict[str, Any]  # request_id, operation_id, input_source, language, context_version
 Who = Tuple[str, str, str]  # session, role, shop
@@ -349,15 +351,74 @@ class DraftingMixin:
                          f'{rs}Purana khata "{people[0]["name"]}" ya naya khata "{said}"?')
         return self._ask_which(base, who, "customer", prompt, cands, resume, said)
 
-    def _ask_quantity(self, base: Base, name: str, ops: Any) -> AssistantCommand:
-        rows = ops.inventory.list_products(include_cost=False)
-        unit = next((p["unit"] for p in rows if p["product_name"] == name), "") or "pcs"
-        return self._ask_what(base, msg(
-            base["language"],
-            f'How many {unit} of {name}? For example: "add 2 {name} to the bill". Nothing was added.',
-            f'{name} कितने {unit}? जैसे: "2 {name} जोड़ो"। अभी कुछ नहीं जोड़ा।',
-            f'{name} kitne {unit}? Jaise: "2 {name} jodo". Abhi kuch nahi joda.',
-        ), "clarify_quantity")
+    def _ask_amount(self, base: Base, who: Who, legacy: Dict[str, Any], state: Dict[str, Any], which: int, ctx: Any, again: str = "") -> AssistantCommand:
+        """How much of one product. "2 ya 3" gives the choices; any other amount may be said as well."""
+        lk, ask = base["language"], state["unclear"][which]
+        name = ask["names"][0]
+        meta = ctx.shop_ops._load_product_catalog_map()[name]
+        unit = str(meta.get("unit") or "pcs")
+        lines = [fill_line(name, meta, {"quantity": n, "measure": tuple(m) if m else None}) for n, m in ask["want"].get("choices") or []]
+        amounts = [f"{line['quantity']:g}" for line in lines if line]
+        cands = [
+            ClarificationCandidate(index=i, stable_id=f"quantity_{i}", kind="quantity", label=f"{n} {unit}", payload={"quantity": float(n), "product_name": name})
+            for i, n in enumerate(amounts, start=1)
+        ] if len(set(amounts)) == len(lines) > 1 else []
+        if cands:
+            both = [f"{n} {unit}" for n in amounts]
+            prompt = msg(lk, f"{name}: {' or '.join(both)}?", f"{name}: {' या '.join(both)}?", f"{name}: {' ya '.join(both)}?")
+        else:
+            prompt = msg(
+                lk, f'How many {unit} of {name}? For example: "2". Nothing was added.', f'{name} कितने {unit}? जैसे: "2"। अभी कुछ नहीं जोड़ा।',
+                f'{name} kitne {unit}? Jaise: "2". Abhi kuch nahi joda.')
+        out = self._ask_which(base, who, "quantity", again + prompt, cands, {"kind": "bill_quantity", "legacy": legacy, "state": state, "which": which}, ask["said"])
+        return out
+
+    def _try_quantity_reply(self, base: Base, who: Who, asked: Any, raw: str, ctx: Any) -> Optional[AssistantCommand]:
+        """ "3", "teen packet", "make it 6", said when the quantity of one line was asked."""
+        resume = (asked.resume or {}) if asked else {}
+        if resume.get("kind") != "bill_quantity":
+            return None
+        state, which, lk = copy.deepcopy(resume["state"]), resume["which"], base["language"]
+        ask = state["unclear"][which]
+        name = ask["names"][0]
+        meta = ctx.shop_ops._load_product_catalog_map().get(name)
+        if meta is None:
+            return None
+        again = msg(lk, "Please say one amount. ", "एक ही मात्रा बताइए। ", "Ek hi matra batayein. ")
+        if _PLAIN_NO_RE.match(normalize_devanagari_text(raw).lower()):
+            return self._ask_amount(base, who, resume["legacy"], state, which, ctx, again)
+        heard = quantity_reply(raw, name, meta, ctx.shop_ops.product_aliases())
+        if heard is None:
+            return None
+        line = heard["line"]
+        listed = [c.payload["quantity"] for c in asked.candidates]
+        # "1" after "2 or 3?" may mean the first choice, or one packet. Neither is taken.
+        if line is None or (heard["bare"] and listed and line["quantity"] not in listed and line["quantity"] <= len(listed)):
+            return self._ask_amount(base, who, resume["legacy"], state, which, ctx, again)
+        session, role, shop = who
+        self.context.resolve_clarification(session, role, "", shop_id=shop)
+        return self._fill_amount(base, who, resume, line, ctx)
+
+    def _fill_amount(self, base: Base, who: Who, resume: Dict[str, Any], line: Dict[str, Any], ctx: Any) -> AssistantCommand:
+        state = copy.deepcopy(resume["state"])
+        done = state["unclear"].pop(resume["which"])
+        state["items"].insert(done["at"], line)
+        for later in state["unclear"][resume["which"]:]:
+            later["at"] += 1
+        return self._draft_bill(base, who, copy.deepcopy(resume["legacy"]), state, ctx)
+
+    def _try_other_product(self, base: Base, who: Who, asked: Any, raw: str, ctx: Any) -> Optional[AssistantCommand]:
+        """A product that fits the question but was too far down to be on the buttons."""
+        more = (asked.resume or {}).get("more") if asked else None
+        if not more or pick_candidate(asked.candidates, raw, asked.original_text) != (None, False):
+            return None
+        rows = [p for p in ctx.shop_ops.inventory.list_products(include_cost=False) if p["product_name"] in more]
+        chosen, _unclear = pick_candidate(product_candidates(rows), raw, asked.original_text)
+        if chosen is None or re.fullmatch(r"\W*\d+\W*", raw):
+            return None
+        session, role, shop = who
+        self.context.resolve_clarification(session, role, raw, shop_id=shop)
+        return self._carry_on(base, who, asked.resume, chosen, ctx)
 
     # ── Drafts ─────────────────────────────────────────────────────────
     def _wrap(self, base: Base, who: Who, legacy: Dict[str, Any]) -> AssistantCommand:
@@ -428,25 +489,35 @@ class DraftingMixin:
         if which is not None:
             ask, rest = state["unclear"][which], state["unclear"][:which] + state["unclear"][which + 1:]
             by_name = {p["product_name"]: p for p in ops.inventory.list_products(include_cost=False)}
-            products = [by_name[n] for n in ask["names"] if n in by_name]
+            every = [by_name[n] for n in ask["names"] if n in by_name]
+            products = every[:MOST_CHOICES]
             if products:
                 said = ask["said"]
                 prompt = (
                     msg(lk, f'Did you mean this for "{said}"?', f'"{said}" से यह मतलब था?', f'"{said}" se yeh matlab tha?') if len(products) == 1
                     else msg(lk, f'Which "{said}"?', f'कौन सा "{said}"?', f'Kaun sa "{said}"?')
                 )
-                resume = {"kind": "bill", "legacy": legacy, "state": {**state, "unclear": rest}, "want": ask["want"], "at": ask["at"], "after": which}
+                resume = {"kind": "bill", "legacy": legacy, "state": {**state, "unclear": rest}, "want": ask["want"], "at": ask["at"], "after": which,
+                          "more": [p["product_name"] for p in every[MOST_CHOICES:]]}
+                if resume["more"]:
+                    left = len(resume["more"])
+                    prompt += msg(lk, f" {left} more: say the brand or size.", f" {left} और हैं: ब्रांड या साइज़ बोलें।", f" {left} aur hain: brand ya size bolein.")
                 if state["items"] or rest:  # a wrong suggestion must not cost the rest of the order
                     prompt += msg(lk, ' If not, say "no".', ' नहीं हो तो "नहीं" बोलें।', ' Nahi ho to "nahi" bolein.')
-                return self._ask_which(base, who, "product", prompt, product_candidates(products), resume, said)
+                return self._ask_which(base, who, "product", prompt, product_candidates(products), resume, "" if ask["want"].get("each") else said)
             return self._draft_bill(base, who, legacy, {**state, "unclear": rest}, ctx)
+
+        # "2 ya 3 packet" is asked by itself. The other lines wait in the state and go on the bill once.
+        either = next((n for n, u in enumerate(state["unclear"]) if u["want"].get("choices") and u["names"][0] in catalog), None)
+        if either is not None:
+            return self._ask_amount(base, who, legacy, state, either, ctx)
 
         # What is known is kept. Nothing opens while part of the order is still open: one question settles all of it.
         open_lines = [(u["at"], u["names"][0]) for u in state["unclear"] if u["names"][0] in catalog]
         no_price = [i["product_name"] for i in state["items"] if not self._is_sold(i, catalog)]
         known = [i for i in state["items"] if self._is_sold(i, catalog)]
         if not known and open_lines:
-            return self._ask_quantity(base, open_lines[0][1], ops)
+            return self._ask_amount(base, who, legacy, state, next(n for n, u in enumerate(state["unclear"]) if u["names"][0] in catalog), ctx)
         if known and (open_lines or no_price) and not state.get("settled"):
             return self._ask_rest(base, who, legacy, state, known, no_price, [name for _at, name in open_lines])
         for at, name in reversed(open_lines):  # chosen to be filled in on the bill, which cannot be saved without a quantity
@@ -459,7 +530,11 @@ class DraftingMixin:
         notes = []
         customer = str(state.get("customer") or "")
         if customer and customer.lower() not in ops.ANONYMOUS_CUSTOMERS:
-            name, _people, _new = resolve_party(ops, customer)
+            name, people, _new = resolve_party(ops, customer)
+            said = customer.lower().split()
+            if name is None and len(people) == 1 and len(said) == len(people[0]["name"].split()) and all(
+                    sounds_alike(a, b) for a, b in zip(said, people[0]["name"].lower().split())):
+                name = people[0]["name"]  # रमेश शर्मा is Ramesh Sharma. The name is on the form to be seen before saving.
             payload["customer_name"] = name or ""
             if name is None:
                 notes.append(msg(
@@ -559,22 +634,27 @@ class DraftingMixin:
                 legacy.update(entry_type_hint=picked["entry_type"], entry_type_unclear=False)
             out = self._draft_khata(base, who, legacy, ctx, customer_known=True)
         elif resume["kind"] == "bill":
-            state = copy.deepcopy(resume["state"])
+            state, want = copy.deepcopy(resume["state"]), resume["want"]
             if "not_listed" in picked:
-                count = 1.0 if resume["want"].get("rupees") else float(resume["want"].get("quantity") or 0)
+                count = 1.0 if want.get("rupees") else float(want.get("quantity") or 0)
                 line: Optional[Dict[str, Any]] = make_line(picked["not_listed"], {}, count)
             else:
                 meta = ops._load_product_catalog_map().get(picked["product_name"])
-                line = fill_line(picked["product_name"], meta, resume["want"]) if meta else None
+                want = (want.get("each") or {}).get(picked["product_name"], want)
+                line = fill_line(picked["product_name"], meta, want) if meta else None
             after = int(resume.get("after") or 0)
             if line is None:
                 state["unclear"].insert(after, {
-                    "said": picked["product_name"], "want": resume["want"], "at": resume["at"], "names": [picked["product_name"]], "why": "quantity"})
+                    "said": picked["product_name"], "want": want, "at": resume["at"], "names": [picked["product_name"]], "why": "quantity"})
             else:
                 state["items"].insert(resume["at"], line)
                 for later in state["unclear"][after:]:
                     later["at"] += 1
             out = self._draft_bill(base, who, copy.deepcopy(resume["legacy"]), state, ctx)
+        elif resume["kind"] == "bill_quantity":
+            meta = ops._load_product_catalog_map().get(picked["product_name"])
+            if meta:
+                out = self._fill_amount(base, who, resume, make_line(picked["product_name"], meta, picked["quantity"]), ctx)
         elif resume["kind"] == "bill_rest":
             state = copy.deepcopy(resume["state"])
             if not picked.get("rest"):

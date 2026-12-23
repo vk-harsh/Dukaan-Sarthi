@@ -485,7 +485,8 @@ class AssistantCommandService(DraftingMixin):
         said = normalize_devanagari_text(raw).lower().replace("’", "'")  # roman letters, nothing dropped
 
         # 1. Emergency stop / cancellation (ALWAYS immediate, never blocked, never sent to Gemini)
-        if _STOP_RE.match(raw) or _STOP_RE.match(ql):
+        asked = self.context.get_clarification(session_id, safe_role, shop_id=safe_shop)
+        if _STOP_RE.match(raw) or _STOP_RE.match(ql) or phrasing.says_stop(said, asking=asked is not None):
             info = self.context.cancel_all(session_id, safe_role, shop_id=safe_shop)
             if info["already_completed"]:
                 msg = _msg(lk, "Stopped. The previous action had already finished.", "रुक गया। पिछला काम पहले ही पूरा हो चुका था।", "Ruk gaya. Pichhla kaam pehle hi poora ho chuka tha.")
@@ -508,15 +509,16 @@ class AssistantCommandService(DraftingMixin):
         who = (session_id, safe_role, safe_shop)
 
         # 2. Pending clarification resolution (amount correction before choice, then ordinals / name)
-        asked = self.context.get_clarification(session_id, safe_role, shop_id=safe_shop)
+        if asked is not None and phrasing.says_keep(said):
+            return self._ask_again(base, asked)
         if asked is not None:
             amt_corr = self._try_clarification_amount_correction(base, who, asked, raw_input)
             if amt_corr is not None:
                 return amt_corr
         if services_ctx is not None:
             fixed = self._try_person_or_mode(base, who, asked, raw_input, services_ctx)
-            if fixed is None:
-                fixed = self._try_none_of_these(base, who, asked, raw_input, services_ctx)
+            for attempt in (self._try_quantity_reply, self._try_none_of_these, self._try_other_product):
+                fixed = fixed or attempt(base, who, asked, raw_input, services_ctx)
             if fixed is not None:
                 return fixed
         chosen_clar = self.context.resolve_clarification(session_id, safe_role, raw_input, shop_id=safe_shop)
@@ -640,6 +642,18 @@ class AssistantCommandService(DraftingMixin):
                     "Theek hai, save nahi kiya. Aapki entry khuli hai.",
                 ) if open_draft else localized_error(ErrorCode.NEGATED_COMMAND, lk),
                 legacy_payload={"intent_type": "CONTROL", "sub_intent": "negated_command", "clean_text": raw},
+            )
+
+        # 6b. This program keeps records. It cannot move money, and an answer with sales totals would hide that.
+        if phrasing.asks_to_send_money(normalize_indian_numbers_and_units(normalize_hinglish_spoken_numbers(said))):
+            return AssistantCommand(
+                **base, normalized_intent="cannot_send_money", command_class=CommandClass.UNSUPPORTED, risk_category=RiskCategory.SAFE_READ_NAV,
+                status=ExecutionStatus.SUCCEEDED, allow_ai_fallback=False,
+                message=_msg(
+                    lk, "I cannot send or transfer money, so nothing was sent. Pay from your own UPI or bank app. After paying, you can record it in the daybook.",
+                    "मैं पैसे भेज या ट्रांसफर नहीं कर सकता, इसलिए कुछ नहीं भेजा। अपने UPI या बैंक ऐप से दें। देने के बाद उसे रोज़नामचे में लिख सकते हैं।",
+                    "Main paise bhej ya transfer nahi kar sakta, isliye kuch nahi bheja. Apne UPI ya bank app se dein. Dene ke baad use daybook mein likh sakte hain."),
+                legacy_payload={"intent_type": "UNKNOWN", "sub_intent": "cannot_send_money"},
             )
 
         # 7. Confirmation tokens checked strictly against BoundConfirmation & input source
@@ -970,6 +984,11 @@ class AssistantCommandService(DraftingMixin):
             if entry:
                 legacy = self._blank_write("khata")
                 legacy.update(**entry, entry_type_unclear=False)
+        order = None
+        if services_ctx is not None and (legacy.get("intent_type") in ("UNKNOWN", "READ") or legacy.get("sub_intent") == "update_khata_draft"):
+            order = services_ctx.shop_ops.plain_order_draft(raw)  # "2 kg sugar and 1 Parle-G", with nothing said about a bill
+            if order:
+                legacy = self._blank_write("bill")
         if legacy.get("sub_intent") in ("write_khata", "write_daybook"):
             legacy["payment_mode_hint"] = phrasing.paid_by(said)
         if legacy.get("sub_intent") == "update_khata_draft":
@@ -1008,7 +1027,7 @@ class AssistantCommandService(DraftingMixin):
                 lk, "I did not understand that. You can ask about sales, make a bill, or write a khata entry.",
                 "यह समझ नहीं आया। बिक्री पूछें, बिल बनाएं या खाते में लिखवाएं।", "Samajh nahi aaya. Bikri poochein, bill banayein ya khate mein likhwayein.")
         if services_ctx is not None and legacy.get("sub_intent") == "write_bill" and services_ctx.shop_ops.inventory.has_products():
-            built = services_ctx.shop_ops.build_bill_draft(raw)
+            built = order or services_ctx.shop_ops.build_bill_draft(raw)
             draft = built["draft"]
             if draft["items"] or built["unclear"]:
                 return self._draft_bill(base, who, legacy, {

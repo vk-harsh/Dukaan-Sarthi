@@ -186,6 +186,7 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
     "जगह": "jagah", "लेकिन": "lekin", "मगर": "magar", "और": "aur", "अभी": "abhi", "है": "hai", "हैं": "hain", "यह": "yeh",
     "इनमें": "inmein", "इनमे": "inmein", "उनमें": "unmein", "उनमे": "unmein", "सबसे": "sabse", "तेज़": "tez", "तेज": "tez", "ज़्यादा": "zyada", "ज्यादा": "zyada",
     "पहले": "pehle", "पहला": "pehla", "दूसरा": "doosra", "आखिरी": "aakhri", "लिस्ट": "list", "सूची": "list", "बना दो": "bana do",
+    "या": "ya", "अथवा": "ya", "टॉप": "top", "खरीद": "khareed", "ऑर्डर": "order", "आर्डर": "order", "ट्रांसफर": "transfer", "सप्लायर": "supplier", "पेमेंट": "payment",
     "फर्क": "farak", "फ़र्क": "farak", "बदला": "badla", "कम": "kam", "नकद": "cash", "कैश": "cash", "यूपीआई": "upi", "चुकाए": "chukaye", "वापस": "wapas",
     "दिया": "diya", "दिए": "diye", "लिया": "liya", "लिए": "liye", "मिले": "mile",
     "मिल गए": "mil gaye", "मिल गये": "mil gaye", "मिल गया": "mil gaya", "मिला": "mila", "हटाते": "hatate", "हटाएं": "hataye", "हटाएँ": "hataye",
@@ -199,7 +200,7 @@ DEVANAGARI_KIRANA_MAP: Dict[str, str] = {
 
 # The polite and plain forms of the same request: "जोड़ दो", "जोड़ दीजिए", "जोड़िए" and "जोड़ें" all ask to add.
 _ASK_FORMS = {"दो": "do", "दीजिए": "do", "दीजिये": "do", "देना": "do", "दे": "do", "लो": "lo", "लीजिए": "lo", "लेना": "lo"}
-_VERBS = {"लिख": "likh", "डाल": "daal", "जोड़": "jod", "बना": "bana", "हटा": "hata", "चढ़ा": "chadha", "कर": "kar", "निकाल": "nikaal", "बता": "bata", "दिखा": "dikha", "बदल": "badal", "रख": "rakh"}
+_VERBS = {"लिख": "likh", "भेज": "bhej", "डाल": "daal", "जोड़": "jod", "बना": "bana", "हटा": "hata", "चढ़ा": "chadha", "कर": "kar", "निकाल": "nikaal", "बता": "bata", "दिखा": "dikha", "बदल": "badal", "रख": "rakh"}
 for _hi, _latin in _VERBS.items():
     for _form, _ask in _ASK_FORMS.items():
         DEVANAGARI_KIRANA_MAP.setdefault(f"{_hi} {_form}", f"{_latin} {_ask}")

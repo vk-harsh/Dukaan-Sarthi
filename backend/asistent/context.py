@@ -48,6 +48,8 @@ _ORDINAL_MAP = {
     "fourth": 4, "4th": 4, "four": 4, "4": 4, "chautha": 4, "चौथा": 4,
     "pehli": 1, "pahli": 1, "पहली": 1, "doosri": 2, "dusri": 2, "दूसरी": 2, "teesri": 3, "tisri": 3, "तीसरी": 3, "chauthi": 4, "चौथी": 4,
     "fifth": 5, "5th": 5, "five": 5, "5": 5, "panchwa": 5, "पांचवां": 5,
+    **{w: n for n, words in ((6, "sixth 6th six 6 chhe chhathi छठी छह"), (7, "seventh 7th seven 7 saat saatvi सातवीं सात"), (8, "eighth 8th eight 8 aath aathvi आठवीं आठ"))
+       for w in words.split()},
     "last": -1, "aakhri": -1, "akhiri": -1, "aakhiri": -1, "आखिरी": -1, "अंतिम": -1,
     "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5,
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FiMaximize2, FiMic, FiMicOff, FiMinimize2, FiSend, FiSquare, FiX } from 'react-icons/fi';
 import type { UILanguage } from '../../i18n/strings';
-import type { ClarificationOption, PurchaseListDraft } from '../../hooks/useApi';
+import { type ClarificationOption, numbered, type PurchaseListDraft } from '../../hooks/useApi';
 import { Button, Notice, pick } from '../../ui/kit';
 import { REVIEW_HEIGHT } from '../SkydiveOverlay/VirtualCursor';
 
@@ -766,7 +766,7 @@ export function AsistentPanel({
                 className="w-full justify-start text-left text-sm"
                 onClick={() => void onSelectClarification(opt)}
               >
-                {opt.index}. {opt.label}
+                {numbered(opt)}{opt.label}
               </Button>
             ))}
           </div>

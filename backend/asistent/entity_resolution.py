@@ -11,6 +11,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from asistent.contracts import ClarificationCandidate
+from bi_engine.spoken import sounds_alike
 
 
 def _mask_phone(mobile: Optional[str]) -> str:
@@ -104,13 +105,18 @@ def resolve_party(ops: Any, said: str) -> Tuple[Optional[str], List[Dict[str, An
     if exact or longer:
         found = sorted(exact + longer, key=lambda p: (p["name"].lower(), p["id"] or 0))
         return None, found[:5], len(found) == 1
+    # The same name in the other script or another spelling comes alone: beside three Meenas, "Menon" is no answer to मीना.
+    alike = [p for p in people if tokens and all(any(sounds_alike(t, n) for n in p["name"].lower().split()) for t in tokens)]
+    if alike:
+        alike.sort(key=lambda p: (not sounds_alike(tokens[0], p["name"].lower().split()[0]), p["name"].lower(), p["id"] or 0))
+        return None, alike[:8], True
     sounds = [_sound(t) for t in tokens]
     near = [
         p for p in people
         if set(p["name"].lower().split()) < set(tokens)  # "Lakshmi aunty" may be Lakshmi
         or difflib.SequenceMatcher(None, key, p["name"].lower()).ratio() >= 0.8
         or _sounds_close(tokens, p["name"].lower().split())
-        or (all(len(x) > 1 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
+        or (all(len(x) > 2 for x in sounds) and set(sounds) <= {_sound(t) for t in p["name"].split()}
             and bool(re.search(r"[\u0900-\u097f]", key)) != bool(re.search(r"[\u0900-\u097f]", p["name"])))
     ]
     near.sort(key=lambda p: (p["name"].lower(), p["id"] or 0))

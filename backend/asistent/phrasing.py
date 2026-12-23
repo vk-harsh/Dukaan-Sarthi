@@ -240,6 +240,59 @@ def allowed_clause(text: str) -> Optional[Tuple[str, bool]]:
     return None
 
 
+# ── Stopping ──────────────────────────────────────────────────────────
+_KAR = r"kar(?:\s+(?:do|dena|dijiye|de|den|dein|lo))?|karo|kariye|karna(?:\s+hai)?|kijiye|kardo"
+_STOP_PART = (
+    rf"(?:cancel|abort)(?:\s+(?:{_KAR}))?|ruk(?:o|iye|\s+ja(?:o|iye)?)|stop(?:\s+(?:{_KAR}))?|halt|(?:rehne|rahne)\s+(?:do|dijiye|de)|(?:jaane|jane)\s+(?:do|dijiye|de)"
+    rf"|chh?od(?:o|iye|\s+(?:do|dijiye|de))|band\s+(?:{_KAR})|never\s*mind|forget|leave|drop|scrap|discard"
+    r"|(?:do\s+not|don'?t)\s+(?:want|need)|(?:nahi+n?|mat)\s+chahiye|no\s+need|zaroorat\s+nahi+n?"
+)
+_STOP_AROUND = (r"bhaiya|bhai|yaar|please|ji|arre|arey|are|ok|okay|acc?h+a|no|nahi+n?|ab|abhi|na|haan|chalo|to|toh|it|this|that|these|them|the|ye|yeh|wo|woh|isko|usko|ise|use|is|us|in"
+                r"|order|sab|sabhi|all|everything|kuch|bhi|now|just|sorry|and|aur|i|we|my|mujhe|humko|hume|any\s*more|ko|kaam|hai|then|of|about|instead|thanks|thank\s+you")
+_STOP_ALL = re.compile(rf"(?:\b(?:{_STOP_PART}|{_STOP_AROUND})\b|[\s,.!?।-]+)+")
+_STOP_ONE = re.compile(rf"\b(?:{_STOP_PART})\b")
+_KEEP = re.compile(rf"\b(?:do\s+not|don'?t|never)\s+(?:cancel|stop|drop|discard|forget|leave)\b|\b(?:cancel|band|stop)\s+(?:mat|nahi+n?)\s+kar\w*|\b(?:mat|nahi+n?)\s+(?:cancel|band)\s+kar\w*|\bcancel\s+(?:mat|nahi+n?)\b")
+
+
+def says_stop(text: str, asking: bool = False) -> bool:
+    """
+    Nothing but "leave it": "rehne do, cancel karo", "chhodo yaar, nahi chahiye". `asking`: a question is open, so "cancel the
+    bill" is about what is being asked. Without one it can mean a bill that is already saved, which has its own review.
+    """
+    s = text.lower().replace("’", "'").replace("भैया", "bhaiya").replace("भईया", "bhaiya").replace("यार", "yaar").strip()
+    if asking:
+        s = re.sub(r"\b(?:bill|entry|list|sawaal|question)\b", " ", s)
+    return bool(_STOP_ONE.search(s) and _STOP_ALL.fullmatch(s) and not _KEEP.search(s))
+
+
+def says_keep(text: str) -> bool:
+    """ "Cancel mat karo", "don't cancel it": whatever is open stays open."""
+    return bool(_KEEP.search(text.lower().replace("’", "'")))
+
+
+# ── Moving money ──────────────────────────────────────────────────────
+_MONEY_WORD = r"(?:rs\.?|₹|rupaye|rupay|rupees?|inr|paisa|paise|money|amount|payment|cash|/-)"
+_BY = r"(?:upi|gpay|google\s+pay|phonepe|paytm|bhim|neft|imps|rtgs|net\s*banking|bank(?:\s+transfer)?|card|qr)"
+_SEND = r"(?:transfer|send|remit|pay|bhej(?:o|na|iye|\s+(?:do|dena|dijiye|de))?|(?:transfer|pay|payment)\s+(?:kar\w*))"
+_NOT_SENDING = re.compile(
+    r"\b(?:sent|transferred|paid|bhej[ae]|bhejiy\w*|diy[ae]|kiy[ae]|kar\s+di|gay[aei]|mil[aei]|received|got|aay[aei]|likh\w*|record|write|entry|note|likho|how|kitn\w*|kya|kaun\w*|kis\w*|what|which|who|when|did"
+    r"|show|dikha\w*|total|totals|report|list|history|reminder|receipt|link|message|sms|whatsapp|request|forecast|sales|bikri|udhaar|jama|khat[ae]|mode|later|baad|dunga|dungi|denge|karunga|karungi)\b")
+
+
+def asks_to_send_money(text: str) -> bool:
+    """ "Transfer 5000 to my supplier by UPI". Not a payment that already happened, not a question, not goods to be sent."""
+    s = re.sub(r"(?<=\d),(?=\d{2,3})", "", text.lower())
+    if not re.search(rf"\b{_SEND}\b", s) or _NOT_SENDING.search(s):
+        return False
+    after = rf"(?=\s*(?:$|[.!?,।]|{_MONEY_WORD}|{_BY}|{_SEND}|to\b|ko\b|by\b|via\b|from\b|through\b|online\b|se\b|now\b|please\b|abhi\b|hazaar|lakh|sau))"
+    amount = re.search(rf"(?<![\w.])\d+(?:\.\d+)?(?![\w.]){after}", s)
+    cue = re.search(rf"\b{_MONEY_WORD}\b|₹|\b{_BY}\b", s)
+    counted = re.search(r"\d", s)
+    if counted and not amount and not re.search(r"(?:₹|\brs\.?)\s*\d", s):
+        return False
+    return bool(cue or (amount and (float(amount.group(0)) >= 100 or re.match(r"^(?:please\s+)?(?:pay|transfer|remit)\b", s))))
+
+
 # ── Sales periods ─────────────────────────────────────────────────────
 _PAST = r"\b(?:yesterday|beete|hui|hua|hue|tha|thi|raha|rahi|bika|bike|becha|kiya|sold|did|actual)\b"
 _FUTURE = r"\b(?:tomorrow|hogi|hoga|honge|aane|expected|forecast|predict\w*|umeed|andaza|sakti|sakta|bikega|bikegi|will)\b"

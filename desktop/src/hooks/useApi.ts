@@ -486,6 +486,9 @@ export interface ClarificationOption {
   payload?: Record<string, unknown>;
 }
 
+/** "1. " in front of a choice, but not in front of an amount: "2. 3 packets" would read as two or three. */
+export const numbered = (o: ClarificationOption) => (o.kind === 'quantity' ? '' : `${o.index}. `);
+
 /** Per-window isolated conversation ID so two open windows never share pending approvals or memory. */
 export function getWindowSessionId(): string {
   const KEY = 'dukaan_sarthi_window_session_v1';
