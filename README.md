@@ -1,23 +1,23 @@
 # Dukaan Sarthi + Assistant
 
-> **Offline-first Windows Desktop Business Intelligence, Counter POS Billing (A4 / PDF), Khata (Udhaar), Daybook & Hinglish Voice/Text Copilot for Indian Kirana Shops.**
+An offline-first Windows app for Indian kirana shops. Create bills, track customer credit and stock, reconcile cash and explore sales forecasts in English, Hindi or Hinglish.
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 [![Build Windows Installer](../../actions/workflows/release-windows.yml/badge.svg)](../../actions/workflows/release-windows.yml)
 
 ---
 
-## Download Windows Installer (`.exe`)
+## Version 1.0.5
 
-1. Go to the **[Releases](../../releases/latest)** page of this repository.
-2. Download the Windows installer (`Dukaan Sarthi Setup *.exe`).
-3. **Windows SmartScreen Note:** Because the prototype installer is unsigned, Windows Defender SmartScreen may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
+To switch languages, open **Aur / और / More → Bhasha / भाषा / Language**. Try typing “2 kg sugar and 1 packet Parle-G” with those products in your inventory. Review the matched items and quantities before saving. The assistant can ask for clarification when several products match.
 
-> **Want to build the `.exe` on GitHub automatically?** Push a version tag (`git tag v1.0.0 && git push origin v1.0.0`) or trigger **Actions -> Build & Release Windows Installer (.exe) -> Run workflow**.
+This checkout contains the 1.0.5 source. Check the version of any installer on [GitHub Releases](https://github.com/vk-harsh/Dukaan-Sarthi/releases) before downloading. Published binaries may be older. The local 1.0.5 build is unsigned.
+
+See the [verification results](docs/night12/results/checks.json), [tested fixes](docs/night12/LIMITS.md), [typed assistant evaluation](docs/night12/LANGUAGE.md) and [forecast evaluation](docs/night12/FORECAST.md). The demo uses synthetic shop data. Hardware compatibility and everyday use in a real shop need separate validation.
 
 ---
 
-## Key Features (Prototype v1.0 — `SUBMISSION_MODE=1`)
+## Key features
 
 | Module | What It Does |
 |---|---|
@@ -26,7 +26,7 @@
 | **Khata & Udhaar + Daybook** | SQLite WAL (`synchronous=FULL`) integer-paise customer credit/debit ledger, customer master, and daily cash *roznamcha* with append-only audit log and latest-entry undo. |
 | **Insights & Charts ("Vyapaar Analysis")** | Visual Analytics (Apache ECharts), Hinglish/English NL-to-SQL via **DuckDB + SQLGlot AST read-only guard**, **"Samjhao (Why?)"** step-by-step SQL explainer, rolling-origin statistical forecasting (*approximate range*), ABC-XYZ segments, Market Basket, GST summary, and PDF/Excel/CSV export. |
 | **Hinglish Voice & Copilot** | 100+ offline kirana spoken/typed phrases (`hinglish_lexicon.py`), clickable **"Bolne ke Tarike / Commands"** cheat sheet, local PC-mic Faster-Whisper + `"Sarthi"` wake word, Virtual Cursor (`Guide` / `Approve` / persistent in-app `Auto` where money writes always ask `Approve`), and `Esc` x2 / mouse-move kill switch. |
-| **Dual-Engine AI Switch (Optional BYOK)** | **`Local Offline` is the default (`0` outbound cloud calls)**. Owners can optionally enable **Gemini AI (BYOK)** in **Computer Check -> Connections** (stored encrypted via Electron `safeStorage`, never in plaintext/git) with automatic fallback to `Local Offline`. |
+| **Assistant engines** | Built-in offline commands work without an API key. Optional configurations support local Ollama or Gemini with an owner-provided key. Submission mode keeps processing in the built-in engine. |
 | **Role-Based Access (Owner vs. Staff)** | Server-side scrypt PIN sessions. **Staff** role can bill, log khata, and print receipts, but `cost_price`, `profit`, `margin`, bill cancellation, and Settings are strictly hidden/blocked (`HTTP 403`). |
 
 ---
@@ -57,7 +57,7 @@ Open Khata to sort dues by age or amount, check running balances, copy reminders
 
 ---
 
-## Local checks and historical benchmarks
+## Historical benchmarks from earlier versions
 
 - **Backend & Security Suite:** `296 passed` (`pytest`), `0` false negatives across `66` SQL/NL + `10` mutation attacks, `0` outbound network calls in default `Local Offline` mode, and `0` lost commits across `6` forced power-cut process kills.
 - **Browser checks** covered 18 keyboard steps, 57 Home checks, 45 billing checks, 46 Maal checks and 8 owner/staff walkthroughs. See [Wave 3 checks](docs/WAVE3.md) for coverage and limitations.
@@ -97,7 +97,7 @@ cd backend
 ### 2. Desktop Frontend & Electron (Node 20+)
 ```powershell
 cd desktop
-npm install
+npm ci
 npm run type-check
 npm run lint
 npm run build:web
@@ -105,6 +105,9 @@ npm run build:electron
 ```
 
 ### 3. Build Windows `.exe` Installer Locally
+
+Run from the repository root after installing the dependencies above. To reproduce the offline speech bundle, provide the cached Faster Whisper base model under `backend/models/whisper/models--Systran--faster-whisper-base` with the revision and snapshot layout in [the packaging configuration](packaging/electron-builder.yml). Model weights are excluded from Git. See the [model notice](packaging/NOTICE_WHISPER.txt).
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Plan lite
 ```
